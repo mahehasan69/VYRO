@@ -21,3 +21,47 @@
 .diagnostic-hint{margin:10px 0 0}
 .diagnostic-last{margin-top:8px}
 @media(max-width:650px){.diagnostics-panel{margin-top:19px}.diagnostics-panel>summary:after{right:26px}.diagnostics-actions{align-items:flex-start;flex-direction:column}}
+
+
+/* VYRO social experience upgrade */
+.post-card{position:relative;transition:border-color .18s ease,transform .18s ease}
+.post-card:hover{border-color:#62558e;transform:translateY(-1px)}
+.post-more{margin-left:auto!important;font-size:20px!important;letter-spacing:2px}
+.profile-page{max-width:680px}
+.profile-summary{display:flex;align-items:center;gap:16px;margin:28px 0 20px;padding:22px;border:1px solid var(--line);border-radius:16px;background:radial-gradient(circle at 0 0,#9c83ff18,transparent 55%),#11141d}
+.profile-avatar{width:64px;height:64px;display:grid;place-items:center;border-radius:20px;background:linear-gradient(140deg,#b9a8ff,#79d7bd);color:#111321;font:700 28px "Space Grotesk";box-shadow:0 10px 35px #8c72ff25}
+.profile-summary h3{font:600 19px "Space Grotesk";margin:0 0 5px}
+.profile-summary span{font-size:11px;color:#9a9fb0}
+.profile-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:17px}
+.profile-stats>div{padding:16px;border:1px solid var(--line);border-radius:12px;background:#11141d;display:grid;gap:5px}
+.profile-stats b{font:600 22px "Space Grotesk";color:#e9e6ff}
+.profile-stats span{font-size:10px;color:#858da0}
+.profile-edit{padding:20px;border:1px solid var(--line);border-radius:14px;background:#11141d;display:grid;gap:16px}
+.profile-edit label{display:grid;gap:8px;font-size:11px;font-weight:600;color:#d9dbe5}
+.profile-edit input,.profile-edit textarea,.comment-form input{width:100%;border:1px solid #303446;border-radius:9px;background:#0c1019;color:#f4f5fa;padding:12px 13px;outline:none;font:12px "DM Sans"}
+.profile-edit input{height:44px}
+.profile-edit textarea{min-height:100px;resize:vertical;line-height:1.6}
+.profile-edit input:focus,.profile-edit textarea:focus,.comment-form input:focus{border-color:#9c83ff;box-shadow:0 0 0 3px #9c83ff19}
+.profile-form-bottom{display:flex;align-items:center;justify-content:space-between;color:#858da0;font-size:10px}
+.comment-overlay{position:fixed;inset:0;z-index:20;background:#05060bd9;backdrop-filter:blur(12px);display:grid;place-items:center;padding:20px}
+.comment-dialog{width:min(100%,580px);max-height:min(82vh,760px);display:flex;flex-direction:column;border:1px solid #34364b;border-radius:18px;background:#10131d;box-shadow:0 25px 100px #0009;overflow:hidden}
+.comment-dialog>header{display:flex;align-items:center;justify-content:space-between;padding:20px 22px;border-bottom:1px solid var(--line)}
+.comment-dialog h2{font:600 24px "Space Grotesk";margin:6px 0 0}
+.comment-close{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:#191d29;color:#c7c9d5;font-size:22px}
+.comment-original{padding:16px 22px;border-bottom:1px solid var(--line)}
+.comment-original>b,.comment-item b{font-size:11px}
+.comment-original small,.comment-item small{font-size:10px;font-weight:400;color:#8991a4;margin-left:5px}
+.comment-original p,.comment-item p{font-size:12px;line-height:1.65;color:#d4d6e1;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}
+.comment-list{overflow:auto;padding:8px 22px;min-height:120px}
+.comment-item{display:flex;gap:11px;padding:13px 0;border-bottom:1px solid #ffffff0c}
+.comment-item .avatar{flex-shrink:0;width:30px;height:30px;font-size:11px}
+.comment-item time{display:block;margin-top:7px;color:#747d91;font-size:9px}
+.comment-empty{padding:35px 0;text-align:center;color:#8c93a5;font-size:12px}
+.comment-form{display:flex;gap:9px;padding:15px 18px;border-top:1px solid var(--line)}
+.comment-form input{min-width:0;flex:1}
+.comment-form .primary-button{flex-shrink:0}
+@media(max-width:650px){
+ .profile-summary{padding:17px}.profile-stats{gap:7px}.profile-stats>div{padding:12px}.profile-stats b{font-size:19px}
+ .comment-overlay{padding:0;align-items:end}.comment-dialog{width:100%;max-height:88dvh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ .comment-form{padding:12px}.comment-form .mini-primary{padding:0 11px}
+}
