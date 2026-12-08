@@ -65,6 +65,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "public, max-age=3600", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff" } });
   }
 
+
+
   if (url.pathname === "/v1/profile/me" && method === "GET") {
     const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable,
       (SELECT COUNT(*) FROM follows f WHERE f.creator_id=p.user_id) AS followers,
@@ -115,6 +117,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const rows = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
+      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
       EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
       EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
       FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
@@ -131,6 +134,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       pr.username,pr.display_name,pr.avatar_asset_id,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
+      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
       EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
       EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked,
       EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id) AS following_author,
@@ -153,7 +157,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, tab, posts: feedItems, nextCursor: feedItems.length === limit ? feedItems[feedItems.length - 1].published_at : null });
   }
 
-  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report))?$/.exec(url.pathname);
+  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view))?$/.exec(url.pathname);
   if (postMatch) {
     const postId = postMatch[1], action = postMatch[2] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
@@ -161,6 +165,26 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (post.author_id !== me.id) {
       const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
+    }
+    if (!action && method === "GET") {
+      const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
+      return json({ ok: true, post: item });
+    }
+    if (!action && method === "PATCH") {
+      if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
+      const b = await body(req), content = text(b?.body, 5000);
+      if (!content) return fail("INVALID_INPUT", "Post text cannot be empty.", 400);
+      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status='published'").bind(content,postId,me.id).run();
+      return json({ ok: true, post: { id: postId, body: content } });
+    }
+    if (!action && method === "DELETE") {
+      if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only delete your own posts.", 403);
+      await env.DB.prepare("UPDATE posts SET status='deleted',updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id).run();
+      return json({ ok: true, deleted: true });
+    }
+    if (action === "view" && method === "POST") {
+      if (post.author_id !== me.id) await env.DB.prepare("INSERT INTO ranking_events(id,user_id,post_id,event_type) SELECT ?,?,?,'view' WHERE NOT EXISTS (SELECT 1 FROM ranking_events WHERE user_id=? AND post_id=? AND event_type='view' AND julianday(created_at)>julianday('now','-1 day'))").bind(id(),me.id,postId,me.id,postId).run();
+      return json({ ok: true });
     }
     if (action === "like" && method === "POST") {
       await env.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_id,reaction_type) VALUES(?,?,'like')").bind(me.id, postId).run();
@@ -179,7 +203,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true, bookmarked: false });
     }
     if (action === "comments" && method === "GET") {
-      const comments = await env.DB.prepare("SELECT c.id,c.body,c.created_at,p.username,p.display_name FROM comments c JOIN profiles p ON p.user_id=c.author_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(postId).all();
+      const comments = await env.DB.prepare("SELECT c.id,c.parent_id,c.author_id,c.body,c.created_at,p.username,p.display_name FROM comments c JOIN profiles p ON p.user_id=c.author_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(postId).all();
       return json({ ok: true, comments: comments.results });
     }
     if (action === "comments" && method === "POST") {
@@ -244,13 +268,31 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/notifications" && method === "GET") {
-    const rows = await env.DB.prepare(`SELECT 'follow' AS type,f.created_at,p.username,p.display_name,NULL AS post_id
+    const rows = await env.DB.prepare(`SELECT 'follow' AS type,f.created_at,p.username,p.display_name,NULL AS post_id,'follow:'||f.follower_id AS id
       FROM follows f JOIN profiles p ON p.user_id=f.follower_id WHERE f.creator_id=?
       UNION ALL
-      SELECT 'like' AS type,r.created_at,p.username,p.display_name,r.post_id
-      FROM reactions r JOIN posts x ON x.id=r.post_id JOIN profiles p ON p.user_id=r.user_id WHERE x.author_id=? AND r.user_id<>?
-      ORDER BY created_at DESC LIMIT 50`).bind(me.id,me.id,me.id).all();
+      SELECT 'like' AS type,r.created_at,p.username,p.display_name,r.post_id,'like:'||r.user_id||':'||r.post_id AS id
+      FROM reactions r JOIN posts x ON x.id=r.post_id JOIN profiles p ON p.user_id=r.user_id WHERE x.author_id=? AND x.status='published' AND r.user_id<>?
+      UNION ALL
+      SELECT 'comment' AS type,c.created_at,p.username,p.display_name,c.post_id,'comment:'||c.id AS id
+      FROM comments c JOIN posts x ON x.id=c.post_id JOIN profiles p ON p.user_id=c.author_id
+      WHERE x.author_id=? AND x.status='published' AND c.author_id<>? AND c.status='visible'
+      ORDER BY created_at DESC LIMIT 50`).bind(me.id,me.id,me.id,me.id,me.id).all();
     return json({ ok: true, notifications: rows.results });
+  }
+
+  if (url.pathname === "/v1/creator/analytics" && method === "GET") {
+    const summary = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM posts WHERE author_id=? AND status='published') AS posts,
+      (SELECT COUNT(*) FROM (SELECT DISTINCT re.post_id,re.user_id FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>p.author_id)) AS views,
+      (SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id=r.post_id WHERE p.author_id=? AND p.status='published') AS likes,
+      (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible') AS comments`).bind(me.id,me.id,me.id,me.id).first();
+    const perPost = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,
+      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
+      (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS likes,
+      (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comments
+      FROM posts p WHERE p.author_id=? AND p.status='published' ORDER BY p.published_at DESC LIMIT 30`).bind(me.id).all();
+    return json({ ok: true, summary, posts: perPost.results });
   }
 
   return null;
