@@ -43,4 +43,3 @@ Apply `database/migrations/0002_auth_security.sql` before deploying the updated 
 - `GET /v1/health`: process health.
 - `GET /v1/ready`: D1 connectivity check.
 
-Authentication endpoints are intentionally not exposed until email verification, password reset, session lifecycle and abuse controls can be implemented and tested together. The schema reserves password and session fields; no unsafe placeholder login is shipped.
