@@ -14,6 +14,8 @@ The feed, publishing, follow graph, creator discovery, notifications, messaging,
 
 ## Production
 
+The live web app is deployed from this directory to Cloudflare Pages.
+
 Cloudflare Pages project: `vyro` (`https://vyro-404.pages.dev`). Production builds use the `main` branch and this directory as the root.
 
 ## Development
