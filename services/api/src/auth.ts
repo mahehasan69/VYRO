@@ -52,12 +52,13 @@ async function otpHash(code: string, env: Env) {
   const key = await crypto.subtle.importKey("raw", enc.encode(env.AUTH_PEPPER), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
   return b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode("vyro-otp-v1:"+code))));
 }
+function constantTimeEqual(a: string, b: string) { if(a.length!==b.length)return false; let diff=0; for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i); return diff===0; }
 function makeOtp() {
   const v = new Uint32Array(1); crypto.getRandomValues(v);
   return String(v[0] % 1000000).padStart(6,"0");
 }
 async function issueOtp(env: Env, userId: string, purpose: "verify_email"|"reset_password", email: string) {
-  const recent = await env.DB.prepare("SELECT id FROM auth_tokens WHERE user_id=? AND purpose=? AND created_at>datetime('now','-60 seconds')").bind(userId,purpose).first();
+  const recent = await env.DB.prepare("SELECT id FROM auth_tokens WHERE user_id=? AND purpose=? AND julianday(created_at)>julianday('now','-60 seconds')").bind(userId,purpose).first();
   if (recent) return {cooldown:true};
   const code=makeOtp(), hash=await otpHash(code,env);
   await env.DB.batch([
@@ -138,7 +139,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     const row=await env.DB.prepare("SELECT id,token_hash,attempt_count FROM auth_tokens WHERE user_id=? AND purpose='verify_email' AND consumed_at IS NULL AND expires_at>datetime('now') ORDER BY created_at DESC LIMIT 1").bind(u.id).first<{id:string;token_hash:string;attempt_count:number}>();
     if(!row || row.attempt_count>=5)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired. Request a new code.",400);
     const expected=await otpHash(code,env);
-    if(expected!==row.token_hash) {
+    if(!constantTimeEqual(expected,row.token_hash)) {
       await env.DB.prepare("UPDATE auth_tokens SET attempt_count=attempt_count+1,consumed_at=CASE WHEN attempt_count+1>=5 THEN datetime('now') ELSE consumed_at END WHERE id=?").bind(row.id).run();
       return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
     }
@@ -191,7 +192,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     if(!u)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
     const row=await env.DB.prepare("SELECT id,token_hash,attempt_count FROM auth_tokens WHERE user_id=? AND purpose='reset_password' AND consumed_at IS NULL AND expires_at>datetime('now') ORDER BY created_at DESC LIMIT 1").bind(u.id).first<{id:string;token_hash:string;attempt_count:number}>();
     if(!row||row.attempt_count>=5)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired. Request a new code.",400);
-    if(await otpHash(code,env)!==row.token_hash) {
+    if(!constantTimeEqual(await otpHash(code,env),row.token_hash)) {
       await env.DB.prepare("UPDATE auth_tokens SET attempt_count=attempt_count+1,consumed_at=CASE WHEN attempt_count+1>=5 THEN datetime('now') ELSE consumed_at END WHERE id=?").bind(row.id).run();
       return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
     }
