@@ -1,7 +1,14 @@
+import { handleAuth } from "./auth";
+
 export interface Env {
   DB: D1Database;
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
+  AUTH_PEPPER?: string;
+  GOOGLE_CLIENT_ID?: string;
+  MAIL_API_URL?: string;
+  MAIL_API_TOKEN?: string;
+  PUBLIC_APP_URL?: string;
 }
 
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -45,6 +52,13 @@ export default {
 
     const url = new URL(request.url);
     let response: Response;
+    try {
+      const authResponse = await handleAuth(request, env, url);
+      if (authResponse) return withSecurity(authResponse, cors);
+    } catch {
+      response = json({ error: { code: "INTERNAL_ERROR", message: "The request could not be completed." } }, 500);
+      return withSecurity(response, cors);
+    }
 
     if (url.pathname === "/v1/health" && request.method === "GET") {
       response = json({ ok: true, service: "vyro-api", environment: env.APP_ENV, version: "v1" });
