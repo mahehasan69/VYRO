@@ -32,6 +32,24 @@ describe("VYRO API foundation", () => {
     expect(denied.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
+  it("fails closed when email auth is not configured", async () => {
+    const response = await worker.fetch(
+      new Request("https://api.vyro.test/v1/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "creator@example.com",
+          password: "a-strong-password-123",
+          username: "creator_123",
+          displayName: "Creator",
+        }),
+      }),
+      fakeEnv({} as D1Database),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "AUTH_NOT_CONFIGURED" } });
+  });
+
   it("returns a stable not-found envelope", async () => {
     const response = await worker.fetch(
       new Request("https://api.vyro.test/nope"),
