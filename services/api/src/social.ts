@@ -74,6 +74,19 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, post: { id: postId, body: content, visibility, createdAt: new Date().toISOString() } }, 201);
   }
 
+  if (url.pathname === "/v1/posts/mine" && method === "GET") {
+    const limit = params(url);
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,
+      (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
+      (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
+      EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
+      EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
+      FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
+      WHERE p.author_id=? AND p.status='published'
+      ORDER BY p.published_at DESC LIMIT ?`).bind(me.id,me.id,me.id,limit).all();
+    return json({ ok: true, posts: rows.results });
+  }
+
   if (url.pathname === "/v1/feed" && method === "GET") {
     const limit = params(url), tab = url.searchParams.get("tab") === "following" ? "following" : "for-you";
     const before = text(url.searchParams.get("before"), 64);
