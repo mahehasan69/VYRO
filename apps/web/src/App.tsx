@@ -5,16 +5,93 @@ const API = import.meta.env.VITE_VYRO_API_URL || "https://vyro-api.mahehasan69.w
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 type User = { id?: string; email: string; username?: string; display_name?: string };
 type Notice = { kind: "error" | "success"; text: string } | null;
+type Diagnostic = { time: string; method: string; path: string; status: string; durationMs: number; bodyFields: string[]; error: string; errorCode: string; cfRay: string };
+
+function reportDiagnostic(detail: Diagnostic) {
+  window.dispatchEvent(new CustomEvent<Diagnostic>("vyro-diagnostic", { detail }));
+}
 
 async function request(path: string, body?: unknown, token?: string) {
-  const response = await fetch(API + path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  const method = body === undefined ? "GET" : "POST";
+  const bodyFields = body && typeof body === "object" ? Object.keys(body as Record<string, unknown>).sort() : [];
+  const started = performance.now();
+  let response: Response;
+  try {
+    response = await fetch(API + path, {
+      method,
+      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Network request failed";
+    reportDiagnostic({ time: new Date().toISOString(), method, path, status: "NETWORK / CORS ERROR", durationMs: Math.round(performance.now() - started), bodyFields, error: message, errorCode: "FETCH_FAILED", cfRay: "" });
+    throw new Error("Could not reach VYRO API. Open Diagnostics below and copy the report.");
+  }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.error?.message || data?.message || "Request failed (" + response.status + ")");
+  const detail: Diagnostic = {
+    time: new Date().toISOString(), method, path, status: String(response.status),
+    durationMs: Math.round(performance.now() - started), bodyFields,
+    error: data?.error?.message || data?.message || "",
+    errorCode: data?.error?.code || "",
+    cfRay: response.headers.get("cf-ray") || "",
+  };
+  reportDiagnostic(detail);
+  if (!response.ok) throw new Error(detail.error || "Request failed (" + response.status + ")");
   return data;
+}
+
+function DiagnosticsPanel() {
+  const [last, setLast] = useState<Diagnostic | null>(null);
+  const [check, setCheck] = useState("Not run");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const receive = (event: Event) => setLast((event as CustomEvent<Diagnostic>).detail);
+    window.addEventListener("vyro-diagnostic", receive);
+    return () => window.removeEventListener("vyro-diagnostic", receive);
+  }, []);
+  const runChecks = async () => {
+    setBusy(true); setCheck("Checking API health and database…");
+    try {
+      await request("/v1/health");
+      await request("/v1/ready");
+      setCheck("Passed: API reachable and database connected.");
+    } catch (error) {
+      setCheck(error instanceof Error ? error.message : "Connection check failed.");
+    } finally { setBusy(false); }
+  };
+  const report = [
+    "VYRO diagnostic report (no passwords, OTPs, tokens or form values)",
+    "Page URL: " + window.location.href,
+    "Page origin: " + window.location.origin,
+    "API base: " + API,
+    "Build mode: " + import.meta.env.MODE,
+    "Build ID: " + (import.meta.env.VITE_VYRO_BUILD_ID || "not set"),
+    "Browser: " + navigator.userAgent,
+    "Connection check: " + check,
+    "Last request: " + (last ? JSON.stringify(last, null, 2) : "No API request recorded"),
+  ].join("\n");
+  return <details className="diagnostics-panel">
+    <summary><span>Connection diagnostics</span><small>Help us trace login and registration errors</small></summary>
+    <div className="diagnostics-content">
+      <div className="diagnostics-actions">
+        <button type="button" className="outline-button" onClick={()=>void runChecks()} disabled={busy}>{busy ? "Checking…" : "Run connection checks"}</button>
+        <button type="button" className="text-button" onClick={()=>void navigator.clipboard.writeText(report)}>Copy diagnostic report</button>
+      </div>
+      <div className="diagnostic-status"><span>Check result</span><b>{check}</b></div>
+      <div className="diagnostic-status"><span>Page origin</span><b>{window.location.origin}</b></div>
+      <div className="diagnostic-status"><span>API endpoint</span><b>{API}</b></div>
+      {last ? <div className="diagnostic-last">
+        <div className="diagnostic-status"><span>Last request</span><b>{last.method} {last.path} · HTTP {last.status}</b></div>
+        <div className="diagnostic-status"><span>Duration</span><b>{last.durationMs} ms</b></div>
+        <div className="diagnostic-status"><span>Submitted field names only</span><b>{last.bodyFields.join(", ") || "No request body"}</b></div>
+        {last.errorCode && <div className="diagnostic-status"><span>API error code</span><b>{last.errorCode}</b></div>}
+        {last.error && <p className="diagnostic-error">{last.error}</p>}
+        {last.cfRay && <div className="diagnostic-status"><span>Cloudflare Ray ID</span><b>{last.cfRay}</b></div>}
+        <small>Captured: {last.time}</small>
+      </div> : <p className="diagnostic-hint">No request recorded yet. Run the checks or try signing in to capture the exact result.</p>}
+      <p className="diagnostic-hint">This report deliberately excludes passwords, verification codes, session tokens and the actual values entered in the form.</p>
+    </div>
+  </details>;
 }
 
 function Brand() { return <div className="brand"><span className="brand-mark">V</span><span>VYRO</span></div>; }
@@ -77,6 +154,7 @@ function AuthScreen() {
       {mode === "register" && <div className="auth-links centered">Already have an account? <button className="inline-link" onClick={()=>switchMode("login")}>Sign in</button></div>}
       {(mode === "verify" || mode === "forgot" || mode === "reset") && <div className="auth-links centered"><button className="inline-link" onClick={()=>switchMode("login")}>← Back to sign in</button></div>}
       <div className="auth-legal">By continuing, you agree to use VYRO responsibly and respect the people in your network.</div>
+      <DiagnosticsPanel/>
     </div><div className="panel-bottom"><span>© 2026 VYRO</span><span>MADE FOR CONNECTION</span></div></section>
   </main>;
 }
