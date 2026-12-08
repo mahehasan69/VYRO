@@ -65,3 +65,17 @@
  .comment-overlay{padding:0;align-items:end}.comment-dialog{width:100%;max-height:88dvh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
  .comment-form{padding:12px}.comment-form .mini-primary{padding:0 11px}
 }
+
+
+/* Creator studio: transparent moderation and submission states */
+.own-posts{margin:18px 0 28px;padding:20px;border:1px solid var(--line);border-radius:14px;background:#11141d}
+.own-posts-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.own-posts-heading h3{font:600 16px "Space Grotesk";margin:5px 0 0}
+.own-post-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid #ffffff10}
+.own-post-copy{min-width:0;flex:1}
+.own-post-copy p{font-size:12px;line-height:1.6;color:#d7d9e4;margin:0 0 6px;overflow-wrap:anywhere;white-space:pre-wrap}
+.own-post-copy time{font-size:9px;color:#747d91}
+.review-state{flex-shrink:0;padding:7px 9px;border-radius:20px;background:#e8bd6515;border:1px solid #e8bd6540;color:#e8c77f;font-size:9px;font-weight:600}
+.review-state.state-published{background:#83d8b21a;border-color:#83d8b244;color:#9be8c5}
+.review-state.state-limited{background:#ff8f8f15;border-color:#ff8f8f40;color:#ffaaaa}
+.own-post-empty{padding:16px 0 5px;color:#8d95a8;font-size:11px}
