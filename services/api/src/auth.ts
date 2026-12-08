@@ -141,7 +141,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
   }
   if(path==="/v1/auth/verify-email" && method==="POST") {
     const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"", code=b?field(b,"code",6):"";
-    if(!emailOK(email)||!/^\\d{6}$/.test(code))return error("INVALID_INPUT","Enter your email and 6-digit code.",400);
+    if(!emailOK(email)||!/^\d{6}$/.test(code))return error("INVALID_INPUT","Enter your email and 6-digit code.",400);
     const u=await env.DB.prepare("SELECT id FROM users WHERE email=? AND email_verified_at IS NULL").bind(email).first<{id:string}>();
     if(!u)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
     const row=await env.DB.prepare("SELECT id,token_hash,attempt_count FROM auth_tokens WHERE user_id=? AND purpose='verify_email' AND consumed_at IS NULL AND expires_at>datetime('now') ORDER BY created_at DESC LIMIT 1").bind(u.id).first<{id:string;token_hash:string;attempt_count:number}>();
@@ -194,7 +194,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
   }
   if(path==="/v1/auth/reset-password" && method==="POST") {
     const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"", code=b?field(b,"code",6):"", password=b&&typeof b.password==="string"?b.password:"";
-    if(!emailOK(email)||!/^\\d{6}$/.test(code)||!passwordOK(password))return error("INVALID_INPUT","Email, 6-digit reset code and a 12–128 character new password are required.",400);
+    if(!emailOK(email)||!/^\d{6}$/.test(code)||!passwordOK(password))return error("INVALID_INPUT","Email, 6-digit reset code and a 12–128 character new password are required.",400);
     if(!env.AUTH_PEPPER)return error("AUTH_NOT_CONFIGURED","Password security is not configured.",503);
     const u=await env.DB.prepare("SELECT id FROM users WHERE email=? AND status='active' AND email_verified_at IS NOT NULL").bind(email).first<{id:string}>();
     if(!u)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
