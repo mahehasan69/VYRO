@@ -88,13 +88,13 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(*) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) AS recent_impressions,
       (SELECT COUNT(*) FROM follows f2 WHERE f2.creator_id=p.author_id) AS creator_followers
       FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
-      WHERE p.status='published' AND p.author_id<>? AND ${blockedSql}
+      WHERE p.status='published' AND ${blockedSql}
       AND (p.visibility='public' OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f3 WHERE f3.follower_id=? AND f3.creator_id=p.author_id)))
       AND NOT EXISTS(SELECT 1 FROM user_feedback uf WHERE uf.user_id=? AND uf.post_id=p.id AND uf.feedback_type IN ('hide','not_interested'))
       ${followClause} ${before ? "AND p.published_at < ?" : ""}
       ORDER BY ${tab === "following" ? "p.published_at DESC" : "(CASE WHEN EXISTS(SELECT 1 FROM follows fx WHERE fx.follower_id=? AND fx.creator_id=p.author_id) THEN 100 ELSE 0 END) + (1.0/(1+recent_impressions)) DESC, p.published_at DESC"}
       LIMIT ?`).bind(
-        me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id,
+        me.id, me.id, me.id, me.id, me.id, me.id, me.id,
         ...(tab === "following" ? [me.id] : [me.id]),
         ...(before ? [before] : []), limit
       ).all();
