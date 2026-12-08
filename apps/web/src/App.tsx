@@ -164,7 +164,7 @@ type Post = {id:string;body:string;published_at:string;username:string;display_n
 type CommentItem = {id:string;parent_id:string|null;body:string;created_at:string;username:string;display_name:string};
 type ActivityItem = {id:string;type:string;created_at:string;username:string;display_name:string;post_id:string|null};
 type AnalyticsData = {posts:number;views:number;impressions:number;likes:number;comments:number;followers:number;engagementRate:number};\ntype PublicProfile = ProfileData & {following_me?:number;is_following?:number};
-type Creator = {username:string;display_name:string;bio:string;followers:number;following:number};
+type Creator = {username:string;display_name:string;bio:string;avatar_asset_id?:string|null;followers:number;following:number};
 type ProfileData = {username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number;followers:number;following:number;posts:number};
 function NetworkShell({user,onLogout}:{user:User;onLogout:()=>void}) {
   const [active,setActive]=useState("Home"),[tab,setTab]=useState("for-you"),[posts,setPosts]=useState<Post[]>([]),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[query,setQuery]=useState(""),[creators,setCreators]=useState<Creator[]>([]);
