@@ -79,3 +79,8 @@
 .review-state.state-published{background:#83d8b21a;border-color:#83d8b244;color:#9be8c5}
 .review-state.state-limited{background:#ff8f8f15;border-color:#ff8f8f40;color:#ffaaaa}
 .own-post-empty{padding:16px 0 5px;color:#8d95a8;font-size:11px}
+
+/* Header avatar is a real, keyboard-accessible profile shortcut */
+.header-profile-button{border:0;background:transparent;padding:4px;border-radius:50%;cursor:pointer;line-height:0;transition:transform .18s ease,box-shadow .18s ease}
+.header-profile-button:hover,.header-profile-button:focus-visible{transform:translateY(-1px);box-shadow:0 0 0 3px #9c83ff40;outline:none}
+.header-profile-button .avatar{width:42px;height:42px;font-size:15px}
