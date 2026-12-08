@@ -67,11 +67,25 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (url.pathname === "/v1/posts" && method === "POST") {
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
     const content = text(b.body, 5000), visibility = text(b.visibility, 12) || "public";
-    if (!content) return fail("INVALID_INPUT", "Write something before publishing.", 400);
+    if (!content) return fail("INVALID_INPUT", "Write something before submitting.", 400);
     if (!["public", "followers", "private"].includes(visibility)) return fail("INVALID_INPUT", "Invalid post visibility.", 400);
-    const postId = id();
-    await env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,'text',?,'published',datetime('now'))").bind(postId, me.id, content, visibility).run();
-    return json({ ok: true, post: { id: postId, body: content, visibility, createdAt: new Date().toISOString() } }, 201);
+    const postId = id(), caseId = id(), analysisId = id();
+    // Fail closed: no user-generated post is public until a real CISS review decision exists.
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,'text',?,'processing',NULL)").bind(postId, me.id, content, visibility),
+      env.DB.prepare("INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation) VALUES(?,?,'ciss-gate','v1','awaiting_review','medium',0,'unknown','none','review','Awaiting human review; no automated classification has been performed.')").bind(analysisId, postId),
+      env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId, postId),
+    ]);
+    return json({ ok: true, reviewStatus: "pending", message: "Your post was submitted for safety review. It is not public yet.", post: { id: postId, body: content, visibility, status: "processing", createdAt: new Date().toISOString() } }, 202);
+  }
+
+  if (url.pathname === "/v1/posts/mine" && method === "GET") {
+    const posts = await env.DB.prepare(`SELECT p.id,p.body,p.visibility,p.status,p.created_at,
+      (SELECT c.status FROM moderation_cases c WHERE c.post_id=p.id ORDER BY c.created_at DESC LIMIT 1) AS review_status,
+      (SELECT c.decision_reason FROM moderation_cases c WHERE c.post_id=p.id ORDER BY c.created_at DESC LIMIT 1) AS review_note
+      FROM posts p WHERE p.author_id=? AND p.status<>'deleted'
+      ORDER BY p.created_at DESC LIMIT 50`).bind(me.id).all();
+    return json({ ok: true, posts: posts.results });
   }
 
   if (url.pathname === "/v1/feed" && method === "GET") {
