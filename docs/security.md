@@ -32,3 +32,12 @@
 ## Incident readiness
 
 Maintain an audit trail for privileged actions, a documented key-rotation process, backups and a tested rollback procedure. Do not make automated high-impact moderation decisions irreversible.
+
+## Email OTP controls
+
+- Use separate `verify_email` and `reset_password` purposes; never accept a code across purposes.
+- Generate six-digit codes with a cryptographically secure random generator.
+- Store only peppered HMAC hashes of OTPs; never log or return a code from an API.
+- Expire codes after five minutes, allow no more than five guesses, and invalidate older active codes on resend.
+- Enforce a resend cooldown and action/IP/identity rate limits.
+- Password-reset success revokes every active session for the account.
