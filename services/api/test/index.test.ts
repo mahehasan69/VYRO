@@ -98,6 +98,45 @@ describe("VYRO API foundation", () => {
     expect(preparedSql.some(sql => sql.includes("moderation_cases"))).toBe(true);
   });
 
+
+  it("rejects image uploads whose bytes do not match their declared MIME type", async () => {
+    let stored = false;
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind() {
+            return {
+              first: async () => sql.includes("COUNT(*)")
+                ? { total: 0 }
+                : {
+                    id: "user-1", email: "creator@example.com", username: "creator_1",
+                    display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1,
+                  },
+              all: async () => ({ results: [] }),
+              run: async () => ({ success: true }),
+            };
+          },
+        };
+      },
+    } as unknown as D1Database;
+    const media = {
+      async put() { stored = true; },
+      async delete() {},
+    } as unknown as R2Bucket;
+    const env = { ...fakeEnv(db), MEDIA: media };
+    const response = await worker.fetch(
+      new Request("https://api.vyro.test/v1/media/upload", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + "A".repeat(40), "content-type": "image/jpeg" },
+        body: "this is not a jpeg",
+      }),
+      env,
+    );
+    expect(response.status).toBe(415);
+    expect(await response.json()).toMatchObject({ error: { code: "INVALID_IMAGE" } });
+    expect(stored).toBe(false);
+  });
+
   it("returns a stable not-found envelope", async () => {
     const response = await worker.fetch(
       new Request("https://api.vyro.test/nope"),
