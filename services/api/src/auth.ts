@@ -46,6 +46,31 @@ async function sendMail(env: Env,to: string,subject: string,text: string,html: s
   if(!env.MAIL_API_URL || !env.MAIL_API_TOKEN) return false;
   try { if(new URL(env.MAIL_API_URL).protocol!=="https:") return false; const r=await fetch(env.MAIL_API_URL,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.MAIL_API_TOKEN},body:JSON.stringify({to,subject,text,html})}); return r.ok; } catch { return false; }
 }
+
+async function otpHash(code: string, env: Env) {
+  if (!env.AUTH_PEPPER) throw new Error("Missing AUTH_PEPPER");
+  const key = await crypto.subtle.importKey("raw", enc.encode(env.AUTH_PEPPER), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  return b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode("vyro-otp-v1:"+code))));
+}
+function makeOtp() {
+  const v = new Uint32Array(1); crypto.getRandomValues(v);
+  return String(v[0] % 1000000).padStart(6,"0");
+}
+async function issueOtp(env: Env, userId: string, purpose: "verify_email"|"reset_password", email: string) {
+  const recent = await env.DB.prepare("SELECT id FROM auth_tokens WHERE user_id=? AND purpose=? AND created_at>datetime('now','-60 seconds')").bind(userId,purpose).first();
+  if (recent) return {cooldown:true};
+  const code=makeOtp(), hash=await otpHash(code,env);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE user_id=? AND purpose=? AND consumed_at IS NULL").bind(userId,purpose),
+    env.DB.prepare("INSERT INTO auth_tokens(id,user_id,token_hash,purpose,expires_at,attempt_count) VALUES(?,?,?, ?,datetime('now','+5 minutes'),0)").bind(crypto.randomUUID(),userId,hash,purpose),
+  ]);
+  const subject=purpose==="verify_email"?"Your VYRO verification code":"Your VYRO password reset code";
+  const purposeText=purpose==="verify_email"?"verify your email address":"reset your password";
+  const sent=await sendMail(env,email,subject,`Your VYRO code is ${code}. Use it to ${purposeText}. It expires in 5 minutes. If you did not request this, ignore this email.`,
+    `<div style="font-family:Arial,sans-serif"><h2>VYRO</h2><p>Use this code to ${purposeText}:</p><p style="font-size:32px;font-weight:700;letter-spacing:8px">${code}</p><p>This code expires in 5 minutes. Never share it with anyone.</p></div>`);
+  return {cooldown:false,sent};
+}
+
 async function createSession(env: Env,userId: string) {
   const raw=token(), expires=new Date(Date.now()+30*86400000).toISOString();
   await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),userId,await digest(raw),expires).run();
@@ -87,34 +112,54 @@ async function googleUser(env: Env,g: {sub:string;email:string;name:string}) {
 }
 export async function handleAuth(req: Request, env: Env, url: URL): Promise<Response|null> {
   const path=url.pathname, method=req.method;
+
   if(path==="/v1/auth/register" && method==="POST") {
     const b=await bodyOf(req); if(!b)return error("INVALID_BODY","Send a valid JSON object.",400);
     const email=field(b,"email",254).toLowerCase(), password=typeof b.password==="string"?b.password:"", username=field(b,"username",24), display=field(b,"displayName",60);
     if(!emailOK(email)||!passwordOK(password)||!usernameOK(username)||!display)return error("INVALID_INPUT","Use a valid email, a 12–128 character password, a 3–24 character username and a display name.",400);
-    if(!env.AUTH_PEPPER||!env.MAIL_API_URL||!env.MAIL_API_TOKEN||!env.PUBLIC_APP_URL)return error("AUTH_NOT_CONFIGURED","Password security, mail delivery and the public app URL must be configured.",503);
+    if(!env.AUTH_PEPPER||!env.MAIL_API_URL||!env.MAIL_API_TOKEN)return error("AUTH_NOT_CONFIGURED","Password security and email delivery must be configured.",503);
     if(await rateLimit(req,env,"register",email))return error("RATE_LIMITED","Too many attempts. Try again in 15 minutes.",429);
     const duplicate=await env.DB.prepare("SELECT id FROM users WHERE email=? UNION SELECT user_id AS id FROM profiles WHERE username=?").bind(email,username).first();
     if(duplicate)return error("ACCOUNT_EXISTS","That email or username is already in use.",409);
-    const id=crypto.randomUUID(), raw=token(), tokenHash=await digest(raw), passHash=await hashPassword(password,env);
+    const id=crypto.randomUUID(), passHash=await hashPassword(password,env);
     await env.DB.batch([
       env.DB.prepare("INSERT INTO users(id,email,password_hash,auth_provider) VALUES(?,?,?,'email')").bind(id,email,passHash),
       env.DB.prepare("INSERT INTO profiles(user_id,username,display_name) VALUES(?,?,?)").bind(id,username,display),
-      env.DB.prepare("INSERT INTO auth_tokens(id,user_id,token_hash,purpose,expires_at) VALUES(?,?,?,'verify_email',datetime('now','+30 minutes'))").bind(crypto.randomUUID(),id,tokenHash),
     ]);
-    const link=env.PUBLIC_APP_URL.replace(/\/$/,"")+"/verify-email?token="+encodeURIComponent(raw);
-    const sent=await sendMail(env,email,"Verify your VYRO email","Verify your email within 30 minutes: "+link,'<p>Welcome to VYRO.</p><p><a href="'+link+'">Verify your email</a>. This link expires in 30 minutes.</p>');
-    if(!sent){await env.DB.prepare("DELETE FROM users WHERE id=?").bind(id).run();return error("EMAIL_DELIVERY_FAILED","Verification email could not be sent. No account was created.",503);}
-    return json({ok:true,message:"Account created. Check your email to verify it before signing in."},201);
+    const issued=await issueOtp(env,id,"verify_email",email);
+    if(!issued.sent)return error("EMAIL_DELIVERY_FAILED","Your account is saved but the code could not be emailed. Use resend verification after delivery is fixed.",503);
+    return json({ok:true,message:"Account created. Enter the 6-digit code sent to your email."},201);
   }
   if(path==="/v1/auth/verify-email" && method==="POST") {
-    const b=await bodyOf(req), raw=b?field(b,"token",256):""; if(!raw)return error("INVALID_TOKEN","Verification token is required.",400);
-    const row=await env.DB.prepare("SELECT id,user_id FROM auth_tokens WHERE token_hash=? AND purpose='verify_email' AND consumed_at IS NULL AND expires_at>datetime('now')").bind(await digest(raw)).first<{id:string;user_id:string}>();
-    if(!row)return error("INVALID_OR_EXPIRED_TOKEN","This verification link is invalid or expired.",400);
+    const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"", code=b?field(b,"code",6):"";
+    if(!emailOK(email)||!/^\\d{6}$/.test(code))return error("INVALID_INPUT","Enter your email and 6-digit code.",400);
+    const u=await env.DB.prepare("SELECT id FROM users WHERE email=? AND email_verified_at IS NULL").bind(email).first<{id:string}>();
+    if(!u)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
+    const row=await env.DB.prepare("SELECT id,token_hash,attempt_count FROM auth_tokens WHERE user_id=? AND purpose='verify_email' AND consumed_at IS NULL AND expires_at>datetime('now') ORDER BY created_at DESC LIMIT 1").bind(u.id).first<{id:string;token_hash:string;attempt_count:number}>();
+    if(!row || row.attempt_count>=5)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired. Request a new code.",400);
+    const expected=await otpHash(code,env);
+    if(expected!==row.token_hash) {
+      await env.DB.prepare("UPDATE auth_tokens SET attempt_count=attempt_count+1,consumed_at=CASE WHEN attempt_count+1>=5 THEN datetime('now') ELSE consumed_at END WHERE id=?").bind(row.id).run();
+      return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
+    }
     await env.DB.batch([
-      env.DB.prepare("UPDATE users SET email_verified_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(row.user_id),
-      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE id=?").bind(row.id),
+      env.DB.prepare("UPDATE users SET email_verified_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND email_verified_at IS NULL").bind(u.id),
+      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE id=? AND consumed_at IS NULL").bind(row.id),
+      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE user_id=? AND purpose='verify_email' AND consumed_at IS NULL").bind(u.id),
     ]);
     return json({ok:true,message:"Email verified. You can now sign in."});
+  }
+  if(path==="/v1/auth/resend-verification" && method==="POST") {
+    const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"";
+    if(!emailOK(email))return error("INVALID_INPUT","Enter a valid email address.",400);
+    if(await rateLimit(req,env,"resend-verification",email))return error("RATE_LIMITED","Too many attempts. Try again later.",429);
+    const u=await env.DB.prepare("SELECT id,email FROM users WHERE email=? AND email_verified_at IS NULL").bind(email).first<{id:string;email:string}>();
+    if(u) {
+      const issued=await issueOtp(env,u.id,"verify_email",u.email);
+      if(issued.cooldown)return error("COOLDOWN","Wait at least 60 seconds before requesting another code.",429);
+      if(!issued.sent)return error("EMAIL_DELIVERY_FAILED","The code could not be sent. Try again later.",503);
+    }
+    return json({ok:true,message:"If the account needs verification, a code has been sent."});
   }
   if(path==="/v1/auth/login" && method==="POST") {
     const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"", password=b&&typeof b.password==="string"?b.password:"";
@@ -125,29 +170,38 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     if(!u.email_verified_at)return error("EMAIL_NOT_VERIFIED","Verify your email before signing in.",403);
     return json({ok:true,...await createSession(env,u.id),tokenType:"Bearer"});
   }
+
   if(path==="/v1/auth/forgot-password" && method==="POST") {
-    const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():""; if(!emailOK(email))return error("INVALID_INPUT","Enter a valid email address.",400);
+    const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"";
+    if(!emailOK(email))return error("INVALID_INPUT","Enter a valid email address.",400);
     if(await rateLimit(req,env,"forgot",email))return error("RATE_LIMITED","Too many attempts. Try again later.",429);
-    const u=await env.DB.prepare("SELECT id FROM users WHERE email=? AND status='active' AND email_verified_at IS NOT NULL").bind(email).first<{id:string}>();
-    if(u&&env.MAIL_API_URL&&env.MAIL_API_TOKEN&&env.PUBLIC_APP_URL) {
-      const raw=token(); await env.DB.prepare("INSERT INTO auth_tokens(id,user_id,token_hash,purpose,expires_at) VALUES(?,?,?,'reset_password',datetime('now','+20 minutes'))").bind(crypto.randomUUID(),u.id,await digest(raw)).run();
-      const link=env.PUBLIC_APP_URL.replace(/\/$/,"")+"/reset-password?token="+encodeURIComponent(raw);
-      await sendMail(env,email,"Reset your VYRO password","Reset your password within 20 minutes: "+link,'<p>A VYRO password reset was requested.</p><p><a href="'+link+'">Reset password</a>. This link expires in 20 minutes.</p><p>If you did not request this, ignore this email.</p>');
+    const u=await env.DB.prepare("SELECT id,email FROM users WHERE email=? AND status='active' AND email_verified_at IS NOT NULL AND password_hash IS NOT NULL").bind(email).first<{id:string;email:string}>();
+    if(u&&env.MAIL_API_URL&&env.MAIL_API_TOKEN&&env.AUTH_PEPPER) {
+      const issued=await issueOtp(env,u.id,"reset_password",u.email);
+      if(issued.cooldown)return error("COOLDOWN","Wait at least 60 seconds before requesting another code.",429);
+      if(!issued.sent)return error("EMAIL_DELIVERY_FAILED","The reset code could not be sent. Try again later.",503);
     }
-    return json({ok:true,message:"If an eligible account exists, password reset instructions will be sent."});
+    return json({ok:true,message:"If an eligible account exists, a password reset code has been sent."});
   }
   if(path==="/v1/auth/reset-password" && method==="POST") {
-    const b=await bodyOf(req), raw=b?field(b,"token",256):"", password=b&&typeof b.password==="string"?b.password:"";
-    if(!raw||!passwordOK(password))return error("INVALID_INPUT","A reset token and 12–128 character password are required.",400);
+    const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"", code=b?field(b,"code",6):"", password=b&&typeof b.password==="string"?b.password:"";
+    if(!emailOK(email)||!/^\\d{6}$/.test(code)||!passwordOK(password))return error("INVALID_INPUT","Email, 6-digit reset code and a 12–128 character new password are required.",400);
     if(!env.AUTH_PEPPER)return error("AUTH_NOT_CONFIGURED","Password security is not configured.",503);
-    const row=await env.DB.prepare("SELECT id,user_id FROM auth_tokens WHERE token_hash=? AND purpose='reset_password' AND consumed_at IS NULL AND expires_at>datetime('now')").bind(await digest(raw)).first<{id:string;user_id:string}>();
-    if(!row)return error("INVALID_OR_EXPIRED_TOKEN","This reset link is invalid or expired.",400);
+    const u=await env.DB.prepare("SELECT id FROM users WHERE email=? AND status='active' AND email_verified_at IS NOT NULL").bind(email).first<{id:string}>();
+    if(!u)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
+    const row=await env.DB.prepare("SELECT id,token_hash,attempt_count FROM auth_tokens WHERE user_id=? AND purpose='reset_password' AND consumed_at IS NULL AND expires_at>datetime('now') ORDER BY created_at DESC LIMIT 1").bind(u.id).first<{id:string;token_hash:string;attempt_count:number}>();
+    if(!row||row.attempt_count>=5)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired. Request a new code.",400);
+    if(await otpHash(code,env)!==row.token_hash) {
+      await env.DB.prepare("UPDATE auth_tokens SET attempt_count=attempt_count+1,consumed_at=CASE WHEN attempt_count+1>=5 THEN datetime('now') ELSE consumed_at END WHERE id=?").bind(row.id).run();
+      return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
+    }
     await env.DB.batch([
-      env.DB.prepare("UPDATE users SET password_hash=?,updated_at=datetime('now') WHERE id=?").bind(await hashPassword(password,env),row.user_id),
-      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE user_id=? AND purpose='reset_password' AND consumed_at IS NULL").bind(row.user_id),
-      env.DB.prepare("UPDATE sessions SET revoked_at=datetime('now') WHERE user_id=? AND revoked_at IS NULL").bind(row.user_id),
+      env.DB.prepare("UPDATE users SET password_hash=?,updated_at=datetime('now') WHERE id=?").bind(await hashPassword(password,env),u.id),
+      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE id=? AND consumed_at IS NULL").bind(row.id),
+      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE user_id=? AND purpose='reset_password' AND consumed_at IS NULL").bind(u.id),
+      env.DB.prepare("UPDATE sessions SET revoked_at=datetime('now') WHERE user_id=? AND revoked_at IS NULL").bind(u.id),
     ]);
-    return json({ok:true,message:"Password reset. Sign in with your new password."});
+    return json({ok:true,message:"Password changed. Sign in with your new password."});
   }
   if(path==="/v1/auth/google" && method==="POST") {
     const b=await bodyOf(req), idToken=b?field(b,"idToken",8192):""; if(!idToken)return error("INVALID_GOOGLE_TOKEN","Google ID token is required.",400);
