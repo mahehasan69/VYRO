@@ -109,7 +109,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const postId = postMatch[1], action = postMatch[2] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
     if (!post || post.status !== "published") return fail("NOT_FOUND", "Post not found.", 404);
-    if (post.author_id !== me.id && post.visibility === "private") return fail("NOT_FOUND", "Post not found.", 404);
+    if (post.author_id !== me.id) {
+      const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
+      if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
+    }
     if (action === "like" && method === "POST") {
       await env.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_id,reaction_type) VALUES(?,?,'like')").bind(me.id, postId).run();
       return json({ ok: true, liked: true });
