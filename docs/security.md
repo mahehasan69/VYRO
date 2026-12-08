@@ -3,7 +3,10 @@
 ## Required controls
 
 - HTTPS only in production; strict origin allowlist; no wildcard credentialed CORS.
-- Hash passwords with a modern, parameterized password KDF; never store plaintext passwords.
+- Hash passwords with PBKDF2-HMAC-SHA-256 (310,000 iterations), random salts and a server-only pepper; never store plaintext passwords.
+- Store only hashes of opaque session and one-time email tokens; revoke sessions after password reset.
+- Verify Google ID token signatures, issuer, audience, expiry and verified email before creating/linking accounts.
+- Rate-limit authentication attempts by action, IP and identity.
 - Store only hashes of opaque session tokens; expire and revoke sessions.
 - Rate-limit authentication, uploads, reports and high-cost operations.
 - Validate request size, MIME type and actual media signature; never trust filename extensions.
