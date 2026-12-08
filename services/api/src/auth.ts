@@ -31,7 +31,7 @@ async function hashPassword(password: string, env: Env) {
   const salt = new Uint8Array(16); crypto.getRandomValues(salt);
   const key = await crypto.subtle.importKey("raw",enc.encode(password+env.AUTH_PEPPER),"PBKDF2",false,["deriveBits"]);
   const result = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:PASSWORD_PBKDF2_ITERATIONS},key,256));
-  return `pbkdf2-sha256${PASSWORD_PBKDF2_ITERATIONS}${b64(salt)}${b64(result)}`;
+  return `pbkdf2-sha256$${PASSWORD_PBKDF2_ITERATIONS}$${b64(salt)}$${b64(result)}`;
 }
 async function checkPassword(password: string, stored: string, env: Env) {
   if (!env.AUTH_PEPPER) return false;
