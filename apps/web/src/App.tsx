@@ -29,7 +29,7 @@ async function request(path: string, body?: unknown, token?: string, method?: "G
   }
   const data = await response.json().catch(() => ({}));
   const detail: Diagnostic = {
-    time: new Date().toISOString(), method, path, status: String(response.status),
+    time: new Date().toISOString(), method: requestMethod, path, status: String(response.status),
     durationMs: Math.round(performance.now() - started), bodyFields,
     error: data?.error?.message || data?.message || "",
     errorCode: data?.error?.code || "",
