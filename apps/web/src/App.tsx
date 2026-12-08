@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 
 const API = import.meta.env.VITE_VYRO_API_URL || "https://vyro-api.mahehasan69.workers.dev";
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
