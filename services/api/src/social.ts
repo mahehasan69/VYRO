@@ -26,6 +26,16 @@ const blockedSql = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND
 export async function handleSocial(req: Request, env: Env, url: URL): Promise<Response | null> {
   if (!url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1/auth/") || url.pathname === "/v1/health" || url.pathname === "/v1/ready") return null;
   const method = req.method;
+  const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if (mediaMatch && method === "GET") {
+    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Image storage is temporarily unavailable.", 503);
+    const asset = await env.DB.prepare("SELECT m.object_key,m.mime_type FROM media_assets m JOIN profiles p ON p.avatar_asset_id=m.id WHERE m.id=? AND m.media_type='image' AND m.status='ready'").bind(mediaMatch[1]).first<{object_key:string;mime_type:string}>();
+    if (!asset) return fail("NOT_FOUND", "Image not found.", 404);
+    const object = await env.MEDIA.get(asset.object_key);
+    if (!object) return fail("NOT_FOUND", "Image not found.", 404);
+    return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "public, max-age=3600", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff" } });
+  }
+
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
@@ -55,15 +65,6 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, avatar_asset_id: assetId, avatar_url: "/v1/media/" + assetId });
   }
 
-  const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
-  if (mediaMatch && method === "GET") {
-    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Image storage is temporarily unavailable.", 503);
-    const asset = await env.DB.prepare("SELECT m.object_key,m.mime_type FROM media_assets m JOIN profiles p ON p.avatar_asset_id=m.id WHERE m.id=? AND m.media_type='image' AND m.status='ready'").bind(mediaMatch[1]).first<{object_key:string;mime_type:string}>();
-    if (!asset) return fail("NOT_FOUND", "Image not found.", 404);
-    const object = await env.MEDIA.get(asset.object_key);
-    if (!object) return fail("NOT_FOUND", "Image not found.", 404);
-    return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "public, max-age=3600", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff" } });
-  }
 
 
 
