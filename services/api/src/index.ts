@@ -6,8 +6,8 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   AUTH_PEPPER?: string;
   GOOGLE_CLIENT_ID?: string;
-  MAIL_API_URL?: string;
-  MAIL_API_TOKEN?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM?: string;
   PUBLIC_APP_URL?: string;
 }
 
