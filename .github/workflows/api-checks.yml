@@ -1,0 +1,30 @@
+name: API checks
+
+on:
+  push:
+    paths:
+      - "services/api/**"
+      - "database/**"
+      - ".github/workflows/api-checks.yml"
+  pull_request:
+    paths:
+      - "services/api/**"
+      - "database/**"
+      - ".github/workflows/api-checks.yml"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/api/package-lock.json
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test
