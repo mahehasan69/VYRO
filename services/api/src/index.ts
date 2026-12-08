@@ -1,0 +1,64 @@
+export interface Env {
+  DB: D1Database;
+  APP_ENV: string;
+  ALLOWED_ORIGINS: string;
+}
+
+const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...headers },
+  });
+
+function corsHeaders(request: Request, env: Env): Headers {
+  const headers = new Headers();
+  const origin = request.headers.get("Origin");
+  const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+  if (origin && allowed.includes(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Vary", "Origin");
+    headers.set("Access-Control-Allow-Credentials", "true");
+  }
+  headers.set("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  headers.set("Access-Control-Max-Age", "600");
+  return headers;
+}
+
+function withSecurity(response: Response, cors: Headers): Response {
+  const headers = new Headers(response.headers);
+  cors.forEach((value, key) => headers.set(key, value));
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Cache-Control", "no-store");
+  return new Response(response.body, { status: response.status, headers });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const cors = corsHeaders(request, env);
+    if (request.method === "OPTIONS") {
+      return withSecurity(new Response(null, { status: 204 }), cors);
+    }
+
+    const url = new URL(request.url);
+    let response: Response;
+
+    if (url.pathname === "/v1/health" && request.method === "GET") {
+      response = json({ ok: true, service: "vyro-api", environment: env.APP_ENV, version: "v1" });
+    } else if (url.pathname === "/v1/ready" && request.method === "GET") {
+      try {
+        await env.DB.prepare("SELECT 1").first();
+        response = json({ ok: true, database: "connected" });
+      } catch {
+        response = json({ ok: false, database: "unavailable" }, 503);
+      }
+    } else {
+      response = json({ error: { code: "NOT_FOUND", message: "Route not found" } }, 404);
+    }
+
+    return withSecurity(response, cors);
+  },
+};
