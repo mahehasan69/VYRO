@@ -56,6 +56,8 @@ export default {
     try {
       const authResponse = await handleAuth(request, env, url);
       if (authResponse) return withSecurity(authResponse, cors);
+      const socialResponse = await handleSocial(request, env, url);
+      if (socialResponse) return withSecurity(socialResponse, cors);
     } catch {
       response = json({ error: { code: "INTERNAL_ERROR", message: "The request could not be completed." } }, 500);
       return withSecurity(response, cors);
