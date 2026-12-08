@@ -16,10 +16,12 @@ const passwordOK = (v: string) => v.length >= 12 && v.length <= 128;
 const usernameOK = (v: string) => /^[a-zA-Z0-9_]{3,24}$/.test(v);
 async function rateLimit(req: Request, env: Env, action: string, identity: string) {
   const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
-  const bucket = await digest(action + ":" + ip + ":" + identity.toLowerCase());
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_attempts WHERE bucket=? AND created_at > datetime('now','-15 minutes')").bind(bucket).first<{n:number}>();
-  if ((row?.n ?? 0) >= 8) return true;
-  await env.DB.prepare("INSERT INTO auth_attempts(id,bucket) VALUES(?,?)").bind(crypto.randomUUID(),bucket).run();
+  const buckets = [await digest(action + ":" + ip), await digest(action + ":" + ip + ":" + identity.toLowerCase())];
+  for (const bucket of buckets) {
+    const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_attempts WHERE bucket=? AND julianday(created_at) > julianday('now','-15 minutes')").bind(bucket).first<{n:number}>();
+    if ((row?.n ?? 0) >= 8) return true;
+  }
+  await env.DB.batch(buckets.map(bucket => env.DB.prepare("INSERT INTO auth_attempts(id,bucket) VALUES(?,?)").bind(crypto.randomUUID(),bucket)));
   return false;
 }
 async function hashPassword(password: string, env: Env) {
@@ -42,7 +44,7 @@ async function checkPassword(password: string, stored: string, env: Env) {
 }
 async function sendMail(env: Env,to: string,subject: string,text: string,html: string) {
   if(!env.MAIL_API_URL || !env.MAIL_API_TOKEN) return false;
-  try { const r=await fetch(env.MAIL_API_URL,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.MAIL_API_TOKEN},body:JSON.stringify({to,subject,text,html})}); return r.ok; } catch { return false; }
+  try { if(new URL(env.MAIL_API_URL).protocol!=="https:") return false; const r=await fetch(env.MAIL_API_URL,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.MAIL_API_TOKEN},body:JSON.stringify({to,subject,text,html})}); return r.ok; } catch { return false; }
 }
 async function createSession(env: Env,userId: string) {
   const raw=token(), expires=new Date(Date.now()+30*86400000).toISOString();
@@ -156,7 +158,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
   }
   if(path==="/v1/auth/me" && method==="GET") {
     const m=/^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization")??""); if(!m)return error("UNAUTHENTICATED","Sign in to continue.",401);
-    const u=await env.DB.prepare("SELECT u.id,u.email,u.email_verified_at,p.username,p.display_name FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>datetime('now') AND u.status='active'").bind(await digest(m[1])).first();
+    const u=await env.DB.prepare("SELECT u.id,u.email,u.email_verified_at,p.username,p.display_name FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(await digest(m[1])).first();
     if(!u)return error("UNAUTHENTICATED","Sign in to continue.",401); return json({ok:true,user:u});
   }
   if(path==="/v1/auth/logout" && method==="POST") {
