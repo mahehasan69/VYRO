@@ -163,7 +163,8 @@ const navItems = [{icon:"⌂",label:"Home"},{icon:"⌕",label:"Explore"},{icon:"
 type Post = {id:string;body:string;published_at:string;username:string;display_name:string;avatar_asset_id?:string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
 type CommentItem = {id:string;parent_id:string|null;body:string;created_at:string;username:string;display_name:string};
 type ActivityItem = {id:string;type:string;created_at:string;username:string;display_name:string;post_id:string|null};
-type AnalyticsData = {posts:number;views:number;impressions:number;likes:number;comments:number;followers:number;engagementRate:number};\ntype PublicProfile = ProfileData & {following_me?:number;is_following?:number};
+type AnalyticsData = {posts:number;views:number;impressions:number;likes:number;comments:number;followers:number;engagementRate:number};
+type PublicProfile = ProfileData & {following_me?:number;is_following?:number};
 type Creator = {username:string;display_name:string;bio:string;avatar_asset_id?:string|null;followers:number;following:number};
 type ProfileData = {username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number;followers:number;following:number;posts:number};
 function NetworkShell({user,onLogout}:{user:User;onLogout:()=>void}) {
