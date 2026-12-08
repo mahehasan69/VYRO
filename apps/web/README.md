@@ -12,6 +12,10 @@ The first web client includes:
 
 The feed, publishing, follow graph, creator discovery, notifications, messaging, profile editing, and media upload interfaces are foundations only until their API endpoints and authorization rules are implemented. The client must not fabricate real posts, creators, counts, or engagement.
 
+## Production
+
+Cloudflare Pages project: `vyro` (`https://vyro-404.pages.dev`). Production builds use the `main` branch and this directory as the root.
+
 ## Development
 
 ```sh
