@@ -22,9 +22,11 @@ Set `ALLOWED_ORIGINS` to a comma-separated list of exact trusted origins. Produc
 ## Authentication
 
 - `POST /v1/auth/register` — email, password, username and displayName.
-- `POST /v1/auth/verify-email` — one-time verification token.
+- `POST /v1/auth/verify-email` — email and 6-digit verification code.
+- `POST /v1/auth/resend-verification` — request a fresh verification code (60-second cooldown).
 - `POST /v1/auth/login` — verified email and password.
-- `POST /v1/auth/forgot-password` and `POST /v1/auth/reset-password`.
+- `POST /v1/auth/forgot-password` — request a 6-digit password-reset code.
+- `POST /v1/auth/reset-password` — email, 6-digit code and new password.
 - `POST /v1/auth/google` — verifies a Google ID token server-side.
 - `GET /v1/auth/me` and `POST /v1/auth/logout` — bearer session profile and revocation.
 
@@ -32,11 +34,13 @@ Passwords use PBKDF2-HMAC-SHA-256 (310,000 iterations), a random salt and server
 
 ### Required auth configuration
 
-Set `AUTH_PEPPER` and `MAIL_API_TOKEN` as Cloudflare secrets. Set `GOOGLE_CLIENT_ID` to the Google OAuth Web client ID, `MAIL_API_URL` to your confirmed mail API endpoint, and `PUBLIC_APP_URL` to the canonical HTTPS web-app origin.
+Set `AUTH_PEPPER` and `MAIL_API_TOKEN` as Cloudflare secrets. Set `GOOGLE_CLIENT_ID` to the Google OAuth Web client ID and `MAIL_API_URL` to your confirmed HTTPS mail API endpoint.
 
 The mail adapter expects a POST to `MAIL_API_URL` with Bearer auth and JSON fields `to`, `subject`, `text`, and `html`. This is an integration contract only; it does not assume `mail.wonderlin.online` already exposes this API. Registration fails closed until mail delivery is configured and verified.
 
-Apply `database/migrations/0002_auth_security.sql` before deploying the updated API.
+OTP codes are six digits, expire after five minutes, allow at most five guesses, are stored as peppered HMAC hashes, and are purpose-separated. Resend requests have a 60-second cooldown. The previous active code is invalidated when a new one is issued.
+
+Apply migrations `0002_auth_security.sql` and `0003_auth_otp.sql` before deploying the updated API.
 
 ## Initial endpoints
 
