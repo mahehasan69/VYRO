@@ -99,3 +99,15 @@
 .comment-compose{display:flex;align-items:flex-end;gap:10px;padding:14px 18px;border-top:1px solid #292d3b}
 .comment-compose textarea{flex:1;min-width:0;background:#0b0e17;border:1px solid #35394b;border-radius:10px;padding:11px;color:#f3f2fa;font:inherit;font-size:12px;resize:vertical}
 @media(max-width:650px){.analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.comment-overlay{padding:0;align-items:flex-end}.comment-dialog{width:100%;max-height:88dvh;border-radius:17px 17px 0 0;padding-bottom:env(safe-area-inset-bottom)}.comment-compose{gap:8px;padding:12px}.comment-compose button{white-space:nowrap}.post-actions{gap:8px}.post-actions button{font-size:10px}}
+
+/* Profile picture upload */
+.profile-photo-control{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;flex-shrink:0;cursor:pointer;margin-top:-4px}
+.profile-photo-control .profile-avatar{position:relative;overflow:hidden;display:grid;place-items:center}
+.profile-photo-control .profile-avatar img,.avatar-image{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.profile-photo-control input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.profile-photo-control input:disabled{cursor:wait}
+.profile-photo-control small{font-size:9px;letter-spacing:.04em;color:#b8a9ff;text-align:center;white-space:nowrap}
+.profile-photo-control:hover .profile-avatar{box-shadow:0 0 0 3px #9c83ff55}
+.profile-photo-control:focus-within .profile-avatar{outline:2px solid #b8a9ff;outline-offset:3px}
+.network-header .avatar{overflow:hidden;padding:0}
+.network-header .avatar-image{width:100%;height:100%}
