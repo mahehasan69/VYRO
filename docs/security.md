@@ -1,0 +1,31 @@
+# Security baseline
+
+## Required controls
+
+- HTTPS only in production; strict origin allowlist; no wildcard credentialed CORS.
+- Hash passwords with a modern, parameterized password KDF; never store plaintext passwords.
+- Store only hashes of opaque session tokens; expire and revoke sessions.
+- Rate-limit authentication, uploads, reports and high-cost operations.
+- Validate request size, MIME type and actual media signature; never trust filename extensions.
+- Keep R2 private by default and use short-lived authorized access.
+- Verify ownership and authorization for every object operation.
+- Separate user APIs from moderator/admin APIs; require explicit role checks and audit privileged actions.
+- Keep secrets in Cloudflare secrets, not repository files or client bundles.
+- Apply least privilege to service bindings and database access.
+- Avoid logging passwords, tokens, private report evidence or unnecessary personal data.
+- Use parameterized SQL exclusively.
+- Add CSRF protection if cookie-based browser sessions are introduced.
+
+## Deployment checklist
+
+1. Create separate development and production D1 databases and R2 buckets.
+2. Replace the placeholder D1 database ID in environment-specific configuration.
+3. Configure production origin allowlist.
+4. Set secrets using the Cloudflare secret manager.
+5. Enable rate limiting and abuse monitoring at the edge.
+6. Run migrations against staging, then production with a reviewed backup/rollback plan.
+7. Verify auth, ownership checks, CORS, security headers and deletion behavior before launch.
+
+## Incident readiness
+
+Maintain an audit trail for privileged actions, a documented key-rotation process, backups and a tested rollback procedure. Do not make automated high-impact moderation decisions irreversible.
