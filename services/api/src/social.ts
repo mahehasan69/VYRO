@@ -248,7 +248,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(*) FROM posts WHERE author_id=? AND status='published') AS posts,
       (SELECT COUNT(*) FROM (SELECT DISTINCT re.post_id,re.user_id FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>p.author_id)) AS views,
       (SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id=r.post_id WHERE p.author_id=? AND p.status='published') AS likes,
-      (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible') AS comments`).bind(me.id,me.id,me.id,me.id,me.id).first();
+      (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible') AS comments`).bind(me.id,me.id,me.id,me.id).first();
     const perPost = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS likes,
