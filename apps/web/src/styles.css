@@ -21,3 +21,8 @@
 .diagnostic-hint{margin:10px 0 0}
 .diagnostic-last{margin-top:8px}
 @media(max-width:650px){.diagnostics-panel{margin-top:19px}.diagnostics-panel>summary:after{right:26px}.diagnostics-actions{align-items:flex-start;flex-direction:column}}
+
+/* Header avatar is a real, keyboard-accessible profile shortcut */
+.header-profile-button{border:0;background:transparent;padding:4px;border-radius:50%;cursor:pointer;line-height:0;transition:transform .18s ease,box-shadow .18s ease}
+.header-profile-button:hover,.header-profile-button:focus-visible{transform:translateY(-1px);box-shadow:0 0 0 3px #9c83ff40;outline:none}
+.header-profile-button .avatar{width:42px;height:42px;font-size:15px}
