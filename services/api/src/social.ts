@@ -234,11 +234,11 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       FROM follows f JOIN profiles p ON p.user_id=f.follower_id WHERE f.creator_id=?
       UNION ALL
       SELECT 'like' AS type,r.created_at,p.username,p.display_name,r.post_id,'like:'||r.user_id||':'||r.post_id AS id
-      FROM reactions r JOIN posts x ON x.id=r.post_id JOIN profiles p ON p.user_id=r.user_id WHERE x.author_id=? AND r.user_id<>?
+      FROM reactions r JOIN posts x ON x.id=r.post_id JOIN profiles p ON p.user_id=r.user_id WHERE x.author_id=? AND x.status='published' AND r.user_id<>?
       UNION ALL
       SELECT 'comment' AS type,c.created_at,p.username,p.display_name,c.post_id,'comment:'||c.id AS id
       FROM comments c JOIN posts x ON x.id=c.post_id JOIN profiles p ON p.user_id=c.author_id
-      WHERE x.author_id=? AND c.author_id<>? AND c.status='visible'
+      WHERE x.author_id=? AND x.status='published' AND c.author_id<>? AND c.status='visible'
       ORDER BY created_at DESC LIMIT 50`).bind(me.id,me.id,me.id,me.id,me.id).all();
     return json({ ok: true, notifications: rows.results });
   }
@@ -246,7 +246,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (url.pathname === "/v1/creator/analytics" && method === "GET") {
     const summary = await env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM posts WHERE author_id=? AND status='published') AS posts,
-      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>?) AS views,
+      (SELECT COUNT(*) FROM (SELECT DISTINCT re.post_id,re.user_id FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>p.author_id)) AS views,
       (SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id=r.post_id WHERE p.author_id=? AND p.status='published') AS likes,
       (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible') AS comments`).bind(me.id,me.id,me.id,me.id,me.id).first();
     const perPost = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,
