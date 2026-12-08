@@ -3,13 +3,13 @@ main = "src/index.ts"
 compatibility_date = "2026-12-08"
 
 [vars]
-APP_ENV = "development"
-ALLOWED_ORIGINS = "http://localhost:5173"
+APP_ENV = "production"
+ALLOWED_ORIGINS = "https://vyro.app,https://www.vyro.app"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "vyro-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "6ecb2455-2605-44f1-97e4-c540ffc6bd17"
 migrations_dir = "../../database/migrations"
 
 [observability]
