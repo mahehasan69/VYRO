@@ -3,7 +3,7 @@ import { handleSocial } from "./social";
 
 export interface Env {
   DB: D1Database;
-  MEDIA: R2Bucket;
+  MEDIA?: R2Bucket;
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   AUTH_PEPPER?: string;
