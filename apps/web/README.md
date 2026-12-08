@@ -1,5 +1,25 @@
 # VYRO Web
 
-Planned client: React + TypeScript + Vite. The web app will consume the shared `/v1` API and must not independently implement ranking or moderation policy.
+React + TypeScript + Vite web client for VYRO.
 
-No web client has been implemented yet.
+## Current milestone
+
+The first web client includes:
+- Responsive VYRO visual identity and signed-in application shell.
+- Email registration, six-digit email verification, sign-in, resend verification, forgot password, and reset password connected to the VYRO `/v1/auth/*` API.
+- Session-backed sign-in state and `/v1/auth/me` profile bootstrap.
+- Responsive navigation, account status, and an honest empty-feed state.
+
+The feed, publishing, follow graph, creator discovery, notifications, messaging, profile editing, and media upload interfaces are foundations only until their API endpoints and authorization rules are implemented. The client must not fabricate real posts, creators, counts, or engagement.
+
+## Development
+
+```sh
+npm install
+npm run dev
+npm run build
+```
+
+Set `VITE_VYRO_API_URL` to override the API origin. The API must allow the deployed web origin in its `ALLOWED_ORIGINS` setting.
+
+Authentication sessions are held in sessionStorage and are cleared on sign-out or failed session validation. Never log passwords, OTPs, or bearer tokens.
