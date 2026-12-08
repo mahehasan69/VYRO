@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
-const API = import.meta.env.VITE_VYRO_API_URL || "https://vyro-api.mahehasan69.workers.dev";
+const API = import.meta.env.VITE_VYRO_API_URL || "https://vyro-api.mahehassan69.workers.dev";
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 type User = { id?: string; email: string; username?: string; display_name?: string };
 type Notice = { kind: "error" | "success"; text: string } | null;
