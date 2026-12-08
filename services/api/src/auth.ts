@@ -13,6 +13,8 @@ async function bodyOf(req: Request) {
 const field = (b: Record<string, unknown>, k: string, n=512) => typeof b[k] === "string" ? (b[k] as string).trim().slice(0,n) : "";
 const emailOK = (v: string) => v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const passwordOK = (v: string) => v.length >= 12 && v.length <= 128;
+// Cloudflare Workers Web Crypto limits a single PBKDF2 derive operation to 100,000 iterations.
+const PASSWORD_PBKDF2_ITERATIONS = 100_000;
 const usernameOK = (v: string) => /^[a-zA-Z0-9_]{3,24}$/.test(v);
 async function rateLimit(req: Request, env: Env, action: string, identity: string) {
   const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
@@ -28,13 +30,13 @@ async function hashPassword(password: string, env: Env) {
   if (!env.AUTH_PEPPER) throw new Error("Missing AUTH_PEPPER");
   const salt = new Uint8Array(16); crypto.getRandomValues(salt);
   const key = await crypto.subtle.importKey("raw",enc.encode(password+env.AUTH_PEPPER),"PBKDF2",false,["deriveBits"]);
-  const result = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},key,256));
-  return "pbkdf2-sha256$310000$"+b64(salt)+"$"+b64(result);
+  const result = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:PASSWORD_PBKDF2_ITERATIONS},key,256));
+  return `pbkdf2-sha256${PASSWORD_PBKDF2_ITERATIONS}${b64(salt)}${b64(result)}`;
 }
 async function checkPassword(password: string, stored: string, env: Env) {
   if (!env.AUTH_PEPPER) return false;
   const [scheme,rounds,salt,expected] = stored.split("$"); const n=Number(rounds);
-  if (scheme!=="pbkdf2-sha256" || !Number.isInteger(n) || n<100000 || n>1000000) return false;
+  if (scheme!=="pbkdf2-sha256" || !Number.isInteger(n) || n<100000 || n>PASSWORD_PBKDF2_ITERATIONS) return false;
   try {
     const key=await crypto.subtle.importKey("raw",enc.encode(password+env.AUTH_PEPPER),"PBKDF2",false,["deriveBits"]);
     const actual=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:unb64(salt),iterations:n},key,256));
