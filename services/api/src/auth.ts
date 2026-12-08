@@ -144,7 +144,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     if(!row)return error("INVALID_OR_EXPIRED_TOKEN","This reset link is invalid or expired.",400);
     await env.DB.batch([
       env.DB.prepare("UPDATE users SET password_hash=?,updated_at=datetime('now') WHERE id=?").bind(await hashPassword(password,env),row.user_id),
-      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE id=?").bind(row.id),
+      env.DB.prepare("UPDATE auth_tokens SET consumed_at=datetime('now') WHERE user_id=? AND purpose='reset_password' AND consumed_at IS NULL").bind(row.user_id),
       env.DB.prepare("UPDATE sessions SET revoked_at=datetime('now') WHERE user_id=? AND revoked_at IS NULL").bind(row.user_id),
     ]);
     return json({ok:true,message:"Password reset. Sign in with your new password."});
