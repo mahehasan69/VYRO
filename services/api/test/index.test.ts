@@ -50,6 +50,52 @@ describe("VYRO API foundation", () => {
     expect(await response.json()).toMatchObject({ error: { code: "AUTH_NOT_CONFIGURED" } });
   });
 
+
+  it("holds submitted posts in the CISS review queue instead of publishing them", async () => {
+    const batched: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind() {
+            return {
+              first: async () => ({
+                id: "user-1", email: "creator@example.com", username: "creator_1",
+                display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1,
+              }),
+              all: async () => ({ results: [] }),
+              run: async () => ({ success: true }),
+            };
+          },
+          sql,
+        };
+      },
+      async batch(statements: Array<{ sql?: string }>) {
+        for (const statement of statements) batched.push(statement.sql ?? "");
+        return [];
+      },
+    } as unknown as D1Database;
+
+    const response = await worker.fetch(
+      new Request("https://api.vyro.test/v1/posts", {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: "Bearer " + "A".repeat(40) },
+        body: JSON.stringify({ body: "A post awaiting review", visibility: "public" }),
+      }),
+      fakeEnv(db),
+    );
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      reviewStatus: "pending",
+      post: { status: "processing" },
+    });
+    expect(batched).toHaveLength(3);
+    expect(batched[0]).toContain("'processing'");
+    expect(batched[1]).toContain("'review'");
+    expect(batched[2]).toContain("moderation_cases");
+  });
+
   it("returns a stable not-found envelope", async () => {
     const response = await worker.fetch(
       new Request("https://api.vyro.test/nope"),
