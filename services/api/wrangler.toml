@@ -1,0 +1,18 @@
+name = "vyro-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-08"
+
+[vars]
+APP_ENV = "development"
+ALLOWED_ORIGINS = "http://localhost:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vyro-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "../../database/migrations"
+
+[observability]
+enabled = true
+
+# Configure production values and secrets separately. Never commit credentials.
