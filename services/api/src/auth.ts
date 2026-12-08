@@ -43,8 +43,16 @@ async function checkPassword(password: string, stored: string, env: Env) {
   } catch { return false; }
 }
 async function sendMail(env: Env,to: string,subject: string,text: string,html: string) {
-  if(!env.MAIL_API_URL || !env.MAIL_API_TOKEN) return false;
-  try { if(new URL(env.MAIL_API_URL).protocol!=="https:") return false; const r=await fetch(env.MAIL_API_URL,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.MAIL_API_TOKEN},body:JSON.stringify({to,subject,text,html})}); return r.ok; } catch { return false; }
+  if(!env.RESEND_API_KEY) return false;
+  const from = env.RESEND_FROM || "VYRO <no-reply@mail.wonderlin.online>";
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + env.RESEND_API_KEY },
+      body: JSON.stringify({ from, to: [to], subject, text, html }),
+    });
+    return r.ok;
+  } catch { return false; }
 }
 
 async function otpHash(code: string, env: Env) {
@@ -118,7 +126,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     const b=await bodyOf(req); if(!b)return error("INVALID_BODY","Send a valid JSON object.",400);
     const email=field(b,"email",254).toLowerCase(), password=typeof b.password==="string"?b.password:"", username=field(b,"username",24), display=field(b,"displayName",60);
     if(!emailOK(email)||!passwordOK(password)||!usernameOK(username)||!display)return error("INVALID_INPUT","Use a valid email, a 12–128 character password, a 3–24 character username and a display name.",400);
-    if(!env.AUTH_PEPPER||!env.MAIL_API_URL||!env.MAIL_API_TOKEN)return error("AUTH_NOT_CONFIGURED","Password security and email delivery must be configured.",503);
+    if(!env.AUTH_PEPPER||!env.RESEND_API_KEY)return error("AUTH_NOT_CONFIGURED","Password security and email delivery must be configured.",503);
     if(await rateLimit(req,env,"register",email))return error("RATE_LIMITED","Too many attempts. Try again in 15 minutes.",429);
     const duplicate=await env.DB.prepare("SELECT id FROM users WHERE email=? UNION SELECT user_id AS id FROM profiles WHERE username=?").bind(email,username).first();
     if(duplicate)return error("ACCOUNT_EXISTS","That email or username is already in use.",409);
@@ -177,7 +185,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     if(!emailOK(email))return error("INVALID_INPUT","Enter a valid email address.",400);
     if(await rateLimit(req,env,"forgot",email))return error("RATE_LIMITED","Too many attempts. Try again later.",429);
     const u=await env.DB.prepare("SELECT id,email FROM users WHERE email=? AND status='active' AND email_verified_at IS NOT NULL AND password_hash IS NOT NULL").bind(email).first<{id:string;email:string}>();
-    if(u&&env.MAIL_API_URL&&env.MAIL_API_TOKEN&&env.AUTH_PEPPER) {
+    if(u&&env.RESEND_API_KEY&&env.AUTH_PEPPER) {
       const issued=await issueOtp(env,u.id,"reset_password",u.email);
       if(issued.cooldown)return error("COOLDOWN","Wait at least 60 seconds before requesting another code.",429);
       if(!issued.sent)return error("EMAIL_DELIVERY_FAILED","The reset code could not be sent. Try again later.",503);
