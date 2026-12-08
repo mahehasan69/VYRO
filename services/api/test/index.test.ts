@@ -58,6 +58,7 @@ describe("VYRO API foundation", () => {
         return {
           bind() {
             return {
+              sql,
               first: async () => ({
                 id: "user-1", email: "creator@example.com", username: "creator_1",
                 display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1,
@@ -66,7 +67,6 @@ describe("VYRO API foundation", () => {
               run: async () => ({ success: true }),
             };
           },
-          sql,
         };
       },
       async batch(statements: Array<{ sql?: string }>) {
