@@ -246,6 +246,29 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, following: false });
   }
 
+  const creatorMatch = /^\/v1\/creators\/([A-Za-z0-9_]{3,24})$/.exec(url.pathname);
+  if (creatorMatch && method === "GET") {
+    const username = creatorMatch[1];
+    const target = await env.DB.prepare("SELECT p.user_id,p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable FROM profiles p JOIN users u ON u.id=p.user_id WHERE p.username=? COLLATE NOCASE AND u.status='active'").bind(username).first<{user_id:string;username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number}>();
+    if (!target || (!target.discoverable && target.user_id !== me.id)) return fail("NOT_FOUND", "Creator not found.", 404);
+    const relation = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked,EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS is_following").bind(me.id,target.user_id,target.user_id,me.id,me.id,target.user_id).first<{blocked:number;is_following:number}>();
+    if (relation?.blocked && target.user_id !== me.id) return fail("NOT_FOUND", "Creator not found.", 404);
+    const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable,
+      (SELECT COUNT(*) FROM follows f WHERE f.creator_id=p.user_id) AS followers,
+      (SELECT COUNT(*) FROM follows f WHERE f.follower_id=p.user_id) AS following,
+      (SELECT COUNT(*) FROM posts x WHERE x.author_id=p.user_id AND x.status='published' AND x.visibility='public') AS posts
+      FROM profiles p WHERE p.user_id=?`).bind(target.user_id).first();
+    const posts = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,pr.avatar_asset_id,
+      (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
+      (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
+      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
+      EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
+      EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
+      FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.author_id=? AND p.status='published' AND p.visibility='public'
+      ORDER BY p.published_at DESC LIMIT 30`).bind(me.id,me.id,target.user_id).all();
+    return json({ok:true,profile:{...profile,is_following:relation?.is_following??0},posts:posts.results});
+  }
+
   if (url.pathname === "/v1/creators" && method === "GET") {
     const q = text(url.searchParams.get("q"), 40);
     if (q.length < 2) return json({ ok: true, creators: [] });
@@ -285,15 +308,19 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (url.pathname === "/v1/creator/analytics" && method === "GET") {
     const summary = await env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM posts WHERE author_id=? AND status='published') AS posts,
-      (SELECT COUNT(*) FROM (SELECT DISTINCT re.post_id,re.user_id FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>p.author_id)) AS views,
+      (SELECT COUNT(DISTINCT re.post_id||':'||re.user_id) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
+      (SELECT COUNT(*) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) AS impressions,
       (SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id=r.post_id WHERE p.author_id=? AND p.status='published') AS likes,
-      (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible') AS comments`).bind(me.id,me.id,me.id,me.id).first();
+      (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible') AS comments,
+      (SELECT COUNT(*) FROM follows WHERE creator_id=?) AS followers`).bind(me.id,me.id,me.id,me.id,me.id,me.id).first<{posts:number;views:number;impressions:number;likes:number;comments:number;followers:number}>();
+    const engagementRate = summary && summary.impressions>0 ? ((summary.likes+summary.comments)/summary.impressions)*100 : 0;
     const perPost = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,
+      (SELECT COUNT(*) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) AS impressions,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS likes,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comments
       FROM posts p WHERE p.author_id=? AND p.status='published' ORDER BY p.published_at DESC LIMIT 30`).bind(me.id).all();
-    return json({ ok: true, summary, posts: perPost.results });
+    return json({ ok: true, summary: {...(summary||{}),engagementRate}, posts: perPost.results });
   }
 
   return null;
