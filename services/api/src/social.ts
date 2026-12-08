@@ -30,6 +30,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
   if (url.pathname === "/v1/profile/avatar" && method === "POST") {
+    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Profile photo storage is temporarily unavailable.", 503);
     const declared = Number(req.headers.get("content-length") || 0);
     if (declared > 5 * 1024 * 1024) return fail("FILE_TOO_LARGE", "Profile photos must be 5 MB or smaller.", 413);
     const form = await req.formData();
@@ -56,6 +57,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
 
   const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
   if (mediaMatch && method === "GET") {
+    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Image storage is temporarily unavailable.", 503);
     const asset = await env.DB.prepare("SELECT m.object_key,m.mime_type FROM media_assets m JOIN profiles p ON p.avatar_asset_id=m.id WHERE m.id=? AND m.media_type='image' AND m.status='ready'").bind(mediaMatch[1]).first<{object_key:string;mime_type:string}>();
     if (!asset) return fail("NOT_FOUND", "Image not found.", 404);
     const object = await env.MEDIA.get(asset.object_key);
