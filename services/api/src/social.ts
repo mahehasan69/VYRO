@@ -24,7 +24,7 @@ function params(url: URL) { return Math.max(1, Math.min(30, Number(url.searchPar
 const blockedSql = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))";
 
 export async function handleSocial(req: Request, env: Env, url: URL): Promise<Response | null> {
-  if (!url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1/auth/")) return null;
+  if (!url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1/auth/") || url.pathname === "/v1/health" || url.pathname === "/v1/ready") return null;
   const method = req.method;
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
