@@ -15,6 +15,30 @@ async function viewer(req: Request, env: Env) {
   return env.DB.prepare("SELECT u.id,u.email,p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'")
     .bind(await digest(match[1])).first<{id:string;email:string;username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number}>();
 }
+
+async function readLimited(req: Request, maxBytes: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader(), chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > maxBytes) { await reader.cancel(); return null; }
+    chunks.push(part.value);
+  }
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output;
+}
+function sniffImage(bytes: Uint8Array): { mime: string; ext: string } | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: "image/jpeg", ext: "jpg" };
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return { mime: "image/png", ext: "png" };
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" && String.fromCharCode(...bytes.slice(8,12)) === "WEBP") return { mime: "image/webp", ext: "webp" };
+  return null;
+}
+
 async function body(req: Request) {
   const raw = await req.text();
   if (raw.length > 20000) return null;
@@ -28,6 +52,33 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   const method = req.method;
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
+
+
+  if (url.pathname === "/v1/media/upload" && method === "POST") {
+    if (!env.MEDIA) return fail("MEDIA_NOT_CONFIGURED", "Private media storage is not configured.", 503);
+    const declared = Number(req.headers.get("content-length") ?? "0");
+    if (declared > 8 * 1024 * 1024) return fail("FILE_TOO_LARGE", "Images must be 8 MB or smaller.", 413);
+    const contentType = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) return fail("UNSUPPORTED_MEDIA", "Upload a JPEG, PNG or WebP image.", 415);
+    const quota = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND julianday(created_at)>julianday('now','-1 hour')").bind(me.id).first<{total:number}>();
+    if ((quota?.total ?? 0) >= 20) return fail("UPLOAD_RATE_LIMIT", "You can upload up to 20 images per hour.", 429);
+    const bytes = await readLimited(req, 8 * 1024 * 1024);
+    if (!bytes || bytes.byteLength === 0) return fail("FILE_TOO_LARGE_OR_EMPTY", "The image is empty or exceeds the 8 MB limit.", 413);
+    const detected = sniffImage(bytes);
+    if (!detected || detected.mime !== contentType) return fail("INVALID_IMAGE", "The file contents do not match a supported image type.", 415);
+    const assetId = id(), objectKey = `quarantine/${me.id}/${assetId}.${detected.ext}`;
+    await env.MEDIA.put(objectKey, bytes, {
+      httpMetadata: { contentType: detected.mime, cacheControl: "private, no-store" },
+      customMetadata: { ownerId: me.id, assetId, state: "pending-review" },
+    });
+    try {
+      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'pending')").bind(assetId, me.id, objectKey, detected.mime, bytes.byteLength).run();
+    } catch (error) {
+      await env.MEDIA.delete(objectKey);
+      throw error;
+    }
+    return json({ ok: true, asset: { id: assetId, mediaType: "image", mimeType: detected.mime, byteSize: bytes.byteLength, status: "pending" }, message: "Image stored privately and held for safety review. It is not publicly accessible." }, 202);
+  }
 
   if (url.pathname === "/v1/profile/me" && method === "GET") {
     const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable,
