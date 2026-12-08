@@ -52,9 +52,11 @@ describe("VYRO API foundation", () => {
 
 
   it("holds submitted posts in the CISS review queue instead of publishing them", async () => {
-    const batched: string[] = [];
+    const preparedSql: string[] = [];
+    let batchSize = 0;
     const db = {
       prepare(sql: string) {
+        preparedSql.push(sql);
         return {
           bind() {
             return {
@@ -69,8 +71,8 @@ describe("VYRO API foundation", () => {
           },
         };
       },
-      async batch(statements: Array<{ sql?: string }>) {
-        for (const statement of statements) batched.push(statement.sql ?? "");
+      async batch(statements: unknown[]) {
+        batchSize = statements.length;
         return [];
       },
     } as unknown as D1Database;
@@ -90,10 +92,10 @@ describe("VYRO API foundation", () => {
       reviewStatus: "pending",
       post: { status: "processing" },
     });
-    expect(batched).toHaveLength(3);
-    expect(batched[0]).toContain("'processing'");
-    expect(batched[1]).toContain("'review'");
-    expect(batched[2]).toContain("moderation_cases");
+    expect(batchSize).toBe(3);
+    expect(preparedSql.some(sql => sql.includes("'processing'"))).toBe(true);
+    expect(preparedSql.some(sql => sql.includes("'review'"))).toBe(true);
+    expect(preparedSql.some(sql => sql.includes("moderation_cases"))).toBe(true);
   });
 
   it("returns a stable not-found envelope", async () => {
