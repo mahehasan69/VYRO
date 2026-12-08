@@ -4,7 +4,7 @@ compatibility_date = "2026-12-08"
 
 [vars]
 APP_ENV = "production"
-ALLOWED_ORIGINS = "https://vyro.app,https://www.vyro.app"
+ALLOWED_ORIGINS = ""
 
 [[d1_databases]]
 binding = "DB"
@@ -16,3 +16,7 @@ migrations_dir = "../../database/migrations"
 enabled = true
 
 # Configure production values and secrets separately. Never commit credentials.
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "vyro-media"
