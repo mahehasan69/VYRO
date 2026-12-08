@@ -94,7 +94,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       ${followClause} ${before ? "AND p.published_at < ?" : ""}
       ORDER BY ${tab === "following" ? "p.published_at DESC" : "(CASE WHEN EXISTS(SELECT 1 FROM follows fx WHERE fx.follower_id=? AND fx.creator_id=p.author_id) THEN 100 ELSE 0 END) + (1.0/(1+recent_impressions)) DESC, p.published_at DESC"}
       LIMIT ?`).bind(
-        me.id, me.id, me.id, me.id, me.id, me.id, me.id,
+        me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id,
         ...(tab === "following" ? [me.id] : [me.id]),
         ...(before ? [before] : []), limit
       ).all();
