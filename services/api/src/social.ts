@@ -29,6 +29,40 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
+  if (url.pathname === "/v1/profile/avatar" && method === "POST") {
+    const declared = Number(req.headers.get("content-length") || 0);
+    if (declared > 5 * 1024 * 1024) return fail("FILE_TOO_LARGE", "Profile photos must be 5 MB or smaller.", 413);
+    const form = await req.formData();
+    const file = form.get("avatar");
+    if (!(file instanceof File)) return fail("INVALID_IMAGE", "Choose an image to upload.", 400);
+    if (file.size < 1 || file.size > 5 * 1024 * 1024) return fail("FILE_TOO_LARGE", "Profile photos must be between 1 byte and 5 MB.", 413);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+    const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" && String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
+    const mime = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
+    if (!mime) return fail("INVALID_IMAGE", "Use a valid JPEG, PNG or WebP image.", 415);
+    const assetId = id(), key = "avatars/" + me.id + "/" + assetId;
+    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime, cacheControl: "public, max-age=3600" } });
+    try {
+      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'ready')").bind(assetId,me.id,key,mime,file.size).run();
+      await env.DB.prepare("UPDATE profiles SET avatar_asset_id=?,updated_at=datetime('now') WHERE user_id=?").bind(assetId,me.id).run();
+    } catch (error) {
+      await env.MEDIA.delete(key);
+      throw error;
+    }
+    return json({ ok: true, avatar_asset_id: assetId, avatar_url: "/v1/media/" + assetId });
+  }
+
+  const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if (mediaMatch && method === "GET") {
+    const asset = await env.DB.prepare("SELECT m.object_key,m.mime_type FROM media_assets m JOIN profiles p ON p.avatar_asset_id=m.id WHERE m.id=? AND m.media_type='image' AND m.status='ready'").bind(mediaMatch[1]).first<{object_key:string;mime_type:string}>();
+    if (!asset) return fail("NOT_FOUND", "Image not found.", 404);
+    const object = await env.MEDIA.get(asset.object_key);
+    if (!object) return fail("NOT_FOUND", "Image not found.", 404);
+    return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "public, max-age=3600", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff" } });
+  }
+
   if (url.pathname === "/v1/profile/me" && method === "GET") {
     const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable,
       (SELECT COUNT(*) FROM follows f WHERE f.creator_id=p.user_id) AS followers,
