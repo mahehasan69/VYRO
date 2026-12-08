@@ -11,20 +11,20 @@ function reportDiagnostic(detail: Diagnostic) {
   window.dispatchEvent(new CustomEvent<Diagnostic>("vyro-diagnostic", { detail }));
 }
 
-async function request(path: string, body?: unknown, token?: string) {
-  const method = body === undefined ? "GET" : "POST";
+async function request(path: string, body?: unknown, token?: string, method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
+  const requestMethod = method ?? (body === undefined ? "GET" : "POST");
   const bodyFields = body && typeof body === "object" ? Object.keys(body as Record<string, unknown>).sort() : [];
   const started = performance.now();
   let response: Response;
   try {
     response = await fetch(API + path, {
-      method,
+      method: requestMethod,
       headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Network request failed";
-    reportDiagnostic({ time: new Date().toISOString(), method, path, status: "NETWORK / CORS ERROR", durationMs: Math.round(performance.now() - started), bodyFields, error: message, errorCode: "FETCH_FAILED", cfRay: "" });
+    reportDiagnostic({ time: new Date().toISOString(), method: requestMethod, path, status: "NETWORK / CORS ERROR", durationMs: Math.round(performance.now() - started), bodyFields, error: message, errorCode: "FETCH_FAILED", cfRay: "" });
     throw new Error("Could not reach VYRO API. Open Diagnostics below and copy the report.");
   }
   const data = await response.json().catch(() => ({}));
@@ -168,8 +168,8 @@ function NetworkShell({user,onLogout}:{user:User;onLogout:()=>void}) {
   const load=async()=>{setBusy(true);try{const d=await request("/v1/feed?tab="+tab+"&limit=20",undefined,token);setPosts(d.posts||[]);}catch(e){setNotice(e instanceof Error?e.message:"Feed unavailable.");}finally{setBusy(false);}};
   useEffect(()=>{if(active==="Home")void load();},[active,tab]);
   const publish=async(e:FormEvent)=>{e.preventDefault();if(!draft.trim())return;setBusy(true);try{await request("/v1/posts",{body:draft.trim(),visibility:"public"},token);setDraft("");await load();setNotice("Your post is live.");}catch(x){setNotice(x instanceof Error?x.message:"Could not publish.");}finally{setBusy(false);}};
-  const like=async(p:Post)=>{try{if(p.liked)await fetch(API+"/v1/posts/"+p.id+"/like",{method:"DELETE",headers:{Authorization:"Bearer "+token}});else await request("/v1/posts/"+p.id+"/like",{},token);setPosts(a=>a.map(x=>x.id===p.id?{...x,liked:p.liked?0:1,like_count:p.like_count+(p.liked?-1:1)}:x));}catch(e){setNotice(e instanceof Error?e.message:"Action failed.");}};
-  const bookmark=async(p:Post)=>{try{if(p.bookmarked)await fetch(API+"/v1/posts/"+p.id+"/bookmark",{method:"DELETE",headers:{Authorization:"Bearer "+token}});else await request("/v1/posts/"+p.id+"/bookmark",{},token);setPosts(a=>a.map(x=>x.id===p.id?{...x,bookmarked:p.bookmarked?0:1}:x));}catch(e){setNotice(e instanceof Error?e.message:"Action failed.");}};
+  const like=async(p:Post)=>{try{if(p.liked)await request("/v1/posts/"+p.id+"/like",undefined,token,"DELETE");else await request("/v1/posts/"+p.id+"/like",{},token);setPosts(a=>a.map(x=>x.id===p.id?{...x,liked:p.liked?0:1,like_count:p.like_count+(p.liked?-1:1)}:x));}catch(e){setNotice(e instanceof Error?e.message:"Action failed.");}};
+  const bookmark=async(p:Post)=>{try{if(p.bookmarked)await request("/v1/posts/"+p.id+"/bookmark",undefined,token,"DELETE");else await request("/v1/posts/"+p.id+"/bookmark",{},token);setPosts(a=>a.map(x=>x.id===p.id?{...x,bookmarked:p.bookmarked?0:1}:x));}catch(e){setNotice(e instanceof Error?e.message:"Action failed.");}};
   const search=async(e:FormEvent)=>{e.preventDefault();try{const d=await request("/v1/creators?q="+encodeURIComponent(query),undefined,token);setCreators(d.creators||[]);}catch(x){setNotice(x instanceof Error?x.message:"Search failed.");}};
   const follow=async(username:string)=>{try{await request("/v1/follows",{username},token);setCreators(a=>a.map(x=>x.username===username?{...x,following:1}:x));}catch(e){setNotice(e instanceof Error?e.message:"Follow failed.");}};
   return <div className="network-app"><aside className="sidebar"><Brand/><div className="sidebar-label">YOUR SPACE</div><nav>{navItems.map(n=><button key={n.label} className={"nav-item "+(active===n.label?"active":"")} onClick={()=>setActive(n.label)}><span>{n.icon}</span>{n.label}</button>)}</nav><div className="sidebar-bottom"><div className="mini-user"><div className="avatar">{initial}</div><div><b>{name}</b><small>@{user.username||"creator"}</small></div><button onClick={onLogout}>↗</button></div></div></aside>
