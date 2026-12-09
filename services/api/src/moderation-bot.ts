@@ -76,6 +76,15 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
         if (object) {
           const bytes = new Uint8Array(await object.arrayBuffer());
           videos.push("data:video/mp4;base64," + base64(bytes));
+          if (item.thumbnail_object_key && item.thumbnail_mime_type) {
+            const thumb = await env.MEDIA.get(item.thumbnail_object_key);
+            if (thumb) {
+              const thumbBytes = new Uint8Array(await thumb.arrayBuffer());
+              if (thumbBytes.length <= IMAGE_LIMIT && videoThumbnails.length < 4) {
+                videoThumbnails.push("data:" + item.thumbnail_mime_type + ";base64," + base64(thumbBytes));
+              }
+            }
+          }
           continue;
         }
       }
@@ -114,7 +123,7 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
     score = await runDecision(env, state, images, videos);
   } catch (error) {
     if (!videos.length || !videoThumbnails.length) throw error;
-    score = await runDecision(env, state, images, []);
+    score = await runDecision(env, state, images.concat(videoThumbnails).slice(0,4), []);
   }
   if (score >= SEXUAL_CONFIDENCE_THRESHOLD) {
     return { sexual: true, reason: "CISS detected clear sexual content (confidence " + score.toFixed(3) + ")." };
