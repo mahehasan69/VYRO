@@ -216,6 +216,21 @@ describe("VYRO media lifecycle", () => {
     expect(puts).toHaveLength(0);
   });
 
+  it("detaches post media when the author deletes a post", async () => {
+    const { env, batched } = mediaEnv();
+    const token = await authToken();
+    const postId = "00000000-0000-4000-8000-000000000002";
+    const request = new Request("https://api.vyro.test/v1/posts/" + postId, {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + token },
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(200);
+    expect(batched).toHaveLength(1);
+    expect(batched[0].some(statement => statement.sql.includes("DELETE FROM post_media"))).toBe(true);
+  });
+
   it("lets the author remove all attachments from a pending post", async () => {
     const { env, batched } = mediaEnv();
     const token = await authToken();
