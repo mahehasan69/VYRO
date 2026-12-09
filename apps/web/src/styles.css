@@ -140,3 +140,7 @@
 .dashboard-post-list article>span{display:flex;flex-direction:column;gap:4px;text-align:right}
 .dashboard-footnote{font-size:10px;color:#828a9d;line-height:1.6;margin:14px 2px}
 @media(max-width:650px){.header-logout{padding:8px 9px;font-size:10px}.creator-studio-entry{align-items:flex-start;flex-direction:column}.creator-studio-entry button{width:100%}.dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dashboard-kpis>div{padding:12px}.dashboard-kpis b{font-size:24px}.dashboard-post-list article{grid-template-columns:minmax(0,1fr) repeat(2,minmax(55px,auto));gap:8px}.dashboard-post-list article>span:nth-last-child(-n+2){display:none}.dashboard-heading h2{font-size:23px}}
+
+
+/* Briefly highlight the post opened from a notification. */
+.post-card.notification-post-focus{outline:2px solid var(--accent,#a78bfa);outline-offset:3px;box-shadow:0 0 0 5px rgba(167,139,250,.12);transition:outline-color .2s ease,box-shadow .2s ease}
