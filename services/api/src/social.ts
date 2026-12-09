@@ -32,7 +32,7 @@ async function overSocialLimit(env: Env, userId: string, action: string, maximum
   return !row || row.request_count > maximum;
 }
 const blockedSql = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))";
-const b64url=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+const b64url=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/=/g,"").replaceAll("+","-").replaceAll("/","_");
 const unb64url=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-v.length%4)%4)),x=>x.charCodeAt(0));
 async function mediaSig(payload:string,secret:string){const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",k,enc.encode(payload))));}
 async function mediaSigValid(payload:string,sig:string,secret:string){try{const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);return await crypto.subtle.verify("HMAC",k,unb64url(sig),enc.encode(payload));}catch{return false;}}
@@ -46,7 +46,7 @@ async function streamVideo(req:Request,env:Env,id:string,token:string){
  const head=await env.MEDIA.head(asset.object_key);if(!head)return fail("NOT_FOUND","Video not found.",404);
  const size=head.size,range=req.headers.get("Range"),headers=new Headers({"Content-Type":asset.mime_type,"Accept-Ranges":"bytes","Cache-Control":"private, max-age=60","ETag":head.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"});
  if(!range){const obj=await env.MEDIA.get(asset.object_key);if(!obj)return fail("NOT_FOUND","Video not found.",404);headers.set("Content-Length",String(size));return new Response(obj.body,{status:200,headers});}
- const m=/^bytes=(\\d*)-(\\d*)$/.exec(range.trim());if(!m||range.includes(",")){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
+ const m=/^bytes=(\d*)-(\d*)$/.exec(range.trim());if(!m||range.includes(",")){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
  let start:number,end:number;if(m[1]===""){const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}start=Math.max(0,size-suffix);end=size-1;}else{start=Number(m[1]);end=m[2]===""?size-1:Number(m[2]);}
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
  end=Math.min(end,size-1);const length=end-start+1,obj=await env.MEDIA.get(asset.object_key,{range:{offset:start,length}});if(!obj)return fail("NOT_FOUND","Video not found.",404);
