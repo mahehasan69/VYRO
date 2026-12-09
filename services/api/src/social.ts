@@ -146,7 +146,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
     const limit = params(url);
-    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,COALESCE(p.published_at,p.created_at) AS published_at,p.status,pr.username,pr.display_name,pr.avatar_asset_id,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
