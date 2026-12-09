@@ -276,7 +276,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       env.DB.prepare("UPDATE reports SET status=? WHERE post_id=? AND status IN ('submitted','triaged','in_review')").bind(decision==="overturned"?"dismissed":"resolved",item.post_id),
       env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.case_id,me.id,decision==="overturned"?"restore_content":"remove_content",reason),
       env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),item.appellant_id,me.id,item.post_id)
-    ]);
+    ];
+    if(decision==="overturned") statements.push(env.DB.prepare("UPDATE user_restrictions SET expires_at=datetime('now') WHERE case_id=?").bind(item.case_id));
+    await env.DB.batch(statements);
     return json({ok:true,decision});
   }
 
