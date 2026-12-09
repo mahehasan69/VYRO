@@ -209,10 +209,16 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (action === "comments" && method === "POST") {
       const b = await body(req), comment = text(b?.body, 1200);
+      const parentId = text(b?.parentId, 64);
       if (!comment) return fail("INVALID_INPUT", "Comment cannot be empty.", 400);
+      if (parentId) {
+        const parent = await env.DB.prepare("SELECT id,parent_id FROM comments WHERE id=? AND post_id=? AND status='visible'").bind(parentId, postId).first<{id:string;parent_id:string|null}>();
+        if (!parent) return fail("NOT_FOUND", "The comment you're replying to is no longer available.", 404);
+        if (parent.parent_id) return fail("INVALID_INPUT", "Replies can only be made to a comment, not another reply.", 400);
+      }
       const commentId = id();
-      await env.DB.prepare("INSERT INTO comments(id,post_id,author_id,body) VALUES(?,?,?,?)").bind(commentId, postId, me.id, comment).run();
-      return json({ ok: true, comment: { id: commentId, body: comment } }, 201);
+      await env.DB.prepare("INSERT INTO comments(id,post_id,author_id,parent_id,body) VALUES(?,?,?,?,?)").bind(commentId, postId, me.id, parentId || null, comment).run();
+      return json({ ok: true, comment: { id: commentId, parent_id: parentId || null, body: comment } }, 201);
     }
     if (action === "feedback" && method === "POST") {
       const b = await body(req), kind = text(b?.type, 24);
