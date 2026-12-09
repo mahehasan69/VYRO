@@ -23,6 +23,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate all D1 migrations on a clean SQLite database
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sqlite3
+          DB_FILE="$(mktemp)"
+          for migration in ../../database/migrations/*.sql; do
+            echo "Applying ${migration}"
+            sqlite3 "$DB_FILE" < "$migration"
+          done
+          test "$(sqlite3 "$DB_FILE" "PRAGMA integrity_check;")" = "ok"
+          test -z "$(sqlite3 "$DB_FILE" "PRAGMA foreign_key_check;")"
+          for table in users profiles posts media_assets moderation_cases notifications conversations direct_messages appeals; do
+            test "$(sqlite3 "$DB_FILE" "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='${table}';")" = "1"
+          done
+          rm -f "$DB_FILE"
       - run: npm install
       - run: npm run typecheck
       - run: npm test
