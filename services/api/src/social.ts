@@ -83,24 +83,27 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
     if (await overSocialLimit(env,me.id,"media-upload",12,3600)) return fail("RATE_LIMITED","You have reached the upload limit. Try again later.",429);
     const declared = Number(req.headers.get("content-length") || 0);
-    if (declared > 10 * 1024 * 1024 + 65536) return fail("FILE_TOO_LARGE","Images must be 10 MB or smaller.",413);
+    if (declared > 25 * 1024 * 1024 + 65536) return fail("FILE_TOO_LARGE","Videos must be 25 MB or smaller; images must be 10 MB or smaller.",413);
     let form: FormData;
     try { form = await req.formData(); } catch { return fail("INVALID_UPLOAD","Send a multipart form with an image file.",400); }
     const file = form.get("file");
     if (!(file instanceof File)) return fail("INVALID_UPLOAD","Choose an image file.",400);
-    if (file.size < 1 || file.size > 10 * 1024 * 1024) return fail("FILE_TOO_LARGE","Images must be between 1 byte and 10 MB.",413);
+    if (file.size < 1 || file.size > 25 * 1024 * 1024) return fail("FILE_TOO_LARGE","Media must be between 1 byte and 25 MB.",413);
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const isMp4 = bytes.length >= 12 && String.fromCharCode(...bytes.slice(4,8)) === "ftyp";
     const isJpeg = bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
     const isPng = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
     const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4))==="RIFF" && String.fromCharCode(...bytes.slice(8,12))==="WEBP";
-    const mime = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
-    if (!mime) return fail("INVALID_IMAGE","Only valid JPEG, PNG and WebP images are supported in this upload phase.",415);
+    const mediaType = isMp4 ? "video" : "image";
+    const mime = isMp4 ? "video/mp4" : isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
+    if (!mime) return fail("INVALID_MEDIA","Use a valid JPEG, PNG, WebP image or MP4 video.",415);
+    if (mediaType === "image" && file.size > 10 * 1024 * 1024) return fail("FILE_TOO_LARGE","Images must be 10 MB or smaller.",413);
     const assetId=id(), key="posts/"+me.id+"/"+assetId;
     await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:mime,cacheControl:"private, max-age=300"}});
     try {
-      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'ready')").bind(assetId,me.id,key,mime,file.size).run();
+      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,?,?,?,'ready')").bind(assetId,me.id,key,mediaType,mime,file.size).run();
     } catch(error) { await env.MEDIA.delete(key); throw error; }
-    return json({ok:true,media:{id:assetId,type:"image",mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId}},201);
+    return json({ok:true,media:{id:assetId,type:mediaType,mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId}},201);
   }
 
   if (url.pathname === "/v1/profile/avatar" && method === "POST") {
@@ -266,7 +269,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!["public", "followers", "private"].includes(visibility)) return fail("INVALID_INPUT", "Invalid post visibility.", 400);
     if (!(env.CISS_REVIEWER_EMAILS||"").trim()) return fail("MODERATION_NOT_CONFIGURED","Publishing is paused until the VYRO moderation reviewer is configured.",503);
     if (mediaIds.length) {
-      const owned = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND status='ready' AND media_type='image' AND id IN ("+mediaIds.map(()=>"?").join(",")+")").bind(me.id,...mediaIds).first<{total:number}>();
+      const owned = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND status='ready' AND media_type IN ('image','video') AND id IN ("+mediaIds.map(()=>"?").join(",")+")").bind(me.id,...mediaIds).first<{total:number}>();
       if ((owned?.total||0)!==mediaIds.length) return fail("INVALID_MEDIA","One or more selected images are unavailable.",400);
     }
     const postId = id(), caseId = id(), postType=mediaIds.length?"media":"text";
