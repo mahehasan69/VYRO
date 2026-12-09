@@ -805,7 +805,23 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }catch{return fail("SLUG_UNAVAILABLE","That community address is already in use.",409);}
     return json({ok:true,community:{id:communityId,slug,name,description,visibility,role:"owner",membership_status:"active"}},201);
   }
-  const communityMatch=new RegExp("^/v1/communities/([a-z0-9-]+)(?:/(join|leave|posts|members))?$").exec(url.pathname);
+  if(url.pathname==="/v1/community-invites/accept"&&method==="POST"){
+    const b=await body(req),token=text(b?.token,128);
+    if(!token)return fail("INVALID_INPUT","Invitation token is required.",400);
+    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+    const tokenHash=[...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,"0")).join("");
+    const invite=await env.DB.prepare("SELECT ci.id,ci.community_id,ci.max_uses,ci.use_count,c.slug,c.visibility FROM community_invites ci JOIN communities c ON c.id=ci.community_id WHERE ci.token_hash=? AND ci.revoked_at IS NULL AND julianday(ci.expires_at)>julianday('now') AND ci.use_count<ci.max_uses AND c.status='active'").bind(tokenHash).first<{id:string;community_id:string;max_uses:number;use_count:number;slug:string;visibility:string}>();
+    if(!invite)return fail("INVITE_INVALID","This invitation is invalid, expired, revoked or already used.",404);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO community_members(community_id,user_id,role,status) VALUES(?,?,'member','active') ON CONFLICT(community_id,user_id) DO UPDATE SET status=CASE WHEN community_members.status='banned' THEN 'banned' ELSE 'active' END").bind(invite.community_id,me.id),
+      env.DB.prepare("UPDATE community_invites SET use_count=use_count+1 WHERE id=? AND use_count<max_uses AND revoked_at IS NULL").bind(invite.id)
+    ]);
+    const joined=await env.DB.prepare("SELECT status FROM community_members WHERE community_id=? AND user_id=?").bind(invite.community_id,me.id).first<{status:string}>();
+    if(joined?.status!=="active")return fail("COMMUNITY_BANNED","You cannot join this community.",403);
+    return json({ok:true,slug:invite.slug,membership_status:"active"});
+  }
+
+  const communityMatch=new RegExp("^/v1/communities/([a-z0-9-]+)(?:/(join|leave|posts|members|invites))?$").exec(url.pathname);
   if(communityMatch){
     const slug=communityMatch[1],action=communityMatch[2]||"";
     const community=await env.DB.prepare("SELECT id,slug,name,description,visibility,owner_id,created_at FROM communities WHERE slug=? AND status='active'").bind(slug).first<{id:string;slug:string;name:string;description:string;visibility:string;owner_id:string;created_at:string}>();
@@ -823,6 +839,41 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if(membership?.role==="owner")return fail("OWNER_CANNOT_LEAVE","Transfer ownership before leaving this community.",409);
       await env.DB.prepare("DELETE FROM community_members WHERE community_id=? AND user_id=?").bind(community.id,me.id).run();
       return json({ok:true,left:true});
+    }
+    if(action==="invites"&&method==="POST"){
+      if(!membership||membership.status!=="active"||!["owner","admin","moderator"].includes(membership.role))return fail("FORBIDDEN","Only community moderators can create invites.",403);
+      const b=await body(req); if(!b)return fail("INVALID_BODY","Send a valid JSON object.",400);
+      const maxUses=Math.max(1,Math.min(100,Number(b.max_uses)||1));
+      const days=Math.max(1,Math.min(30,Number(b.expires_in_days)||7));
+      const token=id()+id().replace(/-/g,"");
+      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+      const tokenHash=[...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,"0")).join("");
+      const inviteId=id();
+      await env.DB.prepare("INSERT INTO community_invites(id,community_id,token_hash,created_by,expires_at,max_uses) VALUES(?,?,?,?,datetime('now',?),?)")
+        .bind(inviteId,community.id,tokenHash,me.id,"+"+days+" days",maxUses).run();
+      return json({ok:true,invite:{id:inviteId,token,expires_in_days:days,max_uses:maxUses,uses:0}},201);
+    }
+    if(action==="invites"&&method==="DELETE"){
+      if(!membership||membership.status!=="active"||!["owner","admin","moderator"].includes(membership.role))return fail("FORBIDDEN","Only community moderators can revoke invites.",403);
+      const b=await body(req); if(!b||typeof b.invite_id!=="string")return fail("INVALID_INPUT","invite_id is required.",400);
+      await env.DB.prepare("UPDATE community_invites SET revoked_at=datetime('now') WHERE id=? AND community_id=? AND revoked_at IS NULL").bind(b.invite_id,community.id).run();
+      return json({ok:true,revoked:true});
+    }
+    if(action==="members"&&method==="POST"){
+      if(!membership||membership.status!=="active"||!["owner","admin","moderator"].includes(membership.role))return fail("FORBIDDEN","Only community moderators can manage membership.",403);
+      const b=await body(req); if(!b||typeof b.username!=="string"||typeof b.operation!=="string")return fail("INVALID_INPUT","username and operation are required.",400);
+      const target=await env.DB.prepare("SELECT user_id FROM profiles WHERE username=?").bind(b.username.trim().toLowerCase()).first<{user_id:string}>();
+      if(!target)return fail("NOT_FOUND","Member not found.",404);
+      if(target.user_id===community.owner_id)return fail("OWNER_PROTECTED","The community owner cannot be changed here.",409);
+      if(membership.role==="moderator"&&b.operation==="set_role")return fail("FORBIDDEN","Moderators cannot change member roles.",403);
+      if(b.operation==="approve"){
+        await env.DB.prepare("UPDATE community_members SET status='active',joined_at=datetime('now') WHERE community_id=? AND user_id=? AND status='pending'").bind(community.id,target.user_id).run();
+      }else if(b.operation==="remove"||b.operation==="ban"){
+        await env.DB.prepare("UPDATE community_members SET status=? WHERE community_id=? AND user_id=?").bind(b.operation==="ban"?"banned":"pending",community.id,target.user_id).run();
+      }else if(b.operation==="set_role"&&["admin","moderator","member"].includes(String(b.role))){
+        await env.DB.prepare("UPDATE community_members SET role=? WHERE community_id=? AND user_id=? AND status='active'").bind(b.role,community.id,target.user_id).run();
+      }else return fail("INVALID_OPERATION","Unsupported membership operation.",400);
+      return json({ok:true,updated:true});
     }
     if(action==="members"&&method==="GET"){
       if(membership?.status!=="active")return fail("FORBIDDEN","Join this community to view its members.",403);
