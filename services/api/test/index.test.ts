@@ -143,7 +143,7 @@ describe("VYRO social interactions", () => {
             if(sql.startsWith("INSERT INTO request_rate_limits"))return {request_count:1};
             if(sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts"))return {id:postId,author_id:"author-id",visibility:"public",status:"published"};
             if(sql.startsWith("SELECT EXISTS(SELECT 1 FROM blocks"))return {blocked:0,follows:1};
-            if(sql.includes("FROM profiles")&&sql.includes("username")&&sql.includes("discoverable=1"))return {user_id:"target-id"};
+            if(sql.startsWith("SELECT user_id FROM profiles"))return {user_id:"target-id"};
             if(sql.includes("FROM blocks WHERE (blocker_id=? AND blocked_id=?)"))return options.parentBlocked?{blocked:1}:null;
             if(sql.startsWith("SELECT id,parent_id,author_id FROM comments"))return {id:commentId,parent_id:null,author_id:"parent-author"};
             if(sql.startsWith("SELECT c.id,c.author_id,c.parent_id FROM comments"))return {id:commentId,author_id:options.commentAuthor||actor.id,parent_id:null};
@@ -214,6 +214,22 @@ describe("VYRO social interactions", () => {
     expect(response?.status).toBe(200);
     expect(batches).toHaveLength(1);
     expect(batches[0].some(x=>x.sql.includes("INSERT INTO notifications")&&x.sql.includes("'follow'"))).toBe(true);
+  });
+  it("blocks an account and removes both follow directions and stale notifications",async()=>{
+    const {env,batches}=interactionEnv();
+    const response=await send(env,"/v1/blocks","POST",{username:"target"});
+    expect(response?.status).toBe(200);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].some(x=>x.sql.includes("INSERT OR IGNORE INTO blocks"))).toBe(true);
+    expect(batches[0].some(x=>x.sql.includes("DELETE FROM follows"))).toBe(true);
+    expect(batches[0].some(x=>x.sql.includes("DELETE FROM notifications"))).toBe(true);
+  });
+
+  it("allows an account owner to unblock a previously blocked creator",async()=>{
+    const {env,writes}=interactionEnv();
+    const response=await send(env,"/v1/blocks?username=target","DELETE");
+    expect(response?.status).toBe(200);
+    expect(writes.some(x=>x.sql.includes("DELETE FROM blocks WHERE blocker_id=?"))).toBe(true);
   });
 });
 
