@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 
-const API = import.meta.env.VITE_VYRO_API_URL || "https://vyro-api.mahehassan69.workers.dev";
+const IS_CLOUDFLARE_PAGES = window.location.hostname === "pages.dev" || window.location.hostname.endsWith(".pages.dev");
+const API = IS_CLOUDFLARE_PAGES ? "" : (import.meta.env.VITE_VYRO_API_URL || "https://vyro-api.mahehassan69.workers.dev");
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 type User = { id?: string; email: string; username?: string; display_name?: string };
 type Notice = { kind: "error" | "success"; text: string } | null;
@@ -19,7 +20,8 @@ async function request(path: string, body?: unknown, token?: string, methodOverr
   try {
     response = await fetch(API + path, {
       method,
-      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
+      credentials: "include",
+      headers: { Accept: "application/json", "X-VYRO-REQUEST": "1", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch (error) {
@@ -119,7 +121,8 @@ async function uploadMediaFile(file:File,token:string,onProgress:(fraction:numbe
   if(file.type==="video/mp4"){const thumbnail=await createVideoThumbnail(file);if(thumbnail)form.append("thumbnail",thumbnail);}
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open("POST",API+"/v1/media/upload");
-    xhr.setRequestHeader("Authorization","Bearer "+token);
+    xhr.withCredentials=true;
+    if(token)xhr.setRequestHeader("Authorization","Bearer "+token);
     xhr.upload.onprogress=event=>{if(event.lengthComputable)onProgress(event.loaded/event.total);};
     xhr.onload=()=>{
       let data:{media?:{id?:string};error?:{message?:string}}={};try{data=JSON.parse(xhr.responseText);}catch{}
@@ -139,7 +142,7 @@ function ProtectedVideo({assetId,token,className,onPlay,autoPlay=false,muted=tru
     let active=true,posterUrl="";
     const controller=new AbortController();setSrc("");setPoster("");setError("");
     if(!assetId||!token){setError("Sign in again to watch this video.");return()=>controller.abort();}
-    fetch(API+"/v1/media/"+encodeURIComponent(assetId)+"/stream-url",{headers:{Authorization:"Bearer "+token},signal:controller.signal})
+    fetch(API+"/v1/media/"+encodeURIComponent(assetId)+"/stream-url",{credentials:"include",headers:{Authorization:"Bearer "+token},signal:controller.signal})
       .then(async response=>{if(!response.ok)throw new Error(response.status===403?"Your video access expired. Refresh and try again.":response.status===404?"This video is no longer available.":"Could not load this video.");const data=await response.json() as {url:string};if(!data.url||!data.url.startsWith("/v1/media/"))throw new Error("The video stream URL is invalid.");if(active)setSrc(API+data.url);})
       .catch(error=>{if(active&&!controller.signal.aborted)setError(error instanceof Error?error.message:"Video could not be loaded.");});
     fetch(API+"/v1/media/"+encodeURIComponent(assetId)+"/thumbnail",{headers:{Authorization:"Bearer "+token},signal:controller.signal})
@@ -200,7 +203,7 @@ function ProtectedImage({assetId,token,alt,className}:{assetId:string;token?:str
     const controller=new AbortController();
     setSrc("");
     if(!assetId||!token) return ()=>controller.abort();
-    fetch(API+"/v1/media/"+encodeURIComponent(assetId),{headers:{Authorization:"Bearer "+token},signal:controller.signal})
+    fetch(API+"/v1/media/"+encodeURIComponent(assetId),{credentials:"include",headers:{Authorization:"Bearer "+token},signal:controller.signal})
       .then(response=>{if(!response.ok)throw new Error("Media unavailable");return response.blob();})
       .then(blob=>{if(!active)return;objectUrl=URL.createObjectURL(blob);setSrc(objectUrl);})
       .catch(()=>{if(active)setSrc("");});
@@ -232,7 +235,8 @@ function AuthScreen() {
         setMode("login"); setCode(""); setNotice({ kind: "success", text: "Email verified. You can now sign in." });
       } else if (mode === "login") {
         const data = await request("/v1/auth/login", { email, password });
-        sessionStorage.setItem("vyro_session", data.token); window.dispatchEvent(new Event("vyro-auth"));
+        window.dispatchEvent(new CustomEvent("vyro-auth",{detail:"login"}));
+        try { localStorage.setItem("vyro_auth_sync","login:"+Date.now()); } catch {}
       } else if (mode === "forgot") {
         await request("/v1/auth/forgot-password", { email }); setMode("reset");
         setNotice({ kind: "success", text: "If your account is eligible, a reset code has been sent." });
@@ -320,7 +324,7 @@ function NetworkShell({user,onLogout}:{user:User;onLogout:()=>void}) {
   const [editingPostId,setEditingPostId]=useState(""),[postDraft,setPostDraft]=useState(""),[editingMediaIds,setEditingMediaIds]=useState<string[]>([]),[editingMediaFiles,setEditingMediaFiles]=useState<File[]>([]),[notifications,setNotifications]=useState<ActivityItem[]>([]),[analytics,setAnalytics]=useState<AnalyticsData|null>(null),[conversations,setConversations]=useState<Conversation[]>([]),[activeConversation,setActiveConversation]=useState<Conversation|null>(null),[directMessages,setDirectMessages]=useState<DirectMessage[]>([]),[messageDraft,setMessageDraft]=useState(""),[messageBusy,setMessageBusy]=useState(false),[messageLoading,setMessageLoading]=useState(false),[newMessageUsername,setNewMessageUsername]=useState(""),[isReviewer,setIsReviewer]=useState(false),[moderationCases,setModerationCases]=useState<Record<string,unknown>[]>([]),[moderationAppeals,setModerationAppeals]=useState<Record<string,unknown>[]>([]),[myModerationCases,setMyModerationCases]=useState<Record<string,unknown>[]>([]),[moderationLoading,setModerationLoading]=useState(false),[analyticsPosts,setAnalyticsPosts]=useState<Record<string,unknown>[]>([]),[analyticsDaily,setAnalyticsDaily]=useState<AnalyticsDay[]>([]),[publicProfile,setPublicProfile]=useState<PublicProfile|null>(null),[publicPosts,setPublicPosts]=useState<Post[]>([]),[publicLoading,setPublicLoading]=useState(false),[publicError,setPublicError]=useState(""),[blockedAccounts,setBlockedAccounts]=useState<BlockedAccount[]>([]),[showBlockedAccounts,setShowBlockedAccounts]=useState(false);
   const viewedPosts=useRef(new Set<string>());
   const interactionLocks=useRef(new Set<string>());
-  const name=user.display_name||user.username||user.email.split("@")[0],initial=name.slice(0,1).toUpperCase(),token=sessionStorage.getItem("vyro_session")||undefined;
+  const name=user.display_name||user.username||user.email.split("@")[0],initial=name.slice(0,1).toUpperCase(),token=undefined;
   const load=async()=>{setBusy(true);try{const d=await request("/v1/feed?tab="+tab+"&limit=20",undefined,token);setPosts(d.posts||[]);}catch(e){setNotice(e instanceof Error?e.message:"Feed unavailable.");}finally{setBusy(false);}};
   useEffect(()=>{if(active==="Home")void load();},[active,tab]);
   const loadCommunities=async()=>{setCommunityBusy(true);try{const d=await request("/v1/communities"+(communityQuery.trim()?"?q="+encodeURIComponent(communityQuery.trim()):""),undefined,token);setCommunities(d.communities||[]);}catch(e){setCommunityNotice(e instanceof Error?e.message:"Communities are unavailable.");}finally{setCommunityBusy(false);}};
@@ -400,12 +404,17 @@ function NetworkShell({user,onLogout}:{user:User;onLogout:()=>void}) {
   {lightboxItems.length>0&&<ImageLightbox items={lightboxItems} index={lightboxIndex} token={token} onClose={closeLightbox} onIndex={changeLightboxIndex}/>}
   {commentTarget&&<div className="comment-overlay" onClick={e=>{if(e.target===e.currentTarget)setCommentTarget(null);}}><section className="comment-dialog conversation-sheet" role="dialog" aria-modal="true" aria-label="Post comments"><header className="conversation-header"><div><h2>Comments <span>{comments.length}</span></h2><p>Join the conversation</p></div><button type="button" className="comment-close" onClick={()=>setCommentTarget(null)} aria-label="Close comments">×</button></header><div className="comment-post-preview"><span>POST</span><p>{commentTarget.body}</p></div><div className="comment-list">{commentsLoading?<p className="comment-muted">Loading comments…</p>:comments.length?comments.filter(x=>!x.parent_id).map(x=><article className="comment-thread" key={x.id} data-vyro-comment-id={x.id}><div className="comment-item"><div className="avatar">{(x.display_name||"V").slice(0,1).toUpperCase()}</div><div className="comment-content"><div className="comment-byline"><button type="button" className="post-author-button" onClick={()=>void openCreatorProfile(x.username)}><b>{x.display_name}</b></button><small>@{x.username} · {new Date(x.created_at).toLocaleDateString()}</small></div><p>{x.body}</p><div className="comment-actions"><button type="button" className="comment-reply" onClick={()=>{setReplyingTo(x);setCommentDraft("");}}>Reply</button>{Boolean(x.can_delete)&&<button type="button" className="comment-reply comment-remove" onClick={()=>void deleteComment(x)}>Remove</button>}</div></div></div>{comments.filter(r=>r.parent_id===x.id).map(r=><div className="comment-item comment-reply-item" key={r.id} data-vyro-comment-id={r.id}><div className="avatar">{(r.display_name||"V").slice(0,1).toUpperCase()}</div><div className="comment-content"><div className="comment-byline"><button type="button" className="post-author-button" onClick={()=>void openCreatorProfile(r.username)}><b>{r.display_name}</b></button><small>@{r.username} · {new Date(r.created_at).toLocaleDateString()}</small></div><p>{r.body}</p><div className="comment-actions"><button type="button" className="comment-reply" onClick={()=>{setReplyingTo(x);setCommentDraft("");}}>Reply</button>{Boolean(r.can_delete)&&<button type="button" className="comment-reply comment-remove" onClick={()=>void deleteComment(r)}>Remove</button>}</div></div></div>)}</article>):<div className="conversation-empty"><h3>Be the first to comment</h3><p>Share a thought or start a conversation.</p></div>}</div><form className="comment-compose conversation-compose" onSubmit={addComment}>{replyingTo&&<div className="replying-context">Replying to <b>{replyingTo.display_name}</b><button type="button" onClick={()=>setReplyingTo(null)}>Cancel</button></div>}<div className="compose-row"><div className="avatar">{initial}</div><textarea value={commentDraft} onChange={e=>setCommentDraft(e.target.value)} maxLength={1200} placeholder={replyingTo?"Write a reply…":"Add a comment…"} rows={2}/><button className="conversation-send" disabled={commentSending||!commentDraft.trim()} aria-label={replyingTo?"Send reply":"Send comment"}>{commentSending?"…":"↑"}</button></div></form></section></div>}<footer className="network-footer">VYRO <span>•</span> ORGANIC BY DESIGN <span>•</span> BUILDING WITH CARE</footer></main>{mobileMoreOpen&&<div className="mobile-more-backdrop" onClick={()=>setMobileMoreOpen(false)}><section className="mobile-more-sheet" role="dialog" aria-modal="true" aria-label="More navigation" onClick={e=>e.stopPropagation()}><div className="mobile-more-handle"/><div className="mobile-more-heading"><div><span className="eyebrow">YOUR SPACE</span><h2>More to explore</h2></div><button type="button" onClick={()=>setMobileMoreOpen(false)} aria-label="Close menu">×</button></div><div className="mobile-more-grid">{mobileMoreItems.map(n=><button type="button" key={n.label} className={active===n.label?"active":""} onClick={()=>selectMobilePage(n.label)}><span>{n.icon}</span><b>{n.label}</b><small>{n.label==="Communities"?"Find your people":n.label==="Notifications"?"Your latest activity":n.label==="Bookmarks"?"Saved posts":"Your creator profile"}</small></button>)}</div></section></div>}<nav className="mobile-nav">{mobilePrimaryItems.map(n=><button type="button" key={n.label} className={active===n.label?"active":""} onClick={()=>selectMobilePage(n.label)}><span>{n.icon}</span>{n.label}</button>)}<button type="button" className={mobileMoreOpen||mobileMoreItems.some(n=>n.label===active)?"active":""} aria-expanded={mobileMoreOpen} onClick={()=>setMobileMoreOpen(open=>!open)}><span>•••</span>More</button></nav></div>;
 }
-function SimpleDataList({endpoint,title}:{endpoint:string;title:string}){const [items,setItems]=useState<Record<string,unknown>[]>([]);useEffect(()=>{request(endpoint,undefined,sessionStorage.getItem("vyro_session")||undefined).then(d=>setItems(d.notifications||d.posts||[])).catch(()=>{});},[endpoint]);return <section className="section-page"><div className="page-intro"><span className="eyebrow">YOUR ACTIVITY</span><h2>{endpoint.includes("bookmark")?"Saved posts":"Recent activity"}</h2></div>{items.length?items.map((x,i)=><article className="post-card" key={String(x.id||i)}><b>{String(x.display_name||x.username||x.type||"VYRO activity")}</b><p>{String(x.body||x.type||"")}</p><small>{String(x.created_at||x.published_at||"")}</small></article>):<div className="empty-feed"><h3>{title}</h3><p>Activity will appear here as your network grows.</p></div>}</section>}
+function SimpleDataList({endpoint,title}:{endpoint:string;title:string}){const [items,setItems]=useState<Record<string,unknown>[]>([]);useEffect(()=>{request(endpoint).then(d=>setItems(d.notifications||d.posts||[])).catch(()=>{});},[endpoint]);return <section className="section-page"><div className="page-intro"><span className="eyebrow">YOUR ACTIVITY</span><h2>{endpoint.includes("bookmark")?"Saved posts":"Recent activity"}</h2></div>{items.length?items.map((x,i)=><article className="post-card" key={String(x.id||i)}><b>{String(x.display_name||x.username||x.type||"VYRO activity")}</b><p>{String(x.body||x.type||"")}</p><small>{String(x.created_at||x.published_at||"")}</small></article>):<div className="empty-feed"><h3>{title}</h3><p>Activity will appear here as your network grows.</p></div>}</section>}
 export default function App() {
-  const [session,setSession]=useState(sessionStorage.getItem("vyro_session")); const [user,setUser]=useState<User|null>(null); const [checking,setChecking]=useState(Boolean(session));
-  const logout=async()=>{const token=sessionStorage.getItem("vyro_session");try{if(token)await request("/v1/auth/logout",{},token);}catch{}sessionStorage.removeItem("vyro_session");setSession(null);setUser(null);};
-  useEffect(()=>{const sync=()=>setSession(sessionStorage.getItem("vyro_session"));window.addEventListener("vyro-auth",sync);return()=>window.removeEventListener("vyro-auth",sync);},[]);
-  useEffect(()=>{if(!session){setChecking(false);setUser(null);return;}let alive=true;setChecking(true);request("/v1/auth/me",undefined,session).then(data=>{if(alive)setUser(data.user as User);}).catch(()=>{if(alive){sessionStorage.removeItem("vyro_session");setSession(null);setUser(null);}}).finally(()=>{if(alive)setChecking(false);});return()=>{alive=false;};},[session]);
+  const [session,setSession]=useState<string|null>("cookie"); const [user,setUser]=useState<User|null>(null); const [checking,setChecking]=useState(true);
+  const logout=async()=>{try{await request("/v1/auth/logout",{});}catch{}setSession(null);setUser(null);try{localStorage.setItem("vyro_auth_sync","logout:"+Date.now());}catch{}};
+  useEffect(()=>{
+    const sync=(event:Event)=>setSession((event as CustomEvent<string>).detail==="logout"?null:"cookie");
+    const storage=(event:StorageEvent)=>{if(event.key==="vyro_auth_sync"&&event.newValue)setSession(event.newValue.startsWith("logout:")?null:"cookie");};
+    window.addEventListener("vyro-auth",sync);window.addEventListener("storage",storage);
+    return()=>{window.removeEventListener("vyro-auth",sync);window.removeEventListener("storage",storage);};
+  },[]);
+  useEffect(()=>{if(!session){setChecking(false);setUser(null);return;}let alive=true;setChecking(true);request("/v1/auth/me").then(data=>{if(alive)setUser(data.user as User);}).catch(()=>{if(alive){setSession(null);setUser(null);}}).finally(()=>{if(alive)setChecking(false);});return()=>{alive=false;};},[session]);
   if(checking)return <div className="loading-screen"><Brand/><div className="spinner large-spinner"/></div>;
   return user?<NetworkShell user={user} onLogout={logout}/>:<AuthScreen/>;
 }
