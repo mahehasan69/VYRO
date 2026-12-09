@@ -398,10 +398,25 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (!action && method === "DELETE") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only delete your own posts.", 403);
+      const attached = await env.DB.prepare("SELECT m.id,m.object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
+        .bind(postId).all<{id:string;object_key:string}>();
       await env.DB.batch([
         env.DB.prepare("UPDATE posts SET status='deleted',updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id),
-        env.DB.prepare("UPDATE moderation_cases SET status='closed',decision='withdrawn',decision_reason='Author deleted the post before review.',updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing')").bind(postId)
+        env.DB.prepare("UPDATE moderation_cases SET status='closed',decision='withdrawn',decision_reason='Author deleted the post before review.',updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing')").bind(postId),
+        env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)
       ]);
+      if (env.MEDIA) {
+        for (const oldMedia of attached.results) {
+          const orphan = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
+            WHERE m.id=? AND m.owner_id=? AND m.status='ready'
+            AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+            AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
+            RETURNING object_key`).bind(oldMedia.id,me.id).first<{object_key:string}>();
+          if (orphan) {
+            try { await env.MEDIA.delete(orphan.object_key); } catch { /* Owner can retry with DELETE /v1/media/:id. */ }
+          }
+        }
+      }
       return json({ ok: true, deleted: true });
     }
     if (action === "view" && method === "POST") {
