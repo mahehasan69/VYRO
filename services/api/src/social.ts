@@ -401,7 +401,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
 
   if (url.pathname === "/v1/notifications" && method === "GET") {
     const [rows, unread] = await Promise.all([
-      env.DB.prepare(`SELECT n.id,n.type,n.created_at,n.read_at,n.post_id,n.comment_id,
+      env.DB.prepare(`SELECT n.id,n.type,n.created_at,n.read_at,n.post_id,n.comment_id,n.conversation_id,
         p.username,p.display_name,pr.avatar_asset_id
         FROM notifications n JOIN profiles p ON p.user_id=n.actor_id
         LEFT JOIN profiles pr ON pr.user_id=n.actor_id
