@@ -100,7 +100,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
     if (await overSocialLimit(env,me.id,"media-upload",12,3600)) return fail("RATE_LIMITED","You have reached the upload limit. Try again later.",429);
     const declared = Number(req.headers.get("content-length") || 0);
-    if (declared > 25 * 1024 * 1024 + 65536) return fail("FILE_TOO_LARGE","Videos must be 25 MB or smaller; images must be 10 MB or smaller.",413);
+    if (declared > 25 * 1024 * 1024 + 512 * 1024 + 65536) return fail("FILE_TOO_LARGE","Videos must be 25 MB or smaller; images must be 10 MB or smaller.",413);
     let form: FormData;
     try { form = await req.formData(); } catch { return fail("INVALID_UPLOAD","Send a multipart form with an image file.",400); }
     const file = form.get("file");
@@ -128,7 +128,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!mime) return fail("INVALID_MEDIA","Use a valid JPEG, PNG, WebP image or MP4 video.",415);
     if (mediaType === "image" && file.size > 10 * 1024 * 1024) return fail("FILE_TOO_LARGE","Images must be 10 MB or smaller.",413);
     if(thumbnailBytes&&mediaType!=="video")return fail("INVALID_THUMBNAIL","Only video uploads can include a thumbnail.",400);
-    const assetId=id(),key="posts/"+me.id+"/"+assetId,thumbnailKey=thumbnailBytes?"thumbnails/"+me.id+"/"+assetId+".jpg":null;
+    const assetId=id(),key="posts/"+me.id+"/"+assetId,thumbnailKey=thumbnailBytes?"thumbnails/"+me.id+"/"+assetId+(thumbnailMime==="image/png"?".png":thumbnailMime==="image/webp"?".webp":".jpg"):null;
     await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:mime,cacheControl:"private, max-age=300"}});
     try {
       if(thumbnailBytes&&thumbnailKey)await env.MEDIA.put(thumbnailKey,thumbnailBytes,{httpMetadata:{contentType:thumbnailMime||"image/jpeg",cacheControl:"private, max-age=300"}});
