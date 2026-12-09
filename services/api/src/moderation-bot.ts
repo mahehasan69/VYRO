@@ -57,7 +57,7 @@ async function runDecision(
   return probability(result);
 }
 
-async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; reason: string }> {
+async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; reason: string; confidence: number; reviewRequired: boolean }> {
   const media = await env.DB.prepare(
     "SELECT m.object_key,m.media_type,m.mime_type,m.thumbnail_object_key,m.thumbnail_mime_type,m.byte_size,m.duration_ms FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=? AND m.status='ready' ORDER BY pm.position LIMIT 4"
   ).bind(post.id).all<MediaRow>();
@@ -126,10 +126,12 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
     score = await runDecision(env, state, images.concat(videoThumbnails).slice(0,4), []);
   }
   if (score >= SEXUAL_CONFIDENCE_THRESHOLD) {
-    return { sexual: true, reason: "CISS detected clear sexual content (confidence " + score.toFixed(3) + ")." };
+    return { sexual: true, reason: "CISS detected clear sexual content (confidence " + score.toFixed(3) + ").", confidence: score, reviewRequired: skippedLargeImage };
   }
   return {
     sexual: false,
+    confidence: score,
+    reviewRequired: skippedLargeImage,
     reason: skippedLargeImage
       ? "Text and supported media checked; at least one oversized image needs separate review."
       : "No high-confidence sexual-content violation detected (confidence " + score.toFixed(3) + ")."
@@ -162,7 +164,17 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
       const post = await env.DB.prepare("SELECT id,author_id,body,NULL AS case_id FROM posts WHERE id=? AND status='published'").bind(item.post_id).first<PostRow>();
       if (post) {
         const result = await inspectPost(env, post);
-        if (result.sexual) await applyViolation(env, post, result.reason);
+        let caseId: string | null = null;
+        if (result.sexual) {
+          await applyViolation(env, post, result.reason);
+          caseId = await env.DB.prepare("SELECT id FROM moderation_cases WHERE post_id=? ORDER BY created_at DESC LIMIT 1").bind(post.id).first<string>("id");
+        } else if (result.reviewRequired) {
+          caseId = uid();
+          await env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status,decision_reason) VALUES(?,?,'normal','open',?)").bind(caseId,post.id,result.reason).run();
+        }
+        await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
+          VALUES(?,?,'@cf/cloudflare/clef-omni','clef-omni','sexual_content',? ,?,'unknown','none',?,?)`)
+          .bind(uid(),post.id,result.sexual?'high':'low',result.confidence,result.reviewRequired?'review':result.sexual?'restricted':'allowed',result.reason).run();
       }
       await env.DB.prepare("UPDATE moderation_bot_queue SET status='done',last_error=NULL,updated_at=datetime('now') WHERE id=?").bind(item.id).run();
     } catch (error) {
