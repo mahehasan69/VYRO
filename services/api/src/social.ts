@@ -592,7 +592,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT dm.created_at FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message_at,
       (SELECT COUNT(*) FROM direct_messages dm WHERE dm.conversation_id=c.id AND dm.sender_id<>? AND dm.read_at IS NULL) AS unread_count
       FROM conversations c JOIN profiles pa ON pa.user_id=c.user_a JOIN profiles pb ON pb.user_id=c.user_b
-      WHERE c.user_a=? OR c.user_b=? ORDER BY c.updated_at DESC LIMIT 100`).bind(me.id,me.id,me.id,me.id,me.id,me.id).all();
+      WHERE (c.user_a=? OR c.user_b=?) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id=? AND b.blocked_id=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocked_id=? AND b.blocker_id=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END) ORDER BY c.updated_at DESC LIMIT 100`).bind(me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id).all();
     return json({ok:true,conversations:rows.results});
   }
   if (url.pathname === "/v1/conversations" && method === "POST") {
