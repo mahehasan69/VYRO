@@ -327,12 +327,12 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, tab, posts: feedItems, nextCursor: feedItems.length === limit ? feedItems[feedItems.length - 1].published_at : null });
   }
 
-  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view))?$/.exec(url.pathname);
+  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view|media))?$/.exec(url.pathname);
   if (postMatch) {
     const postId = postMatch[1], action = postMatch[2] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
     if (!post || (post.status !== "published" && post.author_id !== me.id)) return fail("NOT_FOUND", "Post not found.", 404);
-    if (post.status !== "published" && action) return fail("NOT_FOUND", "Post not found.", 404);
+    if (post.status !== "published" && action && action !== "media") return fail("NOT_FOUND", "Post not found.", 404);
     if (post.author_id !== me.id) {
       const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
@@ -340,6 +340,30 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!action && method === "GET") {
       const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
       return json({ ok: true, post: item });
+    }
+    if (action === "media" && method === "PUT") {
+      if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only change media on your own posts.", 403);
+      const b = await body(req);
+      if (!b || !Array.isArray(b.media_ids)) return fail("INVALID_BODY", "media_ids must be an array.", 400);
+      const mediaIds = b.media_ids.filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v));
+      if (mediaIds.length !== b.media_ids.length || mediaIds.length > 4 || new Set(mediaIds).size !== mediaIds.length) {
+        return fail("INVALID_MEDIA", "Choose up to four unique media files.", 400);
+      }
+      if (mediaIds.length) {
+        const owned = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND status='ready' AND media_type IN ('image','video') AND id IN ("+mediaIds.map(()=>"?").join(",")+")")
+          .bind(me.id,...mediaIds).first<{total:number}>();
+        if ((owned?.total||0) !== mediaIds.length) return fail("INVALID_MEDIA", "One or more selected media files are unavailable.", 400);
+      }
+      const statements = [env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)];
+      if (post.status === "published") {
+        statements.unshift(
+          env.DB.prepare("UPDATE posts SET status='limited',published_at=NULL,updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id),
+          env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(id(),postId)
+        );
+      }
+      mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
+      await env.DB.batch(statements);
+      return json({ok:true,media_ids:mediaIds,moderation_status:post.status==="published"?"pending_review":"pending_review"});
     }
     if (!action && method === "PATCH") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
