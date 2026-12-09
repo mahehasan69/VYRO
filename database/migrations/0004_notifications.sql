@@ -3,7 +3,7 @@ CREATE TABLE notifications (
   id TEXT PRIMARY KEY,
   recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  type TEXT NOT NULL CHECK (type IN ('follow','like','comment','reply')),
+  type TEXT NOT NULL CHECK (type IN ('follow','like','comment','reply','moderation')),
   post_id TEXT REFERENCES posts(id) ON DELETE CASCADE,
   comment_id TEXT REFERENCES comments(id) ON DELETE CASCADE,
   read_at TEXT,
