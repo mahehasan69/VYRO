@@ -1,0 +1,275 @@
+package online.vyro.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+private val Ink = Color(0xFF080B12)
+private val Panel = Color(0xFF121B27)
+private val Mint = Color(0xFF9BF3D0)
+private val Muted = Color(0xFF9AA8B8)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val api = VyroApi(applicationContext)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Mint, onPrimary = Color(0xFF082018),
+                background = Ink, surface = Panel,
+                onBackground = Color(0xFFF4F7FB), onSurface = Color(0xFFF4F7FB)
+            )) { VYROApp(api) }
+        }
+    }
+}
+
+@Composable
+private fun VYROApp(api: VyroApi) {
+    var user by remember { mutableStateOf<JSONObject?>(null) }
+    var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refreshFeed() {
+        posts = withContext(Dispatchers.IO) { api.feed() }
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            val response = withContext(Dispatchers.IO) { api.currentUser() }
+            user = response.optJSONObject("user")
+            if (user != null) refreshFeed()
+        } catch (_: Exception) {
+            user = null
+        } finally {
+            checking = false
+        }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
+        when {
+            checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Mint)
+            }
+            user == null -> LoginScreen(
+                email = email, onEmail = { email = it },
+                password = password, onPassword = { password = it },
+                busy = busy, message = message,
+                onLogin = {
+                    scope.launch {
+                        busy = true
+                        message = ""
+                        try {
+                            withContext(Dispatchers.IO) { api.login(email, password) }
+                            val response = withContext(Dispatchers.IO) { api.currentUser() }
+                            user = response.optJSONObject("user")
+                                ?: throw IllegalStateException("Your VYRO profile could not be loaded.")
+                            refreshFeed()
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not sign in."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            )
+            else -> HomeScreen(
+                user = user!!, posts = posts, message = message,
+                onRefresh = {
+                    scope.launch {
+                        busy = true
+                        message = ""
+                        try { refreshFeed() }
+                        catch (error: Exception) { message = error.message ?: "Feed unavailable." }
+                        finally { busy = false }
+                    }
+                },
+                onLogout = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { api.logout() }
+                        user = null
+                        posts = emptyList()
+                        password = ""
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoginScreen(
+    email: String, onEmail: (String) -> Unit,
+    password: String, onPassword: (String) -> Unit,
+    busy: Boolean, message: String, onLogin: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 26.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("VYRO", color = Mint, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("Your world,\nin motion.", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text("Sign in to find your people and ideas.", color = Muted)
+        Spacer(Modifier.height(30.dp))
+        OutlinedTextField(
+            value = email, onValueChange = onEmail, label = { Text("Email") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password, onValueChange = onPassword, label = { Text("Password") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            visualTransformation = PasswordVisualTransformation()
+        )
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(message, color = Color(0xFFFF9D9D), fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onLogin, enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF082018))
+        ) {
+            if (busy) CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
+            else Text("Continue", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Secure session · VYRO staging", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    user: JSONObject, posts: List<JSONObject>, message: String,
+    onRefresh: () -> Unit, onLogout: () -> Unit
+) {
+    Scaffold(
+        containerColor = Ink,
+        topBar = {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("VYRO", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+                    Text("YOUR NETWORK", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+                }
+                TextButton(onClick = onLogout) { Text("Log out", color = Mint) }
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text("GOOD TO SEE YOU", color = Mint, fontSize = 10.sp, letterSpacing = 2.sp)
+                        Spacer(Modifier.height(7.dp))
+                        Text(
+                            user.optString("display_name", user.optString("username", "Creator")),
+                            fontSize = 25.sp, fontWeight = FontWeight.Bold
+                        )
+                        Text("Discover people, ideas and moments.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("For you", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onRefresh) { Text("Refresh", color = Mint) }
+                }
+            }
+            if (message.isNotBlank()) item { Text(message, color = Color(0xFFFF9D9D), fontSize = 12.sp) }
+            if (posts.isEmpty()) item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text("Your signal starts here.", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("When people publish, their posts will appear here.", color = Muted, fontSize = 13.sp)
+                    }
+                }
+            }
+            items(posts, key = { it.optString("id") }) { post -> NativePostCard(post) }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun NativePostCard(post: JSONObject) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp)) {
+            Text(post.optString("display_name", post.optString("username", "VYRO creator")), fontWeight = FontWeight.SemiBold)
+            Text("@" + post.optString("username"), color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(12.dp))
+            Text(post.optString("body"), fontSize = 15.sp, lineHeight = 22.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text("♡ " + post.optInt("like_count"), color = Mint, fontSize = 12.sp)
+                Text("Comments " + post.optInt("comment_count"), color = Muted, fontSize = 12.sp)
+                Text("Views " + post.optInt("view_count"), color = Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
