@@ -294,3 +294,23 @@
 .image-lightbox-arrow{position:absolute;z-index:2;top:50%;transform:translateY(-50%);width:46px;height:58px;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:rgba(12,15,24,.72);color:#fff;font-size:38px;line-height:1}
 .image-lightbox-prev{left:12px}.image-lightbox-next{right:12px}
 @media(max-width:600px){.image-lightbox{padding:68px 6px 12px}.image-lightbox-header{padding:8px 10px}.image-lightbox-header button{min-width:34px;height:36px;padding:0 8px}.image-lightbox-arrow{width:34px;height:48px;font-size:30px}.image-lightbox-prev{left:4px}.image-lightbox-next{right:4px}.image-lightbox-stage .image-lightbox-image{max-width:100%;max-height:100%}}
+
+
+/* Milestones 3–7: discovery, short-form video and release polish */
+.interest-panel{margin:22px 0;padding:20px;border:1px solid var(--line,#303344);border-radius:18px;background:linear-gradient(145deg,rgba(83,199,184,.08),rgba(17,19,29,.92))}
+.interest-chips{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 18px}
+.interest-chip{border:1px solid #3a3d4c;border-radius:999px;background:#141722;color:#c9cad5;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;transition:border-color .16s ease,background .16s ease}
+.interest-chip.selected{border-color:#55d6c2;background:rgba(85,214,194,.13);color:#eafffb}
+.discovery-page .profile-section-heading{margin:24px 0 12px}
+.shorts-page{max-width:980px}
+.shorts-feed{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;align-items:start}
+.short-video-card{overflow:hidden;border:1px solid #303344;border-radius:20px;background:#10121c}
+.short-video-stage{display:grid;place-items:center;background:#05070b;min-height:220px;max-height:72vh;aspect-ratio:9/14}
+.short-video-player{display:block;width:100%;height:100%;max-height:72vh;object-fit:contain;background:#05070b}
+.short-video-meta{padding:14px 16px}
+.short-video-meta>p{margin:9px 0;color:#d7d7e1;white-space:pre-wrap;overflow-wrap:anywhere}
+.short-video-meta .post-actions{display:flex;gap:14px;flex-wrap:wrap}
+.short-video-meta .post-actions button{font-size:13px}
+.mobile-nav{overflow-x:auto;grid-template-columns:repeat(6,minmax(0,1fr))}
+.mobile-nav button{min-width:0;white-space:nowrap;font-size:10px}
+@media(max-width:600px){.interest-panel{padding:15px}.shorts-feed{grid-template-columns:1fr}.short-video-stage{aspect-ratio:9/15;max-height:68vh}.short-video-player{max-height:68vh}.mobile-nav{gap:2px;padding-left:4px;padding-right:4px}.mobile-nav button{padding-left:2px;padding-right:2px}}
