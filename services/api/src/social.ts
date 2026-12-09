@@ -424,7 +424,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
           }
         }
       }
-      return json({ok:true,media_ids:mediaIds,moderation_status:"pending_review"});
+      return json({ok:true,media_ids:mediaIds,moderation_status:"published_scanning"});
     }
     if (!action && method === "PATCH") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
@@ -435,9 +435,6 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
         env.DB.prepare("INSERT INTO moderation_bot_queue(id,post_id) VALUES(?,?) ON CONFLICT(post_id) DO UPDATE SET status='pending',attempts=0,next_attempt_at=datetime('now'),last_error=NULL,updated_at=datetime('now')").bind(id(),postId)
       ]);
       return json({ ok: true, moderation_status:"published_scanning", post: { id: postId, body: content, status:"published" } });
-      }
-      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status='limited'").bind(content,postId,me.id).run();
-      return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, status:"limited" } });
     }
     if (!action && method === "DELETE") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only delete your own posts.", 403);
