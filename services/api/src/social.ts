@@ -188,7 +188,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true });
     }
     if (action === "like" && method === "POST") {
-      await env.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_id,reaction_type) VALUES(?,?,'like')").bind(me.id, postId).run();
+      const result = await env.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_id,reaction_type) VALUES(?,?,'like')").bind(me.id, postId).run();
+      if (Number(result.meta?.changes || 0) > 0 && post.author_id !== me.id) {
+        await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'like',?)").bind(id(),post.author_id,me.id,postId).run();
+      }
       return json({ ok: true, liked: true });
     }
     if (action === "like" && method === "DELETE") {
@@ -218,6 +221,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       }
       const commentId = id();
       await env.DB.prepare("INSERT INTO comments(id,post_id,author_id,parent_id,body) VALUES(?,?,?,?,?)").bind(commentId, postId, me.id, parentId || null, comment).run();
+      if (post.author_id !== me.id) {
+        await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id,comment_id) VALUES(?,?,?,?,?,?)").bind(id(),post.author_id,me.id,parentId ? "reply" : "comment",postId,commentId).run();
+      }
       return json({ ok: true, comment: { id: commentId, parent_id: parentId || null, body: comment } }, 201);
     }
     if (action === "feedback" && method === "POST") {
@@ -243,7 +249,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (target.user_id === me.id) return fail("INVALID_INPUT", "You cannot follow yourself.", 400);
     const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,target.user_id,target.user_id,me.id).first();
     if (blocked) return fail("NOT_FOUND", "Creator not found.", 404);
-    await env.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,creator_id) VALUES(?,?)").bind(me.id,target.user_id).run();
+    const result = await env.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,creator_id) VALUES(?,?)").bind(me.id,target.user_id).run();
+    if (Number(result.meta?.changes || 0) > 0) {
+      await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type) VALUES(?,?,?,'follow')").bind(id(),target.user_id,me.id).run();
+    }
     return json({ ok: true, following: true });
   }
   if (url.pathname === "/v1/follows" && method === "DELETE") {
@@ -298,32 +307,24 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/notifications" && method === "GET") {
-    // Keep each event query independent. D1 can reject compound UNION ordering
-    // across aliased timestamp columns; independent queries also isolate failures.
-    const [follows, likes, comments] = await Promise.all([
-      env.DB.prepare(`SELECT 'follow' AS type, f.created_at, p.username, p.display_name,
-        NULL AS post_id, 'follow:' || f.follower_id AS id
-        FROM follows f
-        JOIN profiles p ON p.user_id=f.follower_id
-        WHERE f.creator_id=?`).bind(me.id).all(),
-      env.DB.prepare(`SELECT 'like' AS type, r.created_at, p.username, p.display_name,
-        r.post_id, 'like:' || r.user_id || ':' || r.post_id AS id
-        FROM reactions r
-        JOIN posts x ON x.id=r.post_id
-        JOIN profiles p ON p.user_id=r.user_id
-        WHERE x.author_id=? AND x.status='published' AND r.user_id<>?`).bind(me.id,me.id).all(),
-      env.DB.prepare(`SELECT 'comment' AS type, c.created_at, p.username, p.display_name,
-        c.post_id, 'comment:' || c.id AS id
-        FROM comments c
-        JOIN posts x ON x.id=c.post_id
-        JOIN profiles p ON p.user_id=c.author_id
-        WHERE x.author_id=? AND x.status='published'
-          AND c.author_id<>? AND c.status='visible'`).bind(me.id,me.id).all(),
+    const [rows, unread] = await Promise.all([
+      env.DB.prepare(`SELECT n.id,n.type,n.created_at,n.read_at,n.post_id,n.comment_id,
+        p.username,p.display_name,pr.avatar_asset_id
+        FROM notifications n JOIN profiles p ON p.user_id=n.actor_id
+        LEFT JOIN profiles pr ON pr.user_id=n.actor_id
+        WHERE n.recipient_id=? ORDER BY n.created_at DESC LIMIT 50`).bind(me.id).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM notifications WHERE recipient_id=? AND read_at IS NULL").bind(me.id).first<{count:number}>()
     ]);
-    const notifications = [...(follows.results||[]), ...(likes.results||[]), ...(comments.results||[])]
-      .sort((a,b) => String(b.created_at||"").localeCompare(String(a.created_at||"")))
-      .slice(0,50);
-    return json({ ok: true, notifications });
+    return json({ ok: true, notifications: rows.results, unread_count: unread?.count || 0 });
+  }
+  const notificationReadMatch = /^\\/v1\\/notifications\\/([0-9a-f-]{36})\\/read$/.exec(url.pathname);
+  if (notificationReadMatch && method === "POST") {
+    await env.DB.prepare("UPDATE notifications SET read_at=COALESCE(read_at,datetime('now')) WHERE id=? AND recipient_id=?").bind(notificationReadMatch[1],me.id).run();
+    return json({ok:true});
+  }
+  if (url.pathname === "/v1/notifications/read-all" && method === "POST") {
+    await env.DB.prepare("UPDATE notifications SET read_at=COALESCE(read_at,datetime('now')) WHERE recipient_id=? AND read_at IS NULL").bind(me.id).run();
+    return json({ok:true});
   }
 
   if (url.pathname === "/v1/creator/analytics" && method === "GET") {
