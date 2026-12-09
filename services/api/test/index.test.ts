@@ -50,6 +50,17 @@ describe("VYRO API foundation", () => {
     expect(await response.json()).toMatchObject({ error: { code: "AUTH_NOT_CONFIGURED" } });
   });
 
+  it("requires an authenticated session for private social features", async () => {
+    for (const path of ["/v1/notifications", "/v1/conversations", "/v1/moderation/queue"]) {
+      const response = await worker.fetch(
+        new Request("https://api.vyro.test" + path),
+        fakeEnv({} as D1Database),
+      );
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
+    }
+  });
+
   it("returns a stable not-found envelope", async () => {
     const response = await worker.fetch(
       new Request("https://api.vyro.test/nope"),
