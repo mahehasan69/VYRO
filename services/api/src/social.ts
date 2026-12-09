@@ -262,6 +262,58 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, following: false });
   }
 
+  if (url.pathname === "/v1/conversations" && method === "GET") {
+    const rows = await env.DB.prepare(`SELECT c.id,c.updated_at,
+      CASE WHEN c.user_a=? THEN pb.username ELSE pa.username END AS username,
+      CASE WHEN c.user_a=? THEN pb.display_name ELSE pa.display_name END AS display_name,
+      CASE WHEN c.user_a=? THEN pb.avatar_asset_id ELSE pa.avatar_asset_id END AS avatar_asset_id,
+      (SELECT dm.body FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message,
+      (SELECT dm.created_at FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message_at,
+      (SELECT COUNT(*) FROM direct_messages dm WHERE dm.conversation_id=c.id AND dm.sender_id<>? AND dm.read_at IS NULL) AS unread_count
+      FROM conversations c JOIN profiles pa ON pa.user_id=c.user_a JOIN profiles pb ON pb.user_id=c.user_b
+      WHERE c.user_a=? OR c.user_b=? ORDER BY c.updated_at DESC LIMIT 100`).bind(me.id,me.id,me.id,me.id,me.id,me.id).all();
+    return json({ok:true,conversations:rows.results});
+  }
+  if (url.pathname === "/v1/conversations" && method === "POST") {
+    const b = await body(req), username = text(b?.username,24).replace(/^@/,"");
+    if (!username) return fail("INVALID_INPUT","Enter a username.",400);
+    const target = await env.DB.prepare("SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE AND discoverable=1").bind(username).first<{user_id:string}>();
+    if (!target || target.user_id===me.id) return fail("NOT_FOUND","Creator not found.",404);
+    const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,target.user_id,target.user_id,me.id).first();
+    if (blocked) return fail("NOT_FOUND","Creator not found.",404);
+    const [userA,userB] = me.id < target.user_id ? [me.id,target.user_id] : [target.user_id,me.id];
+    await env.DB.prepare("INSERT OR IGNORE INTO conversations(id,user_a,user_b) VALUES(?,?,?)").bind(id(),userA,userB).run();
+    const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE user_a=? AND user_b=?").bind(userA,userB).first<{id:string}>();
+    return json({ok:true,conversation_id:conversation?.id},201);
+  }
+  const conversationMatch = /^\/v1\/conversations\/([0-9a-f-]{36})(?:\/(messages|read))?$/.exec(url.pathname);
+  if (conversationMatch) {
+    const conversationId = conversationMatch[1], action = conversationMatch[2] || "";
+    const conversation = await env.DB.prepare("SELECT id,user_a,user_b FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(conversationId,me.id,me.id).first<{id:string;user_a:string;user_b:string}>();
+    if (!conversation) return fail("NOT_FOUND","Conversation not found.",404);
+    const otherId = conversation.user_a===me.id ? conversation.user_b : conversation.user_a;
+    const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,otherId,otherId,me.id).first();
+    if (blocked) return fail("NOT_FOUND","Conversation not found.",404);
+    if (action==="messages" && method==="GET") {
+      const rows = await env.DB.prepare(`SELECT dm.id,dm.sender_id,dm.body,dm.created_at,dm.read_at,p.username,p.display_name
+        FROM (SELECT * FROM direct_messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT 100) dm
+        JOIN profiles p ON p.user_id=dm.sender_id ORDER BY dm.created_at ASC`).bind(conversationId).all();
+      return json({ok:true,messages:rows.results});
+    }
+    if (action==="messages" && method==="POST") {
+      const b=await body(req), message=text(b?.body,4000);
+      if(!message) return fail("INVALID_INPUT","Message cannot be empty.",400);
+      const messageId=id();
+      await env.DB.prepare("INSERT INTO direct_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)").bind(messageId,conversationId,me.id,message).run();
+      await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversationId).run();
+      return json({ok:true,message:{id:messageId,sender_id:me.id,body:message,created_at:new Date().toISOString()}},201);
+    }
+    if (action==="read" && method==="POST") {
+      await env.DB.prepare("UPDATE direct_messages SET read_at=COALESCE(read_at,datetime('now')) WHERE conversation_id=? AND sender_id<>? AND read_at IS NULL").bind(conversationId,me.id).run();
+      return json({ok:true});
+    }
+  }
+
   const creatorMatch = /^\/v1\/creators\/([A-Za-z0-9_]{3,24})$/.exec(url.pathname);
   if (creatorMatch && method === "GET") {
     const username = creatorMatch[1];
