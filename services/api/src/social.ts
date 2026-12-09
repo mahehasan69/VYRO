@@ -167,9 +167,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
         WHERE m.id=? AND m.owner_id=? AND m.status='ready'
         AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
         AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
-        RETURNING object_key`).bind(previousAvatar.avatar_asset_id,me.id).first<{object_key:string}>();
+        RETURNING object_key,thumbnail_object_key`).bind(previousAvatar.avatar_asset_id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
       if (orphan) {
-        try { await env.MEDIA.delete(orphan.object_key); } catch { /* The retired asset is inaccessible; storage cleanup can be retried. */ }
+        try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* The retired asset is inaccessible; storage cleanup can be retried. */ }
       }
     }
     return json({ ok: true, avatar_asset_id: assetId, avatar_url: "/v1/media/" + assetId });
@@ -397,8 +397,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
           .bind(me.id,...mediaIds).first<{total:number}>();
         if ((owned?.total||0) !== mediaIds.length) return fail("INVALID_MEDIA", "One or more selected media files are unavailable.", 400);
       }
-      const previous = await env.DB.prepare("SELECT m.id,m.object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
-        .bind(postId).all<{id:string;object_key:string}>();
+      const previous = await env.DB.prepare("SELECT m.id,m.object_key,m.thumbnail_object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
+        .bind(postId).all<{id:string;object_key:string;thumbnail_object_key:string|null}>();
       const statements = [env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)];
       if (post.status === "published") {
         statements.unshift(
@@ -415,9 +415,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
             WHERE m.id=? AND m.owner_id=? AND m.status='ready'
             AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
             AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
-            RETURNING object_key`).bind(oldMedia.id,me.id).first<{object_key:string}>();
+            RETURNING object_key,thumbnail_object_key`).bind(oldMedia.id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
           if (orphan) {
-            try { await env.MEDIA.delete(orphan.object_key); } catch { /* Deleted metadata prevents further reads; retry is available via DELETE /v1/media/:id. */ }
+            try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* Deleted metadata prevents further reads; retry is available via DELETE /v1/media/:id. */ }
           }
         }
       }
@@ -440,8 +440,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (!action && method === "DELETE") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only delete your own posts.", 403);
-      const attached = await env.DB.prepare("SELECT m.id,m.object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
-        .bind(postId).all<{id:string;object_key:string}>();
+      const attached = await env.DB.prepare("SELECT m.id,m.object_key,m.thumbnail_object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
+        .bind(postId).all<{id:string;object_key:string;thumbnail_object_key:string|null}>();
       await env.DB.batch([
         env.DB.prepare("UPDATE posts SET status='deleted',updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id),
         env.DB.prepare("UPDATE moderation_cases SET status='closed',decision='withdrawn',decision_reason='Author deleted the post before review.',updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing')").bind(postId),
@@ -453,9 +453,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
             WHERE m.id=? AND m.owner_id=? AND m.status='ready'
             AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
             AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
-            RETURNING object_key`).bind(oldMedia.id,me.id).first<{object_key:string}>();
+            RETURNING object_key,thumbnail_object_key`).bind(oldMedia.id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
           if (orphan) {
-            try { await env.MEDIA.delete(orphan.object_key); } catch { /* Owner can retry with DELETE /v1/media/:id. */ }
+            try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* Owner can retry with DELETE /v1/media/:id. */ }
           }
         }
       }
