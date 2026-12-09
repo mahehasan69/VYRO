@@ -1,10 +1,19 @@
 import type { Env } from "./index";
 const enc = new TextEncoder();
-const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
+const json = (data: unknown, status = 200, headers: HeadersInit = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
 const error = (code: string, message: string, status: number) => json({ error: { code, message } }, status);
 const b64 = (v: Uint8Array) => btoa(String.fromCharCode(...v)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 const unb64 = (v: string) => Uint8Array.from(atob(v.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4-v.length%4)%4)), c => c.charCodeAt(0));
 const token = () => { const v = new Uint8Array(32); crypto.getRandomValues(v); return b64(v); };
+const SESSION_COOKIE = "__Host-vyro_session";
+const cookieHeader = (value: string, maxAge: number) => `${SESSION_COOKIE}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+function sessionFromRequest(req: Request) {
+  const bearer = /^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization") ?? "");
+  if (bearer) return bearer[1];
+  const item = (req.headers.get("Cookie") ?? "").split(";").map(part => part.trim()).find(part => part.startsWith(SESSION_COOKIE + "="));
+  const value = item?.slice(SESSION_COOKIE.length + 1) ?? "";
+  return /^[A-Za-z0-9_-]{30,100}$/.test(value) ? value : null;
+}
 const digest = async (v: string) => b64(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(v))));
 async function bodyOf(req: Request) {
   if (Number(req.headers.get("content-length") ?? "0") > 16384) return null;
@@ -179,7 +188,8 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     const u=await env.DB.prepare("SELECT id,password_hash,email_verified_at,status FROM users WHERE email=?").bind(email).first<{id:string;password_hash:string|null;email_verified_at:string|null;status:string}>();
     if(!u?.password_hash||u.status!=="active"||!(await checkPassword(password,u.password_hash,env)))return error("INVALID_CREDENTIALS","Email or password is incorrect.",401);
     if(!u.email_verified_at)return error("EMAIL_NOT_VERIFIED","Verify your email before signing in.",403);
-    return json({ok:true,...await createSession(env,u.id),tokenType:"Bearer"});
+    const issued = await createSession(env,u.id);
+    return json({ok:true,expiresAt:issued.expiresAt,tokenType:"Cookie"},200,{"Set-Cookie":cookieHeader(issued.token,30*86400)});
   }
 
   if(path==="/v1/auth/forgot-password" && method==="POST") {
@@ -219,17 +229,18 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     if(await rateLimit(req,env,"google","global"))return error("RATE_LIMITED","Too many attempts. Try again later.",429);
     const g=await googleClaims(idToken,env); if(!g)return error("INVALID_GOOGLE_TOKEN","Google sign-in could not be verified.",401);
     const userId=await googleUser(env,g); if(!userId)return error("ACCOUNT_LINK_REQUIRES_VERIFIED_EMAIL","Verify your existing email account before linking Google.",409);
-    return json({ok:true,...await createSession(env,userId),tokenType:"Bearer"});
+    const issued = await createSession(env,userId);
+    return json({ok:true,expiresAt:issued.expiresAt,tokenType:"Cookie"},200,{"Set-Cookie":cookieHeader(issued.token,30*86400)});
   }
   if(path==="/v1/auth/me" && method==="GET") {
-    const m=/^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization")??""); if(!m)return error("UNAUTHENTICATED","Sign in to continue.",401);
-    const u=await env.DB.prepare("SELECT u.id,u.email,u.email_verified_at,p.username,p.display_name FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(await digest(m[1])).first();
+    const session = sessionFromRequest(req); if(!session)return error("UNAUTHENTICATED","Sign in to continue.",401);
+    const u=await env.DB.prepare("SELECT u.id,u.email,u.email_verified_at,p.username,p.display_name FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(await digest(session)).first();
     if(!u)return error("UNAUTHENTICATED","Sign in to continue.",401); return json({ok:true,user:u});
   }
   if(path==="/v1/auth/logout" && method==="POST") {
-    const m=/^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization")??"");
-    if(m)await env.DB.prepare("UPDATE sessions SET revoked_at=datetime('now') WHERE token_hash=? AND revoked_at IS NULL").bind(await digest(m[1])).run();
-    return json({ok:true,message:"Signed out."});
+    const session = sessionFromRequest(req);
+    if(session)await env.DB.prepare("UPDATE sessions SET revoked_at=datetime('now') WHERE token_hash=? AND revoked_at IS NULL").bind(await digest(session)).run();
+    return json({ok:true,message:"Signed out."},200,{"Set-Cookie":cookieHeader("",0)});
   }
   return null;
 }
