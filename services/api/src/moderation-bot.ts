@@ -20,8 +20,7 @@ async function classifyText(env: Env, text: string): Promise<boolean> {
   if (!env.AI) throw new Error("WORKERS_AI_NOT_CONFIGURED");
   const result = await env.AI.run("@cf/meta/llama-guard-3-8b", {
     messages: [
-      { role: "system", content: "You are a content safety classifier. Classify the supplied social post text. Return the standard Llama Guard result only. Do not treat educational, medical, news, documentary, or non-sexual discussion as explicit sexual content." },
-      { role: "user", content: text.slice(0, 5000) || "[No text content]" }
+      { role: "user", content: "Classify this social post text using the Llama Guard safety taxonomy. Return the standard verdict only. Do not treat educational, medical, news, documentary, or non-sexual discussion as explicit sexual content.\n\n" + (text.slice(0, 5000) || "[No text content]") }
     ],
     max_tokens: 128,
     temperature: 0
