@@ -191,3 +191,30 @@
 .notification-unread .notification-icon{background:rgba(153,130,255,.18)}
 .notification-arrow{font-weight:700;color:var(--accent,#a997ff)}
 @media(max-width:600px){.notification-heading{align-items:flex-start;flex-direction:column}.notification-heading .outline-button{align-self:flex-start}}
+
+/* Direct messages: compact inbox and readable one-to-one conversation layout. */
+.messages-page{min-width:0}
+.new-message-form{display:flex;gap:10px;margin:20px 0 24px}
+.new-message-form input,.direct-message-compose textarea{min-width:0;flex:1;background:#11131d;border:1px solid #303344;border-radius:14px;color:#f4f3fb;padding:14px 16px;font:inherit}
+.new-message-form .primary-button,.direct-message-compose .primary-button{white-space:nowrap}
+.conversation-inbox{display:flex;flex-direction:column;gap:8px}
+.conversation-inbox-item{width:100%;display:flex;align-items:center;gap:14px;text-align:left;padding:14px;border:1px solid #292c3a;border-radius:16px;background:#11131d;color:inherit;cursor:pointer}
+.conversation-inbox-item>span{min-width:0;flex:1}
+.conversation-inbox-item b,.conversation-inbox-item small{display:block}
+.conversation-inbox-item small{color:#9295a6;margin-top:3px}
+.conversation-inbox-item p{margin:7px 0 0;color:#b6b7c4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation-inbox-unread{border-color:rgba(169,151,255,.48);background:rgba(153,130,255,.08)}
+.conversation-inbox-item i{font-style:normal;min-width:24px;height:24px;border-radius:99px;background:#a997ff;color:#141322;display:grid;place-items:center;font-size:12px;font-weight:700}
+.direct-chat{border:1px solid #2d3040;border-radius:18px;overflow:hidden;background:#10121c;min-height:520px;display:flex;flex-direction:column}
+.direct-chat-header{display:flex;align-items:center;gap:14px;padding:14px;border-bottom:1px solid #2d3040}
+.direct-chat-person{display:flex;align-items:center;gap:10px}
+.direct-chat-person b,.direct-chat-person small{display:block}
+.direct-chat-person small{color:#9698a8;margin-top:3px}
+.direct-message-list{padding:18px;display:flex;flex-direction:column;gap:12px;flex:1;max-height:55vh;overflow-y:auto}
+.direct-message{align-self:flex-start;max-width:min(78%,560px);background:#202331;border:1px solid #303344;border-radius:16px 16px 16px 4px;padding:10px 14px}
+.direct-message-own{align-self:flex-end;background:#3b345d;border-color:#62558e;border-radius:16px 16px 4px 16px}
+.direct-message p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.direct-message small{display:block;text-align:right;color:#b7b3ca;margin-top:6px;font-size:11px}
+.direct-message-compose{display:flex;align-items:flex-end;gap:10px;padding:14px;border-top:1px solid #2d3040}
+.direct-message-compose textarea{resize:vertical;max-height:130px}
+@media(max-width:600px){.new-message-form{flex-direction:column}.new-message-form .primary-button{width:100%}.direct-chat{min-height:62vh}.direct-message-list{max-height:52vh}.direct-message-compose{align-items:stretch;flex-direction:column}.direct-message-compose .primary-button{width:100%}}
