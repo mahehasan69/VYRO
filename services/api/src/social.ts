@@ -487,7 +487,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true, bookmarked: false });
     }
     if (action === "comments" && method === "GET") {
-      const comments = await env.DB.prepare("SELECT c.id,c.parent_id,c.author_id,c.body,c.created_at,p.username,p.display_name,CASE WHEN c.author_id=? OR ?=post.author_id THEN 1 ELSE 0 END AS can_delete FROM comments c JOIN profiles p ON p.user_id=c.author_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(me.id,me.id,postId).all();
+      const comments = await env.DB.prepare("SELECT c.id,c.parent_id,c.author_id,c.body,c.created_at,p.username,p.display_name,CASE WHEN c.author_id=? OR ?=post.author_id THEN 1 ELSE 0 END AS can_delete FROM comments c JOIN profiles p ON p.user_id=c.author_id JOIN posts post ON post.id=c.post_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(me.id,me.id,postId).all();
       return json({ ok: true, comments: comments.results });
     }
     if (action === "comments" && commentId && method === "DELETE") {
