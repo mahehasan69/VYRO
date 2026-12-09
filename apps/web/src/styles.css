@@ -463,3 +463,29 @@
   .network-app.shorts-mode .shorts-page{max-width:none}
   .network-app.shorts-mode .shorts-feed{height:calc(100dvh - 150px);max-height:none}
 }
+
+
+/* Platform-wide interaction, accessibility and mobile stability pass */
+:root{color-scheme:dark;scroll-behavior:smooth}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:2px solid #a997ff;
+  outline-offset:3px;
+}
+button:disabled{cursor:not-allowed}
+button{-webkit-tap-highlight-color:transparent}
+img,video{max-width:100%}
+.post-card,.creator-card,.community-card,.rail-card,.interest-panel{min-width:0}
+.post-body,.short-caption,.community-card>p{overflow-wrap:anywhere}
+@media(max-width:650px){
+  .network-main{padding-left:16px;padding-right:16px}
+  .section-page{width:100%;max-width:100%;padding-top:22px}
+  .auth-card input,.search-form input,.community-create-card input,.community-create-card textarea,.community-create-card select,
+  .profile-edit-card input,.profile-edit-card textarea{font-size:16px}
+  .post-card{padding:15px}
+  .post-actions{flex-wrap:wrap}
+  .short-video-player{touch-action:pan-y}
+  .network-app.shorts-mode .short-video-overlay{padding-bottom:env(safe-area-inset-bottom)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
