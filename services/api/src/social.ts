@@ -268,7 +268,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if(!["upheld","overturned"].includes(decision)||!reason) return fail("INVALID_INPUT","Choose upheld or overturned and provide a reason.",400);
     const item=await env.DB.prepare("SELECT a.id,a.case_id,a.appellant_id,c.post_id FROM appeals a JOIN moderation_cases c ON c.id=a.case_id WHERE a.id=? AND a.status='pending'").bind(appealDecisionMatch[1]).first<{id:string;case_id:string;appellant_id:string;post_id:string|null}>();
     if(!item||!item.post_id) return fail("NOT_FOUND","Pending appeal not found.",404);
-    await env.DB.batch([
+    const statements = [
       env.DB.prepare("UPDATE appeals SET status=?,reviewer_id=?,outcome_reason=?,resolved_at=datetime('now') WHERE id=?").bind(decision,me.id,reason,item.id),
       env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"approve":"remove",reason,item.case_id),
       env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"published":"removed",decision==="overturned"?"published":"removed",item.post_id),
