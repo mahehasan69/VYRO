@@ -126,6 +126,97 @@ describe("VYRO report moderation pipeline", () => {
 });
 
 
+describe("VYRO social interactions", () => {
+  const actor = { id: "actor-id", email: "actor@example.com", username: "actor", display_name: "Actor", bio: "", avatar_asset_id: null, discoverable: 1 };
+  const postId = "00000000-0000-4000-8000-000000000001";
+  const commentId = "00000000-0000-4000-8000-000000000002";
+  function interactionEnv(options: { likeChanges?: number; commentAuthor?: string; parentBlocked?: boolean } = {}) {
+    const writes: Array<{sql:string;values:unknown[]}> = [];
+    const batches: Array<Array<{sql:string;values:unknown[]}>> = [];
+    const db = {
+      prepare(sql:string) {
+        let values:unknown[]=[];
+        return {
+          bind(...args:unknown[]){values=args;return this;},
+          async first(){
+            if(sql.includes("FROM sessions s JOIN users"))return actor;
+            if(sql.startsWith("INSERT INTO request_rate_limits"))return {request_count:1};
+            if(sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts"))return {id:postId,author_id:"author-id",visibility:"public",status:"published"};
+            if(sql.startsWith("SELECT EXISTS(SELECT 1 FROM blocks"))return {blocked:0,follows:1};
+            if(sql.startsWith("SELECT id FROM profiles WHERE username="))return {user_id:"target-id"};
+            if(sql.includes("FROM blocks WHERE (blocker_id=? AND blocked_id=?)"))return options.parentBlocked?{blocked:1}:null;
+            if(sql.startsWith("SELECT id,parent_id,author_id FROM comments"))return {id:commentId,parent_id:null,author_id:"parent-author"};
+            if(sql.startsWith("SELECT c.id,c.author_id,c.parent_id FROM comments"))return {id:commentId,author_id:options.commentAuthor||actor.id,parent_id:null};
+            return null;
+          },
+          async run(){writes.push({sql,values});return {meta:{changes:options.likeChanges??1}};},
+          async all(){return {results:[]};},
+          get sql(){return sql;},
+          get values(){return values;}
+        };
+      },
+      async batch(statements:Array<{sql:string;values?:unknown[]}>){batches.push(statements as Array<{sql:string;values:unknown[]}>);return [];}
+    };
+    return {env:{DB:db as unknown as D1Database,APP_ENV:"test",ALLOWED_ORIGINS:""} as Env,writes,batches};
+  }
+  const token="a".repeat(40);
+  async function send(env:Env,path:string,method:"GET"|"POST"|"DELETE",body?:unknown){
+    const url="https://api.vyro.test"+path;
+    const request=new Request(url,{method,headers:{Authorization:"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const {handleSocial}=await import("../src/social");
+    return handleSocial(request,env,new URL(url));
+  }
+
+  it("records a new like and its ranking/notification side effects once",async()=>{
+    const {env,batches}=interactionEnv();
+    const response=await send(env,"/v1/posts/"+postId+"/like","POST",{});
+    expect(response?.status).toBe(200);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].some(x=>x.sql.includes("INSERT INTO ranking_events")&&x.sql.includes("'like'"))).toBe(true);
+    expect(batches[0].some(x=>x.sql.includes("INSERT INTO notifications")&&x.sql.includes("'like'"))).toBe(true);
+  });
+
+  it("does not create duplicate notifications or ranking events for an existing like",async()=>{
+    const {env,batches}=interactionEnv({likeChanges:0});
+    const response=await send(env,"/v1/posts/"+postId+"/like","POST",{});
+    expect(response?.status).toBe(200);
+    expect(batches).toHaveLength(0);
+  });
+
+  it("creates a comment, ranking event and author notification together",async()=>{
+    const {env,batches}=interactionEnv();
+    const response=await send(env,"/v1/posts/"+postId+"/comments","POST",{body:"A real comment"});
+    expect(response?.status).toBe(201);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].some(x=>x.sql.includes("INSERT INTO comments"))).toBe(true);
+    expect(batches[0].some(x=>x.sql.includes("INSERT INTO ranking_events")&&x.sql.includes("'comment'"))).toBe(true);
+    expect(batches[0].some(x=>x.sql.includes("INSERT INTO notifications")&&x.sql.includes("'comment'"))).toBe(true);
+  });
+
+  it("does not allow a reply across a block relationship",async()=>{
+    const {env,batches}=interactionEnv({parentBlocked:true});
+    const response=await send(env,"/v1/posts/"+postId+"/comments","POST",{body:"A reply",parentId:commentId});
+    expect(response?.status).toBe(404);
+    expect(batches).toHaveLength(0);
+  });
+
+  it("allows a comment author to remove their own comment and its replies",async()=>{
+    const {env,writes}=interactionEnv();
+    const response=await send(env,"/v1/posts/"+postId+"/comments/"+commentId,"DELETE");
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ok:true,removed_count:1});
+    expect(writes.some(x=>x.sql.includes("UPDATE comments SET status='removed'"))).toBe(true);
+  });
+
+  it("notifies a creator only when a follow relationship is newly created",async()=>{
+    const {env,batches}=interactionEnv();
+    const response=await send(env,"/v1/follows","POST",{username:"target"});
+    expect(response?.status).toBe(200);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].some(x=>x.sql.includes("INSERT INTO notifications")&&x.sql.includes("'follow'"))).toBe(true);
+  });
+});
+
 describe("VYRO media lifecycle", () => {
   const testUser = { id: "creator-id", email: "creator@example.com", username: "creator", display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1 };
   async function authToken() { return "m".repeat(40); }
