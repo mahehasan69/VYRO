@@ -114,6 +114,54 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       WHERE c.status IN ('open','reviewing') ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
     return json({ok:true,cases:rows.results});
   }
+  if (url.pathname === "/v1/moderation/my-cases" && method === "GET") {
+    const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.status,c.decision,c.decision_reason,p.id AS post_id,p.body,
+      a.id AS appeal_id,a.status AS appeal_status,a.outcome_reason
+      FROM moderation_cases c JOIN posts p ON p.id=c.post_id
+      LEFT JOIN appeals a ON a.case_id=c.id AND a.appellant_id=? 
+      WHERE p.author_id=? AND c.decision='remove' ORDER BY c.updated_at DESC LIMIT 50`).bind(me.id,me.id).all();
+    return json({ok:true,cases:rows.results});
+  }
+  const appealCreateMatch = /^\/v1\/moderation\/cases\/([0-9a-f-]{36})\/appeal$/.exec(url.pathname);
+  if (appealCreateMatch && method === "POST") {
+    const b=await body(req), explanation=text(b?.explanation,2000);
+    if(!explanation) return fail("INVALID_INPUT","Explain why you believe this decision should be reviewed.",400);
+    const item=await env.DB.prepare("SELECT c.id,c.status,c.decision,p.author_id FROM moderation_cases c JOIN posts p ON p.id=c.post_id WHERE c.id=? AND p.author_id=?").bind(appealCreateMatch[1],me.id).first<{id:string;status:string;decision:string|null;author_id:string}>();
+    if(!item||item.status!=="closed"||item.decision!=="remove") return fail("NOT_FOUND","This moderation decision cannot be appealed.",404);
+    const existing=await env.DB.prepare("SELECT id FROM appeals WHERE case_id=? AND appellant_id=?").bind(item.id,me.id).first();
+    if(existing) return fail("CONFLICT","An appeal has already been submitted for this decision.",409);
+    const appealId=id();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO appeals(id,case_id,appellant_id,explanation) VALUES(?,?,?,?)").bind(appealId,item.id,me.id,explanation),
+      env.DB.prepare("UPDATE moderation_cases SET status='appealed',updated_at=datetime('now') WHERE id=?").bind(item.id)
+    ]);
+    return json({ok:true,appeal_id:appealId},201);
+  }
+  if (url.pathname === "/v1/moderation/appeals" && method === "GET") {
+    if(!isReviewer) return fail("FORBIDDEN","You are not authorized to review appeals.",403);
+    const rows=await env.DB.prepare(`SELECT a.id AS appeal_id,a.explanation,a.created_at,c.id AS case_id,p.id AS post_id,p.body,
+      pr.username,pr.display_name FROM appeals a JOIN moderation_cases c ON c.id=a.case_id
+      JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
+      WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT 100`).all();
+    return json({ok:true,appeals:rows.results});
+  }
+  const appealDecisionMatch = /^\/v1\/moderation\/appeals\/([0-9a-f-]{36})\/decision$/.exec(url.pathname);
+  if(appealDecisionMatch && method==="POST") {
+    if(!isReviewer) return fail("FORBIDDEN","You are not authorized to review appeals.",403);
+    const b=await body(req), decision=text(b?.decision,20), reason=text(b?.reason,1000);
+    if(!["upheld","overturned"].includes(decision)||!reason) return fail("INVALID_INPUT","Choose upheld or overturned and provide a reason.",400);
+    const item=await env.DB.prepare("SELECT a.id,a.case_id,a.appellant_id,c.post_id FROM appeals a JOIN moderation_cases c ON c.id=a.case_id WHERE a.id=? AND a.status='pending'").bind(appealDecisionMatch[1]).first<{id:string;case_id:string;appellant_id:string;post_id:string|null}>();
+    if(!item||!item.post_id) return fail("NOT_FOUND","Pending appeal not found.",404);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE appeals SET status=?,reviewer_id=?,outcome_reason=?,resolved_at=datetime('now') WHERE id=?").bind(decision,me.id,reason,item.id),
+      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"approve":"remove",reason,item.case_id),
+      env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"published":"removed",decision==="overturned"?"published":"removed",item.post_id),
+      env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.case_id,me.id,decision==="overturned"?"restore_content":"remove_content",reason),
+      env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),item.appellant_id,me.id,item.post_id)
+    ]);
+    return json({ok:true,decision});
+  }
+
   const moderationDecisionMatch = /^\/v1\/moderation\/cases\/([0-9a-f-]{36})\/decision$/.exec(url.pathname);
   if (moderationDecisionMatch && method === "POST") {
     if (!isReviewer) return fail("FORBIDDEN","You are not authorized to review content.",403);
