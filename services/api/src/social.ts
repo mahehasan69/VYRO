@@ -121,14 +121,25 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" && String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
     const mime = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
     if (!mime) return fail("INVALID_IMAGE", "Use a valid JPEG, PNG or WebP image.", 415);
+    const previousAvatar = await env.DB.prepare("SELECT avatar_asset_id FROM profiles WHERE user_id=?").bind(me.id).first<{avatar_asset_id:string|null}>();
     const assetId = id(), key = "avatars/" + me.id + "/" + assetId;
-    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime, cacheControl: "public, max-age=3600" } });
+    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime, cacheControl: "private, max-age=300" } });
     try {
       await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'ready')").bind(assetId,me.id,key,mime,file.size).run();
       await env.DB.prepare("UPDATE profiles SET avatar_asset_id=?,updated_at=datetime('now') WHERE user_id=?").bind(assetId,me.id).run();
     } catch (error) {
       await env.MEDIA.delete(key);
       throw error;
+    }
+    if (previousAvatar?.avatar_asset_id) {
+      const orphan = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
+        WHERE m.id=? AND m.owner_id=? AND m.status='ready'
+        AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+        AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
+        RETURNING object_key`).bind(previousAvatar.avatar_asset_id,me.id).first<{object_key:string}>();
+      if (orphan) {
+        try { await env.MEDIA.delete(orphan.object_key); } catch { /* The retired asset is inaccessible; storage cleanup can be retried. */ }
+      }
     }
     return json({ ok: true, avatar_asset_id: assetId, avatar_url: "/v1/media/" + assetId });
   }
