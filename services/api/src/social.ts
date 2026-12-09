@@ -390,7 +390,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       AND NOT EXISTS(SELECT 1 FROM user_feedback uf WHERE uf.user_id=? AND uf.post_id=p.id AND uf.feedback_type IN ('hide','not_interested'))
       AND (?='' OR p.published_at<?)
       ORDER BY (SELECT COUNT(*) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) ASC,p.published_at DESC LIMIT ?`)
-      .bind(me.id,me.id,me.id,me.id,me.id,me.id,before,before,limit).all();
+      .bind(me.id,me.id,me.id,me.id,me.id,before,before,limit).all();
     const items=rows.results as Record<string,unknown>[];
     if(items.length)await env.DB.batch(items.map(p=>env.DB.prepare("INSERT INTO ranking_events(id,user_id,post_id,event_type) VALUES(?,?,?,'impression')").bind(id(),me.id,p.id)));
     return json({ok:true,posts:items,nextCursor:items.length===limit?items[items.length-1].published_at:null});
