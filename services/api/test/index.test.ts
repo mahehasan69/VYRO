@@ -124,3 +124,102 @@ describe("VYRO report moderation pipeline", () => {
     expect(batched).toHaveLength(0);
   });
 });
+
+
+describe("VYRO media lifecycle", () => {
+  const testUser = { id: "creator-id", email: "creator@example.com", username: "creator", display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1 };
+  async function authToken() {
+    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("m".repeat(40))));
+    return "m".repeat(40);
+  }
+  function mediaEnv(options: { attached?: boolean } = {}) {
+    const writes: Array<{ sql: string; values: unknown[] }> = [];
+    const puts: string[] = [];
+    const deletes: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        let values: unknown[] = [];
+        return {
+          bind(...args: unknown[]) { values = args; return this; },
+          async first() {
+            if (sql.includes("FROM sessions s JOIN users")) return testUser;
+            if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
+            if (sql.includes("SELECT m.object_key FROM media_assets")) {
+              return options.attached ? null : { object_key: "posts/creator-id/asset-id" };
+            }
+            return null;
+          },
+          async run() { writes.push({ sql, values }); return { meta: { changes: 1 } }; },
+          async all() { return { results: [] }; },
+        };
+      },
+    };
+    const MEDIA = {
+      async put(key: string) { puts.push(key); },
+      async delete(key: string) { deletes.push(key); },
+      async get() { return null; },
+    };
+    return { env: { DB: db as unknown as D1Database, MEDIA: MEDIA as unknown as R2Bucket, APP_ENV: "test", ALLOWED_ORIGINS: "" } as Env, writes, puts, deletes };
+  }
+
+  it("stores only signature-validated image uploads in private R2 keys", async () => {
+    const { env, writes, puts } = mediaEnv();
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }), "photo.jpg");
+    const token = await authToken();
+    const request = new Request("https://api.vyro.test/v1/media/upload", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: form,
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(201);
+    expect(puts).toHaveLength(1);
+    expect(puts[0]).toMatch(/^posts\/creator-id\/[0-9a-f-]{36}$/);
+    expect(writes.some(x => x.sql.includes("INSERT INTO media_assets"))).toBe(true);
+  });
+
+  it("rejects a file with a spoofed image MIME type", async () => {
+    const { env, puts } = mediaEnv();
+    const form = new FormData();
+    form.append("file", new Blob(["not an image"], { type: "image/jpeg" }), "fake.jpg");
+    const token = await authToken();
+    const request = new Request("https://api.vyro.test/v1/media/upload", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: form,
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(415);
+    expect(puts).toHaveLength(0);
+  });
+
+  it("allows an owner to delete an unused upload from R2 and marks it deleted", async () => {
+    const { env, writes, deletes } = mediaEnv();
+    const token = await authToken();
+    const request = new Request("https://api.vyro.test/v1/media/00000000-0000-4000-8000-000000000001", {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + token },
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(200);
+    expect(deletes).toEqual(["posts/creator-id/asset-id"]);
+    expect(writes.some(x => x.sql.includes("SET status='deleted'"))).toBe(true);
+  });
+
+  it("does not allow deleting media already attached to a post", async () => {
+    const { env, deletes } = mediaEnv({ attached: true });
+    const token = await authToken();
+    const request = new Request("https://api.vyro.test/v1/media/00000000-0000-4000-8000-000000000001", {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + token },
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(404);
+    expect(deletes).toHaveLength(0);
+  });
+});
