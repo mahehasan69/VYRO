@@ -153,6 +153,7 @@ describe("VYRO media lifecycle", () => {
           },
           async run() { writes.push({ sql, values }); return { meta: { changes: 1 } }; },
           async all() { return { results: [] }; },
+          get sql() { return sql; },
         };
       },
       async batch(statements: Array<{ sql: string; values?: unknown[] }>) { batched.push(statements); return []; },
