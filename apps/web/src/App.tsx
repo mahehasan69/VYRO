@@ -406,15 +406,15 @@ function NetworkShell({user,onLogout}:{user:User;onLogout:()=>void}) {
 }
 function SimpleDataList({endpoint,title}:{endpoint:string;title:string}){const [items,setItems]=useState<Record<string,unknown>[]>([]);useEffect(()=>{request(endpoint).then(d=>setItems(d.notifications||d.posts||[])).catch(()=>{});},[endpoint]);return <section className="section-page"><div className="page-intro"><span className="eyebrow">YOUR ACTIVITY</span><h2>{endpoint.includes("bookmark")?"Saved posts":"Recent activity"}</h2></div>{items.length?items.map((x,i)=><article className="post-card" key={String(x.id||i)}><b>{String(x.display_name||x.username||x.type||"VYRO activity")}</b><p>{String(x.body||x.type||"")}</p><small>{String(x.created_at||x.published_at||"")}</small></article>):<div className="empty-feed"><h3>{title}</h3><p>Activity will appear here as your network grows.</p></div>}</section>}
 export default function App() {
-  const [session,setSession]=useState<string|null>("cookie"); const [user,setUser]=useState<User|null>(null); const [checking,setChecking]=useState(true);
-  const logout=async()=>{try{await request("/v1/auth/logout",{});}catch{}setSession(null);setUser(null);try{localStorage.setItem("vyro_auth_sync","logout:"+Date.now());}catch{}};
+  const [session,setSession]=useState<string|null>(()=>{try{return sessionStorage.getItem("vyro_session")||"cookie";}catch{return "cookie";}}); const [user,setUser]=useState<User|null>(null); const [checking,setChecking]=useState(true);
+  const logout=async()=>{try{await request("/v1/auth/logout",{});}catch{}try{sessionStorage.removeItem("vyro_session");}catch{}setSession(null);setUser(null);try{localStorage.setItem("vyro_auth_sync","logout:"+Date.now());}catch{}};
   useEffect(()=>{
     const sync=(event:Event)=>setSession((event as CustomEvent<string>).detail==="logout"?null:"cookie");
     const storage=(event:StorageEvent)=>{if(event.key==="vyro_auth_sync"&&event.newValue)setSession(event.newValue.startsWith("logout:")?null:"cookie");};
     window.addEventListener("vyro-auth",sync);window.addEventListener("storage",storage);
     return()=>{window.removeEventListener("vyro-auth",sync);window.removeEventListener("storage",storage);};
   },[]);
-  useEffect(()=>{if(!session){setChecking(false);setUser(null);return;}let alive=true;setChecking(true);request("/v1/auth/me").then(data=>{if(alive)setUser(data.user as User);}).catch(()=>{if(alive){setSession(null);setUser(null);}}).finally(()=>{if(alive)setChecking(false);});return()=>{alive=false;};},[session]);
+  useEffect(()=>{if(!session){setChecking(false);setUser(null);return;}let alive=true;setChecking(true);const legacyToken=session==="cookie"?undefined:session;request("/v1/auth/me",undefined,legacyToken).then(data=>{if(alive){setUser(data.user as User);if(legacyToken){try{sessionStorage.removeItem("vyro_session");}catch{}setSession("cookie");}}}).catch(()=>{if(alive){try{sessionStorage.removeItem("vyro_session");}catch{}setSession(null);setUser(null);}}).finally(()=>{if(alive)setChecking(false);});return()=>{alive=false;};},[session]);
   if(checking)return <div className="loading-screen"><Brand/><div className="spinner large-spinner"/></div>;
   return user?<NetworkShell user={user} onLogout={logout}/>:<AuthScreen/>;
 }
