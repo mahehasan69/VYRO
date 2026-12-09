@@ -218,3 +218,10 @@
 .direct-message-compose{display:flex;align-items:flex-end;gap:10px;padding:14px;border-top:1px solid #2d3040}
 .direct-message-compose textarea{resize:vertical;max-height:130px}
 @media(max-width:600px){.new-message-form{flex-direction:column}.new-message-form .primary-button{width:100%}.direct-chat{min-height:62vh}.direct-message-list{max-height:52vh}.direct-message-compose{align-items:stretch;flex-direction:column}.direct-message-compose .primary-button{width:100%}}
+
+.moderation-studio-entry{margin:22px 0;padding:20px;border:1px solid rgba(169,151,255,.32);border-radius:18px;background:rgba(100,83,157,.08)}
+.moderation-studio-entry h3{margin:8px 0}.moderation-studio-entry p{color:#a8a9b8}
+.moderation-case-card{margin-top:12px;padding:14px;border:1px solid #343648;border-radius:14px;background:#11131d}
+.moderation-case-card small{color:#a8a9b8}.moderation-case-card p{white-space:pre-wrap;overflow-wrap:anywhere;color:#f0eff8}
+.moderation-case-card>div{display:flex;gap:10px;align-items:center}
+.pending-review-label{display:inline-block;margin-top:5px;padding:3px 8px;border-radius:20px;background:rgba(241,183,89,.14);color:#eac17d;font-size:11px}
