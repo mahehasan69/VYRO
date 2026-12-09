@@ -46,10 +46,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       WHERE m.id=? AND m.status='ready' AND (
         EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
         OR EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id
-          WHERE pm.media_id=m.id AND p.status='published'
-          AND (p.visibility='public'
-            OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id))
-            OR (p.visibility='private' AND p.author_id=?)
+          WHERE pm.media_id=m.id AND (
+            (p.status='published' AND (p.visibility='public'
+              OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id))
+              OR (p.visibility='private' AND p.author_id=?)))
             OR p.author_id=? OR ?=1)
       )`).bind(mediaMatch[1],me.id,me.id,me.id,(env.CISS_REVIEWER_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).includes(me.email.toLowerCase())?1:0).first<{object_key:string;mime_type:string}>();
     if (!asset) return fail("NOT_FOUND", "Media not found or not available to this account.", 404);
