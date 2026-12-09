@@ -789,7 +789,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }catch{return fail("SLUG_UNAVAILABLE","That community address is already in use.",409);}
     return json({ok:true,community:{id:communityId,slug,name,description,visibility,role:"owner",membership_status:"active"}},201);
   }
-  const communityMatch=/^\/v1\/communities\/([a-z0-9-]+)(?:\/(join|leave|posts|members))?$/.exec(url.pathname);
+  const communityMatch=new RegExp("^/v1/communities/([a-z0-9-]+)(?:/(join|leave|posts|members))?$").exec(url.pathname);
   if(communityMatch){
     const slug=communityMatch[1],action=communityMatch[2]||"";
     const community=await env.DB.prepare("SELECT id,slug,name,description,visibility,owner_id,created_at FROM communities WHERE slug=? AND status='active'").bind(slug).first<{id:string;slug:string;name:string;description:string;visibility:string;owner_id:string;created_at:string}>();
