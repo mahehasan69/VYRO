@@ -143,7 +143,7 @@ describe("VYRO social interactions", () => {
             if(sql.startsWith("INSERT INTO request_rate_limits"))return {request_count:1};
             if(sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts"))return {id:postId,author_id:"author-id",visibility:"public",status:"published"};
             if(sql.startsWith("SELECT EXISTS(SELECT 1 FROM blocks"))return {blocked:0,follows:1};
-            if(sql.startsWith("SELECT id FROM profiles WHERE username="))return {user_id:"target-id"};
+            if(sql.startsWith("SELECT user_id FROM profiles WHERE username="))return {user_id:"target-id"};
             if(sql.includes("FROM blocks WHERE (blocker_id=? AND blocked_id=?)"))return options.parentBlocked?{blocked:1}:null;
             if(sql.startsWith("SELECT id,parent_id,author_id FROM comments"))return {id:commentId,parent_id:null,author_id:"parent-author"};
             if(sql.startsWith("SELECT c.id,c.author_id,c.parent_id FROM comments"))return {id:commentId,author_id:options.commentAuthor||actor.id,parent_id:null};
