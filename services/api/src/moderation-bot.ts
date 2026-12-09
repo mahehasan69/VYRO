@@ -27,7 +27,7 @@ async function classifyText(env: Env, text: string): Promise<boolean> {
     temperature: 0
   });
   const verdict = outputText(result).toLowerCase();
-  return /unsafe[\\s\\S]*s3|s3[\\s\\S]*unsafe/.test(verdict);
+  return /unsafe[\s\\S]*s3|s3[\s\\S]*unsafe/.test(verdict);
 }
 
 async function describeImage(env: Env, bytes: Uint8Array): Promise<string> {
@@ -81,7 +81,7 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
   if (!env.AI) return;
   for (let i = 0; i < limit; i++) {
     const item = await env.DB.prepare(
-      "UPDATE moderation_bot_queue SET status='processing',attempts=attempts+1,updated_at=datetime('now') WHERE id=(SELECT id FROM moderation_bot_queue WHERE status IN ('pending','retry') AND julianday(next_attempt_at)<=julianday('now') ORDER BY created_at LIMIT 1) RETURNING id,post_id,attempts"
+      "UPDATE moderation_bot_queue SET status='processing',attempts=attempts+1,updated_at=datetime('now') WHERE id=(SELECT id FROM moderation_bot_queue WHERE (status IN ('pending','retry') AND julianday(next_attempt_at)<=julianday('now')) OR (status='processing' AND julianday(updated_at)<julianday('now','-10 minutes') ) ORDER BY created_at LIMIT 1) RETURNING id,post_id,attempts"
     ).first<QueueItem>();
     if (!item) break;
     try {
