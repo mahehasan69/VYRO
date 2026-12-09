@@ -345,6 +345,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       const messageId=id();
       await env.DB.prepare("INSERT INTO direct_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)").bind(messageId,conversationId,me.id,message).run();
       await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversationId).run();
+      await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,conversation_id) VALUES(?,?,?,'message',?)").bind(id(),otherId,me.id,conversationId).run();
       return json({ok:true,message:{id:messageId,sender_id:me.id,body:message,created_at:new Date().toISOString()}},201);
     }
     if (action==="read" && method==="POST") {
