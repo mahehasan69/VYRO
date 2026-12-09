@@ -36,18 +36,50 @@ const blockedSql = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND
 export async function handleSocial(req: Request, env: Env, url: URL): Promise<Response | null> {
   if (!url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1/auth/") || url.pathname === "/v1/health" || url.pathname === "/v1/ready") return null;
   const method = req.method;
-  const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
-  if (mediaMatch && method === "GET") {
-    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Image storage is temporarily unavailable.", 503);
-    const asset = await env.DB.prepare("SELECT m.object_key,m.mime_type FROM media_assets m JOIN profiles p ON p.avatar_asset_id=m.id WHERE m.id=? AND m.media_type='image' AND m.status='ready'").bind(mediaMatch[1]).first<{object_key:string;mime_type:string}>();
-    if (!asset) return fail("NOT_FOUND", "Image not found.", 404);
-    const object = await env.MEDIA.get(asset.object_key);
-    if (!object) return fail("NOT_FOUND", "Image not found.", 404);
-    return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "public, max-age=3600", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff" } });
-  }
-
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
+
+  const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if (mediaMatch && method === "GET") {
+    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
+    const asset = await env.DB.prepare(`SELECT m.object_key,m.mime_type FROM media_assets m
+      WHERE m.id=? AND m.status='ready' AND (
+        EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
+        OR EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id
+          WHERE pm.media_id=m.id AND p.status='published'
+          AND (p.visibility='public'
+            OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id))
+            OR (p.visibility='private' AND p.author_id=?)))
+      )`).bind(mediaMatch[1],me.id,me.id).first<{object_key:string;mime_type:string}>();
+    if (!asset) return fail("NOT_FOUND", "Media not found or not available to this account.", 404);
+    const object = await env.MEDIA.get(asset.object_key);
+    if (!object) return fail("NOT_FOUND", "Media not found.", 404);
+    return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "private, max-age=300", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" } });
+  }
+
+  if (url.pathname === "/v1/media/upload" && method === "POST") {
+    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
+    if (await overSocialLimit(env,me.id,"media-upload",12,3600)) return fail("RATE_LIMITED","You have reached the upload limit. Try again later.",429);
+    const declared = Number(req.headers.get("content-length") || 0);
+    if (declared > 10 * 1024 * 1024 + 65536) return fail("FILE_TOO_LARGE","Images must be 10 MB or smaller.",413);
+    let form: FormData;
+    try { form = await req.formData(); } catch { return fail("INVALID_UPLOAD","Send a multipart form with an image file.",400); }
+    const file = form.get("file");
+    if (!(file instanceof File)) return fail("INVALID_UPLOAD","Choose an image file.",400);
+    if (file.size < 1 || file.size > 10 * 1024 * 1024) return fail("FILE_TOO_LARGE","Images must be between 1 byte and 10 MB.",413);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isJpeg = bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
+    const isPng = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+    const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4))==="RIFF" && String.fromCharCode(...bytes.slice(8,12))==="WEBP";
+    const mime = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
+    if (!mime) return fail("INVALID_IMAGE","Only valid JPEG, PNG and WebP images are supported in this upload phase.",415);
+    const assetId=id(), key="posts/"+me.id+"/"+assetId;
+    await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:mime,cacheControl:"private, max-age=300"}});
+    try {
+      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'ready')").bind(assetId,me.id,key,mime,file.size).run();
+    } catch(error) { await env.MEDIA.delete(key); throw error; }
+    return json({ok:true,media:{id:assetId,type:"image",mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId}},201);
+  }
 
   if (url.pathname === "/v1/profile/avatar" && method === "POST") {
     if (await overSocialLimit(env,me.id,"avatar-upload",3,600)) return fail("RATE_LIMITED","You can change your profile photo up to 3 times every 10 minutes.",429);
@@ -202,15 +234,24 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (await overSocialLimit(env,me.id,"post-create",5,60)) return fail("RATE_LIMITED","You are posting too quickly. Try again in a minute.",429);
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
     const content = text(b.body, 5000), visibility = text(b.visibility, 12) || "public";
-    if (!content) return fail("INVALID_INPUT", "Write something before publishing.", 400);
+    const mediaIds = Array.isArray(b.media_ids) ? b.media_ids.filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)).slice(0,4) : [];
+    if (!content && mediaIds.length===0) return fail("INVALID_INPUT", "Add text or at least one image.", 400);
+    if (Array.isArray(b.media_ids) && mediaIds.length !== b.media_ids.length) return fail("INVALID_INPUT","Invalid media selection.",400);
+    if (mediaIds.length > 4) return fail("INVALID_INPUT","A post can contain up to four images.",400);
     if (!["public", "followers", "private"].includes(visibility)) return fail("INVALID_INPUT", "Invalid post visibility.", 400);
     if (!(env.CISS_REVIEWER_EMAILS||"").trim()) return fail("MODERATION_NOT_CONFIGURED","Publishing is paused until the VYRO moderation reviewer is configured.",503);
-    const postId = id(), caseId = id();
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,'text',?,'limited',NULL)").bind(postId,me.id,content,visibility),
+    if (mediaIds.length) {
+      const owned = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND status='ready' AND media_type='image' AND id IN ("+mediaIds.map(()=>"?").join(",")+")").bind(me.id,...mediaIds).first<{total:number}>();
+      if ((owned?.total||0)!==mediaIds.length) return fail("INVALID_MEDIA","One or more selected images are unavailable.",400);
+    }
+    const postId = id(), caseId = id(), postType=mediaIds.length?"media":"text";
+    const statements = [
+      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,?,?,'limited',NULL)").bind(postId,me.id,content,postType,visibility),
       env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId,postId)
-    ]);
-    return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, visibility, status:"limited", createdAt: new Date().toISOString() } }, 201);
+    ];
+    mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
+    await env.DB.batch(statements);
+    return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, visibility, status:"limited", post_type:postType, media_ids:mediaIds, createdAt: new Date().toISOString() } }, 201);
   }
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
