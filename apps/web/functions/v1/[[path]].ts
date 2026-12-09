@@ -6,8 +6,8 @@ export const onRequest = async ({ request, env }: { request: Request; env: Pages
   const incoming = new URL(request.url);
   const staging = incoming.hostname === "vyro-staging.pages.dev" || incoming.hostname.endsWith(".vyro-staging.pages.dev");
   const origin = (env.VYRO_API_ORIGIN || (staging
-    ? "https://vyro-api-staging.mahehasan69.workers.dev"
-    : "https://vyro-api.mahehasan69.workers.dev")).replace(/\/$/, "");
+    ? "https://vyro-api-staging.mahehassan69.workers.dev"
+    : "https://vyro-api.mahehassan69.workers.dev")).replace(/\/$/, "");
   const upstream = new URL(incoming.pathname + incoming.search, origin);
   const headers = new Headers(request.headers);
   // The browser talks to this Pages origin. The API is an internal upstream,
