@@ -317,7 +317,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     ]);
     return json({ ok: true, notifications: rows.results, unread_count: unread?.count || 0 });
   }
-  const notificationReadMatch = /^\\/v1\\/notifications\\/([0-9a-f-]{36})\\/read$/.exec(url.pathname);
+  const notificationReadMatch = /^\/v1\/notifications\/([0-9a-f-]{36})\/read$/.exec(url.pathname);
   if (notificationReadMatch && method === "POST") {
     await env.DB.prepare("UPDATE notifications SET read_at=COALESCE(read_at,datetime('now')) WHERE id=? AND recipient_id=?").bind(notificationReadMatch[1],me.id).run();
     return json({ok:true});
