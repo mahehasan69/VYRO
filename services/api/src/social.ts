@@ -292,17 +292,32 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/notifications" && method === "GET") {
-    const rows = await env.DB.prepare(`SELECT 'follow' AS type,f.created_at,p.username,p.display_name,NULL AS post_id,'follow:'||f.follower_id AS id
-      FROM follows f JOIN profiles p ON p.user_id=f.follower_id WHERE f.creator_id=?
-      UNION ALL
-      SELECT 'like' AS type,r.created_at,p.username,p.display_name,r.post_id,'like:'||r.user_id||':'||r.post_id AS id
-      FROM reactions r JOIN posts x ON x.id=r.post_id JOIN profiles p ON p.user_id=r.user_id WHERE x.author_id=? AND x.status='published' AND r.user_id<>?
-      UNION ALL
-      SELECT 'comment' AS type,c.created_at,p.username,p.display_name,c.post_id,'comment:'||c.id AS id
-      FROM comments c JOIN posts x ON x.id=c.post_id JOIN profiles p ON p.user_id=c.author_id
-      WHERE x.author_id=? AND x.status='published' AND c.author_id<>? AND c.status='visible'
-      ORDER BY created_at DESC LIMIT 50`).bind(me.id,me.id,me.id,me.id,me.id).all();
-    return json({ ok: true, notifications: rows.results });
+    // Keep each event query independent. D1 can reject compound UNION ordering
+    // across aliased timestamp columns; independent queries also isolate failures.
+    const [follows, likes, comments] = await Promise.all([
+      env.DB.prepare(`SELECT 'follow' AS type, f.created_at, p.username, p.display_name,
+        NULL AS post_id, 'follow:' || f.follower_id AS id
+        FROM follows f
+        JOIN profiles p ON p.user_id=f.follower_id
+        WHERE f.creator_id=?`).bind(me.id).all(),
+      env.DB.prepare(`SELECT 'like' AS type, r.created_at, p.username, p.display_name,
+        r.post_id, 'like:' || r.user_id || ':' || r.post_id AS id
+        FROM reactions r
+        JOIN posts x ON x.id=r.post_id
+        JOIN profiles p ON p.user_id=r.user_id
+        WHERE x.author_id=? AND x.status='published' AND r.user_id<>?`).bind(me.id,me.id).all(),
+      env.DB.prepare(`SELECT 'comment' AS type, c.created_at, p.username, p.display_name,
+        c.post_id, 'comment:' || c.id AS id
+        FROM comments c
+        JOIN posts x ON x.id=c.post_id
+        JOIN profiles p ON p.user_id=c.author_id
+        WHERE x.author_id=? AND x.status='published'
+          AND c.author_id<>? AND c.status='visible'`).bind(me.id,me.id).all(),
+    ]);
+    const notifications = [...(follows.results||[]), ...(likes.results||[]), ...(comments.results||[])]
+      .sort((a,b) => String(b.created_at||"").localeCompare(String(a.created_at||"")))
+      .slice(0,50);
+    return json({ ok: true, notifications });
   }
 
   if (url.pathname === "/v1/creator/analytics" && method === "GET") {
