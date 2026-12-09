@@ -144,3 +144,43 @@
 
 /* Briefly highlight the post opened from a notification. */
 .post-card.notification-post-focus{outline:2px solid var(--accent,#a78bfa);outline-offset:3px;box-shadow:0 0 0 5px rgba(167,139,250,.12);transition:outline-color .2s ease,box-shadow .2s ease}
+
+
+/* Native-feeling conversation sheet: restrained surfaces, clear hierarchy, real reply threads. */
+.conversation-sheet{width:min(640px,100%);max-height:min(86dvh,820px);background:#11131a;border:1px solid #292d38;border-radius:20px;box-shadow:0 28px 100px #000b}
+.conversation-header{padding:20px 22px 15px!important;border-bottom:1px solid #292d38}
+.conversation-header h2{font:650 21px/1.2 Inter,system-ui,sans-serif!important;letter-spacing:-.035em;margin:0!important}
+.conversation-header h2 span{font:500 13px Inter,system-ui,sans-serif;color:#9298a6;margin-left:5px}
+.conversation-header p{font-size:12px;color:#9298a6;margin:6px 0 0}
+.conversation-sheet .comment-post-preview{padding:14px 22px;background:#151821;border-bottom:1px solid #292d38;max-height:118px}
+.conversation-sheet .comment-post-preview span{font-size:9px;letter-spacing:.14em;font-weight:700;color:#8e95a5}
+.conversation-sheet .comment-post-preview p{font-size:13px;color:#d9dbe2;line-height:1.55;margin:6px 0 0;white-space:pre-wrap}
+.conversation-sheet .comment-list{padding:4px 22px 18px}
+.comment-thread{padding:17px 0 15px;border-bottom:1px solid #242833}
+.comment-thread:last-child{border-bottom:0}
+.conversation-sheet .comment-item{padding:0;border:0;gap:11px;align-items:flex-start}
+.conversation-sheet .comment-item .avatar{width:36px;height:36px;font-size:12px;background:#292d3a;color:#f1f1f5}
+.comment-content{min-width:0;flex:1}
+.comment-byline{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px}
+.comment-byline b{font-size:13px;font-weight:650;color:#f0f1f4}
+.comment-byline small{font-size:10px;color:#858c9b}
+.conversation-sheet .comment-item p{font-size:13px;line-height:1.55;color:#e0e1e6;margin:5px 0 4px}
+.comment-reply{border:0;background:transparent;color:#a9aebb;font:600 11px Inter,system-ui,sans-serif;padding:3px 0;cursor:pointer}
+.comment-reply:active{color:#fff}
+.comment-reply-item{margin:13px 0 0 47px!important;padding-left:12px!important;border-left:2px solid #343947!important}
+.comment-reply-item .avatar{width:29px!important;height:29px!important;font-size:10px!important}
+.comment-reply-item .comment-byline b{font-size:12px}
+.conversation-empty{text-align:center;padding:48px 12px}
+.conversation-empty h3{font-size:16px;margin:0 0 7px;color:#f0f1f4}
+.conversation-empty p{font-size:12px;color:#9298a6;margin:0}
+.conversation-compose{display:block;padding:12px 18px calc(14px + env(safe-area-inset-bottom))!important;background:#11131a;border-top:1px solid #292d38}
+.replying-context{display:flex;align-items:center;gap:5px;padding:0 4px 9px 48px;font-size:11px;color:#969dab}
+.replying-context b{color:#e5e6eb}
+.replying-context button{margin-left:auto;border:0;background:none;color:#aeb4c1;font-size:11px;cursor:pointer}
+.compose-row{display:flex;align-items:flex-end;gap:10px}
+.compose-row .avatar{width:34px;height:34px;flex:0 0 34px;font-size:12px;background:#292d3a}
+.compose-row textarea{min-height:42px;max-height:120px;resize:vertical;border:1px solid #343a48;border-radius:20px;background:#1a1e28;padding:11px 15px;font:13px/1.4 Inter,system-ui,sans-serif;color:#f3f3f6}
+.compose-row textarea:focus{outline:1px solid #747d91;border-color:#747d91}
+.conversation-send{width:36px;height:36px;flex:0 0 36px;border:0;border-radius:50%;background:#e8e9ed;color:#171920;font-size:20px;font-weight:700;cursor:pointer}
+.conversation-send:disabled{opacity:.35;cursor:default}
+@media(max-width:650px){.conversation-sheet{width:100%;max-height:90dvh;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}.conversation-sheet .comment-list{padding-left:17px;padding-right:17px}.conversation-header{padding:18px 18px 14px!important}.conversation-sheet .comment-post-preview{padding-left:18px;padding-right:18px}.comment-reply-item{margin-left:39px!important}}
