@@ -34,9 +34,13 @@ jobs:
           done
           test "$(sqlite3 "$DB_FILE" "PRAGMA integrity_check;")" = "ok"
           test -z "$(sqlite3 "$DB_FILE" "PRAGMA foreign_key_check;")"
-          for table in users profiles posts media_assets moderation_cases notifications conversations direct_messages appeals; do
+          for table in users profiles posts media_assets moderation_cases notifications conversations direct_messages appeals request_rate_limits; do
             test "$(sqlite3 "$DB_FILE" "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='${table}';")" = "1"
           done
+          first="$(sqlite3 "$DB_FILE" "INSERT INTO request_rate_limits(bucket,window_key,request_count) VALUES('ci-rate-test',1,1) ON CONFLICT(bucket) DO UPDATE SET request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,window_key=excluded.window_key RETURNING request_count;")"
+          second="$(sqlite3 "$DB_FILE" "INSERT INTO request_rate_limits(bucket,window_key,request_count) VALUES('ci-rate-test',1,1) ON CONFLICT(bucket) DO UPDATE SET request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,window_key=excluded.window_key RETURNING request_count;")"
+          reset="$(sqlite3 "$DB_FILE" "INSERT INTO request_rate_limits(bucket,window_key,request_count) VALUES('ci-rate-test',2,1) ON CONFLICT(bucket) DO UPDATE SET request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,window_key=excluded.window_key RETURNING request_count;")"
+          test "$first" = "1" && test "$second" = "2" && test "$reset" = "1"
           rm -f "$DB_FILE"
       - run: npm install
       - run: npm run typecheck
