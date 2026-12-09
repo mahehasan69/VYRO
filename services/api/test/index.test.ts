@@ -141,9 +141,11 @@ describe("VYRO media lifecycle", () => {
           async first() {
             if (sql.includes("FROM sessions s JOIN users")) return testUser;
             if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
-            if (sql.includes("SELECT m.object_key FROM media_assets")) {
+            if (sql.includes("UPDATE media_assets AS m SET status='deleted'")) {
+              writes.push({ sql, values });
               return options.attached ? null : { object_key: "posts/creator-id/asset-id" };
             }
+            if (sql.includes("SELECT m.object_key FROM media_assets")) return null;
             return null;
           },
           async run() { writes.push({ sql, values }); return { meta: { changes: 1 } }; },
