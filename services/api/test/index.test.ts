@@ -238,6 +238,22 @@ describe("VYRO social interactions", () => {
     expect(response?.status).toBe(200);
     expect(writes.some(x=>x.sql.includes("INSERT INTO ranking_events")&&x.sql.includes("'view'")&&x.sql.includes("NOT EXISTS"))).toBe(true);
   });
+
+  it("saves a post bookmark through an idempotent insert",async()=>{
+    const {env,writes}=interactionEnv();
+    const response=await send(env,"/v1/posts/"+postId+"/bookmark","POST",{});
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ok:true,bookmarked:true});
+    expect(writes.some(x=>x.sql.includes("INSERT OR IGNORE INTO bookmarks"))).toBe(true);
+  });
+
+  it("removes a saved post bookmark for the current account only",async()=>{
+    const {env,writes}=interactionEnv();
+    const response=await send(env,"/v1/posts/"+postId+"/bookmark","DELETE");
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ok:true,bookmarked:false});
+    expect(writes.some(x=>x.sql.includes("DELETE FROM bookmarks WHERE user_id=? AND post_id=?"))).toBe(true);
+  });
 });
 
 describe("VYRO media lifecycle", () => {
