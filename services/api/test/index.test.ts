@@ -129,7 +129,7 @@ describe("VYRO report moderation pipeline", () => {
 describe("VYRO media lifecycle", () => {
   const testUser = { id: "creator-id", email: "creator@example.com", username: "creator", display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1 };
   async function authToken() { return "m".repeat(40); }
-  function mediaEnv(options: { attached?: boolean } = {}) {
+  function mediaEnv(options: { attached?: boolean; postOwner?: string; postStatus?: string; mediaCount?: number } = {}) {
     const writes: Array<{ sql: string; values: unknown[] }> = [];
     const puts: string[] = [];
     const deletes: string[] = [];
@@ -141,6 +141,8 @@ describe("VYRO media lifecycle", () => {
           async first() {
             if (sql.includes("FROM sessions s JOIN users")) return testUser;
             if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
+            if (sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts")) return { id: "00000000-0000-4000-8000-000000000002", author_id: options.postOwner || "creator-id", visibility: "public", status: options.postStatus || "limited" };
+            if (sql.startsWith("SELECT COUNT(*) AS total FROM media_assets")) return { total: options.mediaCount ?? 0 };
             if (sql.includes("UPDATE media_assets AS m SET status='deleted'")) {
               writes.push({ sql, values });
               return options.attached ? null : { object_key: "posts/creator-id/asset-id" };
@@ -212,6 +214,37 @@ describe("VYRO media lifecycle", () => {
     const response = await handleSocial(request, env, new URL(request.url));
     expect(response?.status).toBe(415);
     expect(puts).toHaveLength(0);
+  });
+
+  it("lets the author remove all attachments from a pending post", async () => {
+    const { env, batched } = mediaEnv();
+    const token = await authToken();
+    const postId = "00000000-0000-4000-8000-000000000002";
+    const request = new Request("https://api.vyro.test/v1/posts/" + postId + "/media", {
+      method: "PUT",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ media_ids: [] }),
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(200);
+    expect(batched).toHaveLength(1);
+    expect(batched[0].some(statement => statement.sql.includes("DELETE FROM post_media"))).toBe(true);
+  });
+
+  it("prevents a user from changing another author's post attachments", async () => {
+    const { env, batched } = mediaEnv({ postOwner: "another-creator" });
+    const token = await authToken();
+    const postId = "00000000-0000-4000-8000-000000000002";
+    const request = new Request("https://api.vyro.test/v1/posts/" + postId + "/media", {
+      method: "PUT",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ media_ids: [] }),
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(403);
+    expect(batched).toHaveLength(0);
   });
 
   it("allows an owner to delete an unused upload from R2 and marks it deleted", async () => {
