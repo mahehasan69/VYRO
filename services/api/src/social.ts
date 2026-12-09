@@ -42,16 +42,19 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
   if (mediaMatch && method === "DELETE") {
     if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
-    const asset = await env.DB.prepare(`SELECT m.object_key FROM media_assets m
-      WHERE m.id=? AND m.owner_id=? AND m.status IN ('ready','deleted')
-      AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
-      AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`)
+    const eligible = `m.id=? AND m.owner_id=? AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+      AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`;
+    // Atomically retire a ready asset before deleting its R2 object. This prevents a
+    // concurrent post creation from attaching an object while it is being removed.
+    let asset = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
+      WHERE ${eligible} AND m.status='ready' RETURNING object_key`)
       .bind(mediaMatch[1],me.id).first<{object_key:string}>();
+    // A failed R2 deletion can be retried because deleted rows retain their object key.
+    if (!asset) asset = await env.DB.prepare(`SELECT m.object_key FROM media_assets m
+      WHERE ${eligible} AND m.status='deleted'`).bind(mediaMatch[1],me.id).first<{object_key:string}>();
     if (!asset) return fail("NOT_FOUND", "Unused media not found.", 404);
     try {
       await env.MEDIA.delete(asset.object_key);
-      await env.DB.prepare("UPDATE media_assets SET status='deleted' WHERE id=? AND owner_id=?")
-        .bind(mediaMatch[1],me.id).run();
     } catch {
       return fail("MEDIA_DELETE_FAILED", "The unused upload could not be deleted. Please retry.", 503);
     }
