@@ -184,3 +184,10 @@
 .conversation-send{width:36px;height:36px;flex:0 0 36px;border:0;border-radius:50%;background:#e8e9ed;color:#171920;font-size:20px;font-weight:700;cursor:pointer}
 .conversation-send:disabled{opacity:.35;cursor:default}
 @media(max-width:650px){.conversation-sheet{width:100%;max-height:90dvh;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}.conversation-sheet .comment-list{padding-left:17px;padding-right:17px}.conversation-header{padding:18px 18px 14px!important}.conversation-sheet .comment-post-preview{padding-left:18px;padding-right:18px}.comment-reply-item{margin-left:39px!important}}
+
+/* Notification inbox: visible unread state and compact responsive heading. */
+.notification-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.notification-card.notification-unread{background:rgba(153,130,255,.09);border-color:rgba(170,150,255,.38)}
+.notification-unread .notification-icon{background:rgba(153,130,255,.18)}
+.notification-arrow{font-weight:700;color:var(--accent,#a997ff)}
+@media(max-width:600px){.notification-heading{align-items:flex-start;flex-direction:column}.notification-heading .outline-button{align-self:flex-start}}
