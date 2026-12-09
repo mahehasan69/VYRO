@@ -2,6 +2,9 @@ name: Deploy VYRO Staging API
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - upgrade/real-social-interactions-2026-12-09
 
 permissions:
   contents: read
