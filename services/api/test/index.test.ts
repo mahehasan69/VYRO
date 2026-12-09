@@ -82,7 +82,7 @@ describe("VYRO report moderation pipeline", () => {
           async first() {
             if (sql.includes("FROM sessions s JOIN users")) return { id: "reporter-id", email: "reporter@example.com", username: "reporter", display_name: "Reporter", bio: "", avatar_asset_id: null, discoverable: 1 };
             if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: rateCount };
-            if (sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts")) return { id: "00000000-0000-4000-8000-000000000001", author_id: "author-id", visibility: "public", status: "published" };
+            if ((sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status,p.community_id FROM posts") || sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts"))) return { id: "00000000-0000-4000-8000-000000000001", author_id: "author-id", visibility: "public", status: "published" };
             if (sql.startsWith("SELECT EXISTS(SELECT 1 FROM blocks")) return { blocked: 0, follows: 0 };
             return null;
           },
@@ -141,7 +141,7 @@ describe("VYRO social interactions", () => {
           async first(){
             if(sql.includes("FROM sessions s JOIN users"))return actor;
             if(sql.startsWith("INSERT INTO request_rate_limits"))return {request_count:1};
-            if(sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts"))return {id:postId,author_id:"author-id",visibility:"public",status:"published"};
+            if((sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status,p.community_id FROM posts") || sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts")))return {id:postId,author_id:"author-id",visibility:"public",status:"published"};
             if(sql.startsWith("SELECT EXISTS(SELECT 1 FROM blocks"))return {blocked:0,follows:1};
             if(sql.startsWith("SELECT user_id FROM profiles"))return {user_id:"target-id"};
             if(sql.includes("FROM blocks WHERE (blocker_id=? AND blocked_id=?)"))return options.parentBlocked?{blocked:1}:null;
@@ -257,7 +257,7 @@ describe("VYRO media lifecycle", () => {
             if (sql.includes("FROM sessions s JOIN users")) return testUser;
             if (sql.startsWith("SELECT m.object_key,m.mime_type,m.media_type")) return { object_key: "posts/creator-id/video-id", mime_type: "video/mp4", media_type: "video", thumbnail_object_key: "thumbnails/creator-id/video-id.jpg", thumbnail_mime_type: "image/jpeg" };
             if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
-            if (sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts")) return { id: "00000000-0000-4000-8000-000000000002", author_id: options.postOwner || "creator-id", visibility: "public", status: options.postStatus || "limited" };
+            if ((sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status,p.community_id FROM posts") || sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts"))) return { id: "00000000-0000-4000-8000-000000000002", author_id: options.postOwner || "creator-id", visibility: "public", status: options.postStatus || "limited" };
             if (sql.startsWith("SELECT COUNT(*) AS total FROM media_assets")) return { total: options.mediaCount ?? 0 };
             if (sql.includes("UPDATE media_assets AS m SET status='deleted'")) {
               writes.push({ sql, values });
