@@ -369,9 +369,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, tab, posts: feedItems, nextCursor: feedItems.length === limit ? feedItems[feedItems.length - 1].published_at : null });
   }
 
-  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view|media))?$/.exec(url.pathname);
+  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view|media)(?:\/([0-9a-f-]{36}))?)?$/.exec(url.pathname);
   if (postMatch) {
-    const postId = postMatch[1], action = postMatch[2] ?? "";
+    const postId = postMatch[1], action = postMatch[2] ?? "", commentId = postMatch[3] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
     if (!post || (post.status !== "published" && post.author_id !== me.id)) return fail("NOT_FOUND", "Post not found.", 404);
     if (post.status !== "published" && action && action !== "media") return fail("NOT_FOUND", "Post not found.", 404);
@@ -467,8 +467,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (action === "like" && method === "POST") {
       const result = await env.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_id,reaction_type) VALUES(?,?,'like')").bind(me.id, postId).run();
-      if (Number(result.meta?.changes || 0) > 0 && post.author_id !== me.id) {
-        await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'like',?)").bind(id(),post.author_id,me.id,postId).run();
+      if (Number(result.meta?.changes || 0) > 0) {
+        const statements=[env.DB.prepare("INSERT INTO ranking_events(id,user_id,post_id,event_type) VALUES(?,?,?,'like')").bind(id(),me.id,postId)];
+        if(post.author_id!==me.id)statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'like',?)").bind(id(),post.author_id,me.id,postId));
+        await env.DB.batch(statements);
       }
       return json({ ok: true, liked: true });
     }
@@ -485,8 +487,16 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true, bookmarked: false });
     }
     if (action === "comments" && method === "GET") {
-      const comments = await env.DB.prepare("SELECT c.id,c.parent_id,c.author_id,c.body,c.created_at,p.username,p.display_name FROM comments c JOIN profiles p ON p.user_id=c.author_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(postId).all();
+      const comments = await env.DB.prepare("SELECT c.id,c.parent_id,c.author_id,c.body,c.created_at,p.username,p.display_name,CASE WHEN c.author_id=? OR ?=post.author_id THEN 1 ELSE 0 END AS can_delete FROM comments c JOIN profiles p ON p.user_id=c.author_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(me.id,me.id,postId).all();
       return json({ ok: true, comments: comments.results });
+    }
+    if (action === "comments" && commentId && method === "DELETE") {
+      if(await overSocialLimit(env,me.id,"comment-delete",20,60))return fail("RATE_LIMITED","Too many comment actions. Try again in a minute.",429);
+      const target=await env.DB.prepare("SELECT c.id,c.author_id,c.parent_id FROM comments c WHERE c.id=? AND c.post_id=? AND c.status='visible'").bind(commentId,postId).first<{id:string;author_id:string;parent_id:string|null}>();
+      if(!target)return fail("NOT_FOUND","Comment not found.",404);
+      if(target.author_id!==me.id&&post.author_id!==me.id)return fail("FORBIDDEN","You can only remove your own comment or a comment on your post.",403);
+      const result=await env.DB.prepare("UPDATE comments SET status='removed' WHERE (id=? OR (? IS NULL AND parent_id=?)) AND status='visible'").bind(commentId,target.parent_id,commentId).run();
+      return json({ok:true,removed_count:Number(result.meta?.changes||0)});
     }
     if (action === "comments" && method === "POST") {
       if (await overSocialLimit(env,me.id,"comment-create",12,60)) return fail("RATE_LIMITED","You are commenting too quickly. Try again in a minute.",429);
@@ -500,11 +510,14 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
         if (parent.parent_id) return fail("INVALID_INPUT", "Replies can only be made to a comment, not another reply.", 400);
         notificationRecipient = parent.author_id;
       }
-      const commentId = id();
-      await env.DB.prepare("INSERT INTO comments(id,post_id,author_id,parent_id,body) VALUES(?,?,?,?,?)").bind(commentId, postId, me.id, parentId || null, comment).run();
-      if (notificationRecipient && notificationRecipient !== me.id) {
-        await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id,comment_id) VALUES(?,?,?,?,?,?)").bind(id(),notificationRecipient,me.id,parentId ? "reply" : "comment",postId,commentId).run();
+      if(parentId){
+        const parentBlocked=await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,notificationRecipient,notificationRecipient,me.id).first();
+        if(parentBlocked)return fail("NOT_FOUND","The comment you're replying to is unavailable.",404);
       }
+      const commentId = id();
+      const statements=[env.DB.prepare("INSERT INTO comments(id,post_id,author_id,parent_id,body) VALUES(?,?,?,?,?)").bind(commentId, postId, me.id, parentId || null, comment),env.DB.prepare("INSERT INTO ranking_events(id,user_id,post_id,event_type) VALUES(?,?,?,'comment')").bind(id(),me.id,postId)];
+      if(notificationRecipient&&notificationRecipient!==me.id)statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id,comment_id) VALUES(?,?,?,?,?,?)").bind(id(),notificationRecipient,me.id,parentId ? "reply" : "comment",postId,commentId));
+      await env.DB.batch(statements);
       return json({ ok: true, comment: { id: commentId, parent_id: parentId || null, body: comment } }, 201);
     }
     if (action === "feedback" && method === "POST") {
@@ -536,9 +549,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,target.user_id,target.user_id,me.id).first();
     if (blocked) return fail("NOT_FOUND", "Creator not found.", 404);
     const result = await env.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,creator_id) VALUES(?,?)").bind(me.id,target.user_id).run();
-    if (Number(result.meta?.changes || 0) > 0) {
-      await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type) VALUES(?,?,?,'follow')").bind(id(),target.user_id,me.id).run();
-    }
+    if (Number(result.meta?.changes || 0) > 0) await env.DB.batch([env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type) VALUES(?,?,?,'follow')").bind(id(),target.user_id,me.id)]);
     return json({ ok: true, following: true });
   }
   if (url.pathname === "/v1/follows" && method === "DELETE") {
@@ -656,8 +667,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
         p.username,p.display_name,pr.avatar_asset_id
         FROM notifications n JOIN profiles p ON p.user_id=n.actor_id
         LEFT JOIN profiles pr ON pr.user_id=n.actor_id
-        WHERE n.recipient_id=? ORDER BY n.created_at DESC LIMIT 50`).bind(me.id).all(),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM notifications WHERE recipient_id=? AND read_at IS NULL").bind(me.id).first<{count:number}>()
+        WHERE n.recipient_id=? AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=n.actor_id) OR (b.blocker_id=n.actor_id AND b.blocked_id=?)) ORDER BY n.created_at DESC LIMIT 50`).bind(me.id,me.id,me.id).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM notifications n WHERE n.recipient_id=? AND n.read_at IS NULL AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=n.actor_id) OR (b.blocker_id=n.actor_id AND b.blocked_id=?))").bind(me.id,me.id,me.id).first<{count:number}>()
     ]);
     return json({ ok: true, notifications: rows.results, unread_count: unread?.count || 0 });
   }
