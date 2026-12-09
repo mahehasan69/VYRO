@@ -102,11 +102,11 @@ async function createVideoThumbnail(file:File):Promise<File|null>{
     const timeout=window.setTimeout(()=>finish(null),8000);
     const finish=(result:File|null)=>{if(finished)return;finished=true;window.clearTimeout(timeout);video.removeAttribute("src");video.load();URL.revokeObjectURL(url);resolve(result);};
     const capture=()=>{try{
-      const scale=Math.min(1,640/video.videoWidth),canvas=document.createElement("canvas");
+      const scale=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight)),canvas=document.createElement("canvas");
       canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
       const context=canvas.getContext("2d");if(!context){finish(null);return;}
       context.drawImage(video,0,0,canvas.width,canvas.height);
-      canvas.toBlob(blob=>finish(blob?new File([blob],"video-thumbnail.jpg",{type:"image/jpeg"}):null),"image/jpeg",0.78);
+      canvas.toBlob(blob=>finish(blob?new File([blob],"video-thumbnail.jpg",{type:"image/jpeg"}):null),"image/jpeg",0.7);
     }catch{finish(null);}};
     video.onerror=()=>finish(null);
     video.onloadeddata=()=>{if(Number.isFinite(video.duration)&&video.duration>0){try{video.currentTime=Math.min(1,video.duration/4);}catch{capture();}}else capture();};
