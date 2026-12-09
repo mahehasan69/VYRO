@@ -122,11 +122,14 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const item=await env.DB.prepare("SELECT c.id,c.post_id,c.status,p.status AS post_status FROM moderation_cases c JOIN posts p ON p.id=c.post_id WHERE c.id=?").bind(moderationDecisionMatch[1]).first<{id:string;post_id:string|null;status:string;post_status:string}>();
     if(!item||!item.post_id||!["open","reviewing"].includes(item.status)) return fail("NOT_FOUND","Review case not found or already decided.",404);
     const action=decision==="approve"?"no_action":"remove_content";
-    await env.DB.batch([
+    const owner = await env.DB.prepare("SELECT author_id FROM posts WHERE id=?").bind(item.post_id).first<{author_id:string}>();
+    const statements = [
       env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="approve"?"published":"removed",decision==="approve"?"published":"removed",item.post_id),
       env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision,reason,item.id),
       env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.id,me.id,action,reason)
-    ]);
+    ];
+    if(owner?.author_id && owner.author_id!==me.id) statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),owner.author_id,me.id,item.post_id));
+    await env.DB.batch(statements);
     return json({ok:true,decision});
   }
 
@@ -194,6 +197,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const postId = postMatch[1], action = postMatch[2] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
     if (!post || (post.status !== "published" && post.author_id !== me.id)) return fail("NOT_FOUND", "Post not found.", 404);
+    if (post.status !== "published" && action) return fail("NOT_FOUND", "Post not found.", 404);
     if (post.author_id !== me.id) {
       const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
