@@ -20,3 +20,9 @@ bucket_name = "vyro-staging-media"
 
 [observability]
 enabled = true
+
+[ai]
+binding = "AI"
+
+[triggers]
+crons = ["*/1 * * * *"]
