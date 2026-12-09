@@ -40,6 +40,24 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
   const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if (mediaMatch && method === "DELETE") {
+    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
+    const asset = await env.DB.prepare(`SELECT m.object_key FROM media_assets m
+      WHERE m.id=? AND m.owner_id=? AND m.status IN ('ready','deleted')
+      AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+      AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`)
+      .bind(mediaMatch[1],me.id).first<{object_key:string}>();
+    if (!asset) return fail("NOT_FOUND", "Unused media not found.", 404);
+    try {
+      await env.MEDIA.delete(asset.object_key);
+      await env.DB.prepare("UPDATE media_assets SET status='deleted' WHERE id=? AND owner_id=?")
+        .bind(mediaMatch[1],me.id).run();
+    } catch {
+      return fail("MEDIA_DELETE_FAILED", "The unused upload could not be deleted. Please retry.", 503);
+    }
+    return json({ok:true,deleted:true});
+  }
+
   if (mediaMatch && method === "GET") {
     if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
     const asset = await env.DB.prepare(`SELECT m.object_key,m.mime_type FROM media_assets m
@@ -154,6 +172,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!isReviewer) return fail("FORBIDDEN","You are not authorized to review content.",403);
     const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.report_id,c.priority,c.status AS case_status,c.created_at,
       p.id AS post_id,p.body,p.visibility,p.created_at AS submitted_at,pr.username,pr.display_name,
+      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type))
+        FROM post_media pm JOIN media_assets m ON m.id=pm.media_id
+        WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       r.category AS report_category,r.details AS report_details,
       (SELECT COUNT(*) FROM reports r2 WHERE r2.post_id=p.id AND r2.status IN ('submitted','triaged','in_review')) AS open_report_count
       FROM moderation_cases c JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
@@ -311,7 +332,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
     }
     if (!action && method === "GET") {
-      const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
+      const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
       return json({ ok: true, post: item });
     }
     if (!action && method === "PATCH") {
@@ -491,6 +512,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(*) FROM posts x WHERE x.author_id=p.user_id AND x.status='published' AND x.visibility='public') AS posts
       FROM profiles p WHERE p.user_id=?`).bind(target.user_id).first();
     const posts = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,pr.avatar_asset_id,
+      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id))
+        FROM post_media pm JOIN media_assets m ON m.id=pm.media_id
+        WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
