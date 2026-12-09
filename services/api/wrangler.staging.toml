@@ -1,0 +1,22 @@
+name = "vyro-api-staging"
+main = "src/index.ts"
+compatibility_date = "2026-12-08"
+
+[vars]
+APP_ENV = "staging"
+ALLOWED_ORIGINS = "https://vyro-staging.pages.dev,https://vyro-404.pages.dev"
+RESEND_FROM = "VYRO Staging <no-reply@mail.wonderlin.online>"
+PUBLIC_APP_URL = "https://vyro-staging.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vyro-staging-db"
+database_id = "5ce3357a-e4bf-4cff-9f38-27ec3c0aef48"
+migrations_dir = "../../database/migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "vyro-staging-media"
+
+[observability]
+enabled = true
