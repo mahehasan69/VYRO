@@ -27,7 +27,7 @@ async function classifyText(env: Env, text: string): Promise<boolean> {
     temperature: 0
   });
   const verdict = outputText(result).toLowerCase();
-  return /unsafe[\s\\S]*s3|s3[\s\\S]*unsafe/.test(verdict);
+  return /unsafe[\s\S]*s3|s3[\s\S]*unsafe/.test(verdict);
 }
 
 async function describeImage(env: Env, bytes: Uint8Array): Promise<string> {
