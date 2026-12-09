@@ -141,6 +141,7 @@ describe("VYRO media lifecycle", () => {
           bind(...args: unknown[]) { values = args; return this; },
           async first() {
             if (sql.includes("FROM sessions s JOIN users")) return testUser;
+            if (sql.startsWith("SELECT m.object_key,m.mime_type,m.media_type")) return { object_key: "posts/creator-id/video-id", mime_type: "video/mp4", media_type: "video", thumbnail_object_key: "thumbnails/creator-id/video-id.jpg", thumbnail_mime_type: "image/jpeg" };
             if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
             if (sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts")) return { id: "00000000-0000-4000-8000-000000000002", author_id: options.postOwner || "creator-id", visibility: "public", status: options.postStatus || "limited" };
             if (sql.startsWith("SELECT COUNT(*) AS total FROM media_assets")) return { total: options.mediaCount ?? 0 };
@@ -158,12 +159,18 @@ describe("VYRO media lifecycle", () => {
       },
       async batch(statements: Array<{ sql: string; values?: unknown[] }>) { batched.push(statements); return []; },
     };
+    const rangeReads: Array<{ offset: number; length: number }> = [];
     const MEDIA = {
       async put(key: string) { puts.push(key); },
       async delete(key: string) { deletes.push(key); },
-      async get() { return null; },
+      async head() { return { size: 64, httpEtag: '"test-etag"' }; },
+      async get(key: string, options?: { range?: { offset: number; length: number } }) {
+        const source = key.includes("thumbnail") ? new Uint8Array([0xff,0xd8,0xff,0xd9]) : new Uint8Array(Array.from({length:64},(_,i)=>i));
+        const bytes = options?.range ? (rangeReads.push(options.range),source.slice(options.range.offset,options.range.offset+options.range.length)) : source;
+        return { body: new Response(bytes).body, httpEtag: '"test-etag"', size: source.length };
+      },
     };
-    return { env: { DB: db as unknown as D1Database, MEDIA: MEDIA as unknown as R2Bucket, APP_ENV: "test", ALLOWED_ORIGINS: "" } as Env, writes, batched, puts, deletes };
+    return { env: { DB: db as unknown as D1Database, MEDIA: MEDIA as unknown as R2Bucket, APP_ENV: "test", ALLOWED_ORIGINS: "", AUTH_PEPPER: "media-test-secret" } as Env, writes, batched, puts, deletes, rangeReads };
   }
 
   it("stores only signature-validated image uploads in private R2 keys", async () => {
@@ -188,6 +195,7 @@ describe("VYRO media lifecycle", () => {
     const { env, writes, puts } = mediaEnv();
     const form = new FormData();
     form.append("file", new Blob([new Uint8Array([0,0,0,24,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d])], { type: "video/mp4" }), "clip.mp4");
+    form.append("thumbnail", new Blob([new Uint8Array([0xff,0xd8,0xff,0xd9])], { type: "image/jpeg" }), "poster.jpg");
     const token = await authToken();
     const request = new Request("https://api.vyro.test/v1/media/upload", {
       method: "POST",
@@ -201,6 +209,60 @@ describe("VYRO media lifecycle", () => {
     const metadata = writes.find(x => x.sql.includes("INSERT INTO media_assets"));
     expect(metadata?.values[3]).toBe("video");
     expect(metadata?.values[4]).toBe("video/mp4");
+  });
+
+  it("issues a short-lived signed stream URL only to an authorized viewer", async () => {
+    const { env } = mediaEnv();
+    const token = await authToken();
+    const url = "https://api.vyro.test/v1/media/00000000-0000-4000-8000-000000000001/stream-url";
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(new Request(url, { headers: { Authorization: "Bearer " + token } }), env, new URL(url));
+    expect(response?.status).toBe(200);
+    const data = await response?.json() as { url: string; expires_in: number };
+    expect(data.url).toContain("/stream?token=");
+    expect(data.expires_in).toBe(3600);
+  });
+
+  it("serves authenticated video byte ranges from R2", async () => {
+    const { env, rangeReads } = mediaEnv();
+    const token = await authToken();
+    const streamUrl = "https://api.vyro.test/v1/media/00000000-0000-4000-8000-000000000001/stream-url";
+    const { handleSocial } = await import("../src/social");
+    const issued = await handleSocial(new Request(streamUrl, { headers: { Authorization: "Bearer " + token } }), env, new URL(streamUrl));
+    const data = await issued?.json() as { url: string };
+    const request = new Request("https://api.vyro.test" + data.url, { headers: { Range: "bytes=10-19" } });
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(206);
+    expect(response?.headers.get("Accept-Ranges")).toBe("bytes");
+    expect(response?.headers.get("Content-Range")).toBe("bytes 10-19/64");
+    expect(new Uint8Array(await response!.arrayBuffer())).toEqual(new Uint8Array([10,11,12,13,14,15,16,17,18,19]));
+    expect(rangeReads).toEqual([{ offset: 10, length: 10 }]);
+  });
+
+  it("rejects invalid byte ranges and invalid stream signatures", async () => {
+    const { env } = mediaEnv();
+    const token = await authToken();
+    const streamUrl = "https://api.vyro.test/v1/media/00000000-0000-4000-8000-000000000001/stream-url";
+    const { handleSocial } = await import("../src/social");
+    const issued = await handleSocial(new Request(streamUrl, { headers: { Authorization: "Bearer " + token } }), env, new URL(streamUrl));
+    const data = await issued?.json() as { url: string };
+    const invalidRange = new Request("https://api.vyro.test" + data.url, { headers: { Range: "bytes=999-1000" } });
+    const rangeResponse = await handleSocial(invalidRange, env, new URL(invalidRange.url));
+    expect(rangeResponse?.status).toBe(416);
+    const invalidToken = new Request("https://api.vyro.test/v1/media/00000000-0000-4000-8000-000000000001/stream?token=bad.signature");
+    const tokenResponse = await handleSocial(invalidToken, env, new URL(invalidToken.url));
+    expect(tokenResponse?.status).toBe(403);
+  });
+
+  it("serves generated video thumbnails only to authorized viewers", async () => {
+    const { env } = mediaEnv();
+    const token = await authToken();
+    const url = "https://api.vyro.test/v1/media/00000000-0000-4000-8000-000000000001/thumbnail";
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(new Request(url, { headers: { Authorization: "Bearer " + token } }), env, new URL(url));
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(new Uint8Array(await response!.arrayBuffer())).toEqual(new Uint8Array([0xff,0xd8,0xff,0xd9]));
   });
 
   it("rejects a file with a spoofed image MIME type", async () => {
