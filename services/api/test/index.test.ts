@@ -8,6 +8,41 @@ const fakeEnv = (db: D1Database): Env => ({
 });
 
 describe("VYRO API foundation", () => {
+  it("accepts a first-party HttpOnly session cookie for the current user", async () => {
+    const db = {
+      prepare() {
+        return {
+          bind() { return this; },
+          async first() { return { id: "user-1", email: "creator@example.com", email_verified_at: "2026-12-01", username: "creator", display_name: "Creator" }; },
+        };
+      },
+    } as unknown as D1Database;
+    const response = await worker.fetch(
+      new Request("https://api.vyro.test/v1/auth/me", { headers: { Cookie: "__Host-vyro_session=" + "A".repeat(43) } }),
+      fakeEnv(db),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, user: { id: "user-1" } });
+  });
+
+  it("clears the browser session cookie when logging out", async () => {
+    const db = {
+      prepare() {
+        return {
+          bind() { return this; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+      },
+    } as unknown as D1Database;
+    const response = await worker.fetch(
+      new Request("https://api.vyro.test/v1/auth/logout", { method: "POST", headers: { Cookie: "__Host-vyro_session=" + "B".repeat(43) } }),
+      fakeEnv(db),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Set-Cookie")).toContain("__Host-vyro_session=; Max-Age=0");
+    expect(response.headers.get("Set-Cookie")).toContain("HttpOnly");
+  });
+
   it("returns versioned health status", async () => {
     const response = await worker.fetch(
       new Request("https://api.vyro.test/v1/health"),
