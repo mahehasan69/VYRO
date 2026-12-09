@@ -11,6 +11,7 @@ export interface Env {
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
   PUBLIC_APP_URL?: string;
+  CISS_REVIEWER_EMAILS?: string;
 }
 
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>

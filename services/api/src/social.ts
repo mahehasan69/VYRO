@@ -21,25 +21,124 @@ async function body(req: Request) {
   try { const v = JSON.parse(raw); return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null; } catch { return null; }
 }
 function params(url: URL) { return Math.max(1, Math.min(30, Number(url.searchParams.get("limit")) || 20)); }
+async function overSocialLimit(env: Env, userId: string, action: string, maximum: number, windowSeconds = 60) {
+  const bucket = userId + ":" + action;
+  const row = await env.DB.prepare(`INSERT INTO request_rate_limits(bucket,window_key,request_count)
+    VALUES(?,CAST(strftime('%s','now') AS INTEGER)/?,1)
+    ON CONFLICT(bucket) DO UPDATE SET
+      request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,
+      window_key=excluded.window_key
+    RETURNING request_count`).bind(bucket,windowSeconds).first<{request_count:number}>();
+  return !row || row.request_count > maximum;
+}
 const blockedSql = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))";
+const b64url=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/=/g,"").replaceAll("+","-").replaceAll("/","_");
+const unb64url=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-v.length%4)%4)),x=>x.charCodeAt(0));
+async function mediaSig(payload:string,secret:string){const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",k,enc.encode(payload))));}
+async function mediaSigValid(payload:string,sig:string,secret:string){try{const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);return await crypto.subtle.verify("HMAC",k,unb64url(sig),enc.encode(payload));}catch{return false;}}
+async function mediaAccess(env:Env,id:string,viewerId:string,reviewer:boolean){return env.DB.prepare(`SELECT m.object_key,m.mime_type,m.media_type,m.thumbnail_object_key,m.thumbnail_mime_type FROM media_assets m WHERE m.id=? AND m.status='ready' AND (EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id) OR EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.media_id=m.id AND ((p.status='published' AND (p.visibility='public' OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id)) OR (p.visibility='private' AND p.author_id=?)) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))) OR p.author_id=? OR ?=1)))`).bind(id,viewerId,viewerId,viewerId,viewerId,viewerId,reviewer?1:0).first<{object_key:string;mime_type:string;media_type:string;thumbnail_object_key:string|null;thumbnail_mime_type:string|null}>();}
+async function streamVideo(req:Request,env:Env,id:string,token:string){
+ if(!env.MEDIA||!env.AUTH_PEPPER)return fail("MEDIA_UNAVAILABLE","Video streaming is not configured.",503);
+ const [payload,sig]=token.split(".");if(!payload||!sig||!await mediaSigValid(payload,sig,env.AUTH_PEPPER))return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);
+ let claim:{id:string;viewer:string;reviewer:boolean;exp:number};try{claim=JSON.parse(new TextDecoder().decode(unb64url(payload)));}catch{return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);}
+ if(claim.id!==id||!claim.viewer||!Number.isInteger(claim.exp)||claim.exp<Math.floor(Date.now()/1000))return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);
+ const asset=await mediaAccess(env,id,claim.viewer,claim.reviewer===true);if(!asset||asset.media_type!=="video")return fail("NOT_FOUND","Video not found or no longer available.",404);
+ const head=await env.MEDIA.head(asset.object_key);if(!head)return fail("NOT_FOUND","Video not found.",404);
+ const size=head.size,range=req.headers.get("Range"),headers=new Headers({"Content-Type":asset.mime_type,"Accept-Ranges":"bytes","Cache-Control":"private, max-age=60","ETag":head.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"});
+ if(!range){const obj=await env.MEDIA.get(asset.object_key);if(!obj)return fail("NOT_FOUND","Video not found.",404);headers.set("Content-Length",String(size));return new Response(obj.body,{status:200,headers});}
+ const m=/^bytes=(\d*)-(\d*)$/.exec(range.trim());if(!m||range.includes(",")){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
+ let start:number,end:number;if(m[1]===""){const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}start=Math.max(0,size-suffix);end=size-1;}else{start=Number(m[1]);end=m[2]===""?size-1:Number(m[2]);}
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
+ end=Math.min(end,size-1);const length=end-start+1,obj=await env.MEDIA.get(asset.object_key,{range:{offset:start,length}});if(!obj)return fail("NOT_FOUND","Video not found.",404);
+ headers.set("Content-Range",`bytes ${start}-${end}/${size}`);headers.set("Content-Length",String(length));return new Response(obj.body,{status:206,headers});
+}
+
 
 export async function handleSocial(req: Request, env: Env, url: URL): Promise<Response | null> {
   if (!url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1/auth/") || url.pathname === "/v1/health" || url.pathname === "/v1/ready") return null;
   const method = req.method;
-  const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
-  if (mediaMatch && method === "GET") {
-    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Image storage is temporarily unavailable.", 503);
-    const asset = await env.DB.prepare("SELECT m.object_key,m.mime_type FROM media_assets m JOIN profiles p ON p.avatar_asset_id=m.id WHERE m.id=? AND m.media_type='image' AND m.status='ready'").bind(mediaMatch[1]).first<{object_key:string;mime_type:string}>();
-    if (!asset) return fail("NOT_FOUND", "Image not found.", 404);
-    const object = await env.MEDIA.get(asset.object_key);
-    if (!object) return fail("NOT_FOUND", "Image not found.", 404);
-    return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "public, max-age=3600", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff" } });
-  }
-
+  const streamMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream$/.exec(url.pathname);
+  if(streamMatch&&method==="GET")return streamVideo(req,env,streamMatch[1],url.searchParams.get("token")||"");
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
+  const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
+  const thumbnailMatch=/^\/v1\/media\/([0-9a-f-]{36})\/thumbnail$/.exec(url.pathname);
+  const streamUrlMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream-url$/.exec(url.pathname);
+  if(mediaMatch&&method==="DELETE"){
+    if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
+    const eligible=`m.id=? AND m.owner_id=? AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id) AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`;
+    let asset=await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted' WHERE ${eligible} AND m.status='ready' RETURNING object_key,thumbnail_object_key`).bind(mediaMatch[1],me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
+    if(!asset)asset=await env.DB.prepare(`SELECT m.object_key,m.thumbnail_object_key FROM media_assets m WHERE ${eligible} AND m.status='deleted'`).bind(mediaMatch[1],me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
+    if(!asset)return fail("NOT_FOUND","Unused media not found.",404);
+    try{await env.MEDIA.delete(asset.object_key);if(asset.thumbnail_object_key)await env.MEDIA.delete(asset.thumbnail_object_key);}catch{return fail("MEDIA_DELETE_FAILED","The unused upload could not be deleted. Please retry.",503);}
+    return json({ok:true,deleted:true});
+  }
+  if((mediaMatch||thumbnailMatch||streamUrlMatch)&&method==="GET"){
+    if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
+    const assetId=(mediaMatch||thumbnailMatch||streamUrlMatch)![1];
+    const reviewer=(env.CISS_REVIEWER_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).includes(me.email.toLowerCase());
+    const asset=await mediaAccess(env,assetId,me.id,reviewer);
+    if(!asset)return fail("NOT_FOUND","Media not found or not available to this account.",404);
+    if(streamUrlMatch){
+      if(asset.media_type!=="video")return fail("INVALID_MEDIA","Only videos can be streamed.",400);
+      if(!env.AUTH_PEPPER)return fail("MEDIA_UNAVAILABLE","Secure video streaming is not configured.",503);
+      const payload=b64url(enc.encode(JSON.stringify({id:assetId,viewer:me.id,reviewer,exp:Math.floor(Date.now()/1000)+3600})));
+      const token=payload+"."+await mediaSig(payload,env.AUTH_PEPPER);
+      return json({ok:true,url:"/v1/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:3600});
+    }
+    if(thumbnailMatch){
+      if(!asset.thumbnail_object_key||!asset.thumbnail_mime_type)return fail("NOT_FOUND","Video thumbnail not found.",404);
+      const thumb=await env.MEDIA.get(asset.thumbnail_object_key);if(!thumb)return fail("NOT_FOUND","Video thumbnail not found.",404);
+      return new Response(thumb.body,{headers:{"Content-Type":asset.thumbnail_mime_type,"Cache-Control":"private, max-age=300","X-Content-Type-Options":"nosniff"}});
+    }
+    const object=await env.MEDIA.get(asset.object_key);if(!object)return fail("NOT_FOUND","Media not found.",404);
+    return new Response(object.body,{headers:{"Content-Type":asset.mime_type,"Cache-Control":"private, max-age=300","ETag":object.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
+  }
+
+  if (url.pathname === "/v1/media/upload" && method === "POST") {
+    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
+    if (await overSocialLimit(env,me.id,"media-upload",12,3600)) return fail("RATE_LIMITED","You have reached the upload limit. Try again later.",429);
+    const declared = Number(req.headers.get("content-length") || 0);
+    if (declared > 25 * 1024 * 1024 + 512 * 1024 + 65536) return fail("FILE_TOO_LARGE","Videos must be 25 MB or smaller; images must be 10 MB or smaller.",413);
+    let form: FormData;
+    try { form = await req.formData(); } catch { return fail("INVALID_UPLOAD","Send a multipart form with an image file.",400); }
+    const file = form.get("file");
+    if (!(file instanceof File)) return fail("INVALID_UPLOAD","Choose an image file.",400);
+    if (file.size < 1 || file.size > 25 * 1024 * 1024) return fail("FILE_TOO_LARGE","Media must be between 1 byte and 25 MB.",413);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const thumbnailFile=form.get("thumbnail");
+    let thumbnailBytes:Uint8Array|undefined,thumbnailMime:string|undefined;
+    if(thumbnailFile!==null){
+      if(!(thumbnailFile instanceof File)||thumbnailFile.size<1||thumbnailFile.size>512*1024)return fail("INVALID_THUMBNAIL","Video thumbnails must be image files no larger than 512 KB.",400);
+      const thumb=new Uint8Array(await thumbnailFile.arrayBuffer());
+      const jpeg=thumb.length>=3&&thumb[0]===0xff&&thumb[1]===0xd8&&thumb[2]===0xff;
+      const png=thumb.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>thumb[i]===v);
+      const webp=thumb.length>=12&&String.fromCharCode(...thumb.slice(0,4))==="RIFF"&&String.fromCharCode(...thumb.slice(8,12))==="WEBP";
+      thumbnailMime=jpeg?"image/jpeg":png?"image/png":webp?"image/webp":"";
+      if(!thumbnailMime)return fail("INVALID_THUMBNAIL","Thumbnail content must be a valid JPEG, PNG or WebP image.",415);
+      thumbnailBytes=thumb;
+    }
+    const isMp4 = bytes.length >= 12 && String.fromCharCode(...bytes.slice(4,8)) === "ftyp";
+    const isJpeg = bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
+    const isPng = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+    const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4))==="RIFF" && String.fromCharCode(...bytes.slice(8,12))==="WEBP";
+    const mediaType = isMp4 ? "video" : "image";
+    const mime = isMp4 ? "video/mp4" : isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
+    if (!mime) return fail("INVALID_MEDIA","Use a valid JPEG, PNG, WebP image or MP4 video.",415);
+    if (mediaType === "image" && file.size > 10 * 1024 * 1024) return fail("FILE_TOO_LARGE","Images must be 10 MB or smaller.",413);
+    if(thumbnailBytes&&mediaType!=="video")return fail("INVALID_THUMBNAIL","Only video uploads can include a thumbnail.",400);
+    const assetId=id(),key="posts/"+me.id+"/"+assetId,thumbnailKey=thumbnailBytes?"thumbnails/"+me.id+"/"+assetId+(thumbnailMime==="image/png"?".png":thumbnailMime==="image/webp"?".webp":".jpg"):null;
+    await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:mime,cacheControl:"private, max-age=300"}});
+    try {
+      if(thumbnailBytes&&thumbnailKey)await env.MEDIA.put(thumbnailKey,thumbnailBytes,{httpMetadata:{contentType:thumbnailMime||"image/jpeg",cacheControl:"private, max-age=300"}});
+      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,thumbnail_object_key,thumbnail_mime_type,status) VALUES(?,?,?,?,?,?,?,?,'ready')").bind(assetId,me.id,key,mediaType,mime,file.size,thumbnailKey,thumbnailMime||null).run();
+    } catch(error) { await env.MEDIA.delete(key);if(thumbnailKey)await env.MEDIA.delete(thumbnailKey);throw error; }
+    return json({ok:true,media:{id:assetId,type:mediaType,mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId,thumbnail_url:thumbnailKey?"/v1/media/"+assetId+"/thumbnail":null}},201);
+  }
+
   if (url.pathname === "/v1/profile/avatar" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"avatar-upload",3,600)) return fail("RATE_LIMITED","You can change your profile photo up to 3 times every 10 minutes.",429);
     if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Profile photo storage is temporarily unavailable.", 503);
     const declared = Number(req.headers.get("content-length") || 0);
     if (declared > 5 * 1024 * 1024) return fail("FILE_TOO_LARGE", "Profile photos must be 5 MB or smaller.", 413);
@@ -53,14 +152,25 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" && String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
     const mime = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
     if (!mime) return fail("INVALID_IMAGE", "Use a valid JPEG, PNG or WebP image.", 415);
+    const previousAvatar = await env.DB.prepare("SELECT avatar_asset_id FROM profiles WHERE user_id=?").bind(me.id).first<{avatar_asset_id:string|null}>();
     const assetId = id(), key = "avatars/" + me.id + "/" + assetId;
-    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime, cacheControl: "public, max-age=3600" } });
+    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime, cacheControl: "private, max-age=300" } });
     try {
       await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'ready')").bind(assetId,me.id,key,mime,file.size).run();
       await env.DB.prepare("UPDATE profiles SET avatar_asset_id=?,updated_at=datetime('now') WHERE user_id=?").bind(assetId,me.id).run();
     } catch (error) {
       await env.MEDIA.delete(key);
       throw error;
+    }
+    if (previousAvatar?.avatar_asset_id) {
+      const orphan = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
+        WHERE m.id=? AND m.owner_id=? AND m.status='ready'
+        AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+        AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
+        RETURNING object_key,thumbnail_object_key`).bind(previousAvatar.avatar_asset_id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
+      if (orphan) {
+        try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* The retired asset is inaccessible; storage cleanup can be retried. */ }
+      }
     }
     return json({ ok: true, avatar_asset_id: assetId, avatar_url: "/v1/media/" + assetId });
   }
@@ -103,27 +213,128 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, selected: ids.length });
   }
 
+  const reviewerEmails = (env.CISS_REVIEWER_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const isReviewer = reviewerEmails.includes(me.email.toLowerCase());
+  if (url.pathname === "/v1/moderation/me" && method === "GET") return json({ok:true,is_reviewer:isReviewer});
+  if (url.pathname === "/v1/moderation/queue" && method === "GET") {
+    if (!isReviewer) return fail("FORBIDDEN","You are not authorized to review content.",403);
+    const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.report_id,c.priority,c.status AS case_status,c.created_at,
+      p.id AS post_id,p.body,p.visibility,p.created_at AS submitted_at,pr.username,pr.display_name,
+      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type))
+        FROM post_media pm JOIN media_assets m ON m.id=pm.media_id
+        WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
+      r.category AS report_category,r.details AS report_details,
+      (SELECT COUNT(*) FROM reports r2 WHERE r2.post_id=p.id AND r2.status IN ('submitted','triaged','in_review')) AS open_report_count
+      FROM moderation_cases c JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
+      LEFT JOIN reports r ON r.id=c.report_id
+      WHERE c.status IN ('open','reviewing') AND p.status NOT IN ('removed','deleted') ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
+    return json({ok:true,cases:rows.results});
+  }
+  if (url.pathname === "/v1/moderation/my-cases" && method === "GET") {
+    const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.status,c.decision,c.decision_reason,p.id AS post_id,p.body,
+      a.id AS appeal_id,a.status AS appeal_status,a.outcome_reason
+      FROM moderation_cases c JOIN posts p ON p.id=c.post_id
+      LEFT JOIN appeals a ON a.case_id=c.id AND a.appellant_id=? 
+      WHERE p.author_id=? AND c.decision='remove' ORDER BY c.updated_at DESC LIMIT 50`).bind(me.id,me.id).all();
+    return json({ok:true,cases:rows.results});
+  }
+  const appealCreateMatch = /^\/v1\/moderation\/cases\/([0-9a-f-]{36})\/appeal$/.exec(url.pathname);
+  if (appealCreateMatch && method === "POST") {
+    const b=await body(req), explanation=text(b?.explanation,2000);
+    if(!explanation) return fail("INVALID_INPUT","Explain why you believe this decision should be reviewed.",400);
+    const item=await env.DB.prepare("SELECT c.id,c.status,c.decision,p.author_id FROM moderation_cases c JOIN posts p ON p.id=c.post_id WHERE c.id=? AND p.author_id=?").bind(appealCreateMatch[1],me.id).first<{id:string;status:string;decision:string|null;author_id:string}>();
+    if(!item||item.status!=="closed"||item.decision!=="remove") return fail("NOT_FOUND","This moderation decision cannot be appealed.",404);
+    const existing=await env.DB.prepare("SELECT id FROM appeals WHERE case_id=? AND appellant_id=?").bind(item.id,me.id).first();
+    if(existing) return fail("CONFLICT","An appeal has already been submitted for this decision.",409);
+    const appealId=id();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO appeals(id,case_id,appellant_id,explanation) VALUES(?,?,?,?)").bind(appealId,item.id,me.id,explanation),
+      env.DB.prepare("UPDATE moderation_cases SET status='appealed',updated_at=datetime('now') WHERE id=?").bind(item.id)
+    ]);
+    return json({ok:true,appeal_id:appealId},201);
+  }
+  if (url.pathname === "/v1/moderation/appeals" && method === "GET") {
+    if(!isReviewer) return fail("FORBIDDEN","You are not authorized to review appeals.",403);
+    const rows=await env.DB.prepare(`SELECT a.id AS appeal_id,a.explanation,a.created_at,c.id AS case_id,p.id AS post_id,p.body,
+      pr.username,pr.display_name FROM appeals a JOIN moderation_cases c ON c.id=a.case_id
+      JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
+      WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT 100`).all();
+    return json({ok:true,appeals:rows.results});
+  }
+  const appealDecisionMatch = /^\/v1\/moderation\/appeals\/([0-9a-f-]{36})\/decision$/.exec(url.pathname);
+  if(appealDecisionMatch && method==="POST") {
+    if(!isReviewer) return fail("FORBIDDEN","You are not authorized to review appeals.",403);
+    const b=await body(req), decision=text(b?.decision,20), reason=text(b?.reason,1000);
+    if(!["upheld","overturned"].includes(decision)||!reason) return fail("INVALID_INPUT","Choose upheld or overturned and provide a reason.",400);
+    const item=await env.DB.prepare("SELECT a.id,a.case_id,a.appellant_id,c.post_id FROM appeals a JOIN moderation_cases c ON c.id=a.case_id WHERE a.id=? AND a.status='pending'").bind(appealDecisionMatch[1]).first<{id:string;case_id:string;appellant_id:string;post_id:string|null}>();
+    if(!item||!item.post_id) return fail("NOT_FOUND","Pending appeal not found.",404);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE appeals SET status=?,reviewer_id=?,outcome_reason=?,resolved_at=datetime('now') WHERE id=?").bind(decision,me.id,reason,item.id),
+      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"approve":"remove",reason,item.case_id),
+      env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"published":"removed",decision==="overturned"?"published":"removed",item.post_id),
+      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing')").bind(decision==="overturned"?"approve":"remove",reason,item.post_id),
+      env.DB.prepare("UPDATE reports SET status=? WHERE post_id=? AND status IN ('submitted','triaged','in_review')").bind(decision==="overturned"?"dismissed":"resolved",item.post_id),
+      env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.case_id,me.id,decision==="overturned"?"restore_content":"remove_content",reason),
+      env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),item.appellant_id,me.id,item.post_id)
+    ]);
+    return json({ok:true,decision});
+  }
+
+  const moderationDecisionMatch = /^\/v1\/moderation\/cases\/([0-9a-f-]{36})\/decision$/.exec(url.pathname);
+  if (moderationDecisionMatch && method === "POST") {
+    if (!isReviewer) return fail("FORBIDDEN","You are not authorized to review content.",403);
+    const b=await body(req), decision=text(b?.decision,20), reason=text(b?.reason,1000);
+    if (!["approve","remove"].includes(decision)||!reason) return fail("INVALID_INPUT","Choose approve or remove and provide a reason.",400);
+    const item=await env.DB.prepare("SELECT c.id,c.post_id,c.status,p.status AS post_status FROM moderation_cases c JOIN posts p ON p.id=c.post_id WHERE c.id=?").bind(moderationDecisionMatch[1]).first<{id:string;post_id:string|null;status:string;post_status:string}>();
+    if(!item||!item.post_id||!["open","reviewing"].includes(item.status)) return fail("NOT_FOUND","Review case not found or already decided.",404);
+    const action=decision==="approve"?"no_action":"remove_content";
+    const owner = await env.DB.prepare("SELECT author_id FROM posts WHERE id=?").bind(item.post_id).first<{author_id:string}>();
+    const statements = [
+      env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="approve"?"published":"removed",decision==="approve"?"published":"removed",item.post_id),
+      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing','appealed')").bind(decision,reason,item.post_id),
+      env.DB.prepare("UPDATE reports SET status=? WHERE post_id=? AND status IN ('submitted','triaged','in_review')").bind(decision==="approve"?"dismissed":"resolved",item.post_id),
+      env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.id,me.id,action,reason)
+    ];
+    if(owner?.author_id && owner.author_id!==me.id) statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),owner.author_id,me.id,item.post_id));
+    await env.DB.batch(statements);
+    return json({ok:true,decision});
+  }
+
   if (url.pathname === "/v1/posts" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"post-create",5,60)) return fail("RATE_LIMITED","You are posting too quickly. Try again in a minute.",429);
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
     const content = text(b.body, 5000), visibility = text(b.visibility, 12) || "public";
-    if (!content) return fail("INVALID_INPUT", "Write something before publishing.", 400);
+    const mediaIds = Array.isArray(b.media_ids) ? b.media_ids.filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)).slice(0,4) : [];
+    if (!content && mediaIds.length===0) return fail("INVALID_INPUT", "Add text or at least one image.", 400);
+    if (Array.isArray(b.media_ids) && mediaIds.length !== b.media_ids.length) return fail("INVALID_INPUT","Invalid media selection.",400);
+    if (mediaIds.length > 4) return fail("INVALID_INPUT","A post can contain up to four images.",400);
     if (!["public", "followers", "private"].includes(visibility)) return fail("INVALID_INPUT", "Invalid post visibility.", 400);
-    const postId = id();
-    await env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,'text',?,'published',datetime('now'))").bind(postId, me.id, content, visibility).run();
-    return json({ ok: true, post: { id: postId, body: content, visibility, createdAt: new Date().toISOString() } }, 201);
+    if (!(env.CISS_REVIEWER_EMAILS||"").trim()) return fail("MODERATION_NOT_CONFIGURED","Publishing is paused until the VYRO moderation reviewer is configured.",503);
+    if (mediaIds.length) {
+      const owned = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND status='ready' AND media_type IN ('image','video') AND id IN ("+mediaIds.map(()=>"?").join(",")+")").bind(me.id,...mediaIds).first<{total:number}>();
+      if ((owned?.total||0)!==mediaIds.length) return fail("INVALID_MEDIA","One or more selected images are unavailable.",400);
+    }
+    const postId = id(), caseId = id(), postType=mediaIds.length?"media":"text";
+    const statements = [
+      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,?,?,'limited',NULL)").bind(postId,me.id,content,postType,visibility),
+      env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId,postId)
+    ];
+    mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
+    await env.DB.batch(statements);
+    return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, visibility, status:"limited", post_type:postType, media_ids:mediaIds, createdAt: new Date().toISOString() } }, 201);
   }
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
     const limit = params(url);
-    const rows = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,COALESCE(p.published_at,p.created_at) AS published_at,p.status,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
       EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
       EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
       FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
-      WHERE p.author_id=? AND p.status='published'
-      ORDER BY p.published_at DESC LIMIT ?`).bind(me.id,me.id,me.id,limit).all();
+      WHERE p.author_id=? AND p.status IN ('published','limited')
+      ORDER BY COALESCE(p.published_at,p.created_at) DESC LIMIT ?`).bind(me.id,me.id,me.id,limit).all();
     return json({ ok: true, posts: rows.results });
   }
 
@@ -132,7 +343,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const before = text(url.searchParams.get("before"), 64);
     const followClause = tab === "following" ? "AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id)" : "";
     const rows = await env.DB.prepare(`SELECT p.id,p.body,p.post_type,p.visibility,p.published_at,p.author_id,
-      pr.username,pr.display_name,pr.avatar_asset_id,
+      pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
@@ -158,29 +369,96 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, tab, posts: feedItems, nextCursor: feedItems.length === limit ? feedItems[feedItems.length - 1].published_at : null });
   }
 
-  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view))?$/.exec(url.pathname);
+  const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view|media))?$/.exec(url.pathname);
   if (postMatch) {
     const postId = postMatch[1], action = postMatch[2] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
-    if (!post || post.status !== "published") return fail("NOT_FOUND", "Post not found.", 404);
+    if (!post || (post.status !== "published" && post.author_id !== me.id)) return fail("NOT_FOUND", "Post not found.", 404);
+    if (post.status !== "published" && action && action !== "media") return fail("NOT_FOUND", "Post not found.", 404);
     if (post.author_id !== me.id) {
       const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
     }
     if (!action && method === "GET") {
-      const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
+      const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
       return json({ ok: true, post: item });
+    }
+    if (action === "media" && method === "PUT") {
+      if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only change media on your own posts.", 403);
+      if (post.status !== "published" && post.status !== "limited") return fail("NOT_FOUND", "Post not found.", 404);
+      const b = await body(req);
+      if (!b || !Array.isArray(b.media_ids)) return fail("INVALID_BODY", "media_ids must be an array.", 400);
+      const mediaIds = b.media_ids.filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v));
+      if (mediaIds.length !== b.media_ids.length || mediaIds.length > 4 || new Set(mediaIds).size !== mediaIds.length) {
+        return fail("INVALID_MEDIA", "Choose up to four unique media files.", 400);
+      }
+      if (mediaIds.length) {
+        const owned = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND status='ready' AND media_type IN ('image','video') AND id IN ("+mediaIds.map(()=>"?").join(",")+")")
+          .bind(me.id,...mediaIds).first<{total:number}>();
+        if ((owned?.total||0) !== mediaIds.length) return fail("INVALID_MEDIA", "One or more selected media files are unavailable.", 400);
+      }
+      const previous = await env.DB.prepare("SELECT m.id,m.object_key,m.thumbnail_object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
+        .bind(postId).all<{id:string;object_key:string;thumbnail_object_key:string|null}>();
+      const statements = [env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)];
+      if (post.status === "published") {
+        statements.unshift(
+          env.DB.prepare("UPDATE posts SET status='limited',published_at=NULL,updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id),
+          env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(id(),postId)
+        );
+      }
+      mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
+      await env.DB.batch(statements);
+      if (env.MEDIA) {
+        for (const oldMedia of previous.results) {
+          if (mediaIds.includes(oldMedia.id)) continue;
+          const orphan = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
+            WHERE m.id=? AND m.owner_id=? AND m.status='ready'
+            AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+            AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
+            RETURNING object_key,thumbnail_object_key`).bind(oldMedia.id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
+          if (orphan) {
+            try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* Deleted metadata prevents further reads; retry is available via DELETE /v1/media/:id. */ }
+          }
+        }
+      }
+      return json({ok:true,media_ids:mediaIds,moderation_status:"pending_review"});
     }
     if (!action && method === "PATCH") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
       const b = await body(req), content = text(b?.body, 5000);
       if (!content) return fail("INVALID_INPUT", "Post text cannot be empty.", 400);
-      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status='published'").bind(content,postId,me.id).run();
-      return json({ ok: true, post: { id: postId, body: content } });
+      if (post.status === "published") {
+        const caseId=id();
+        await env.DB.batch([
+          env.DB.prepare("UPDATE posts SET body=?,status='limited',published_at=NULL,updated_at=datetime('now') WHERE id=? AND author_id=?").bind(content,postId,me.id),
+          env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId,postId)
+        ]);
+        return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, status:"limited" } });
+      }
+      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status='limited'").bind(content,postId,me.id).run();
+      return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, status:"limited" } });
     }
     if (!action && method === "DELETE") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only delete your own posts.", 403);
-      await env.DB.prepare("UPDATE posts SET status='deleted',updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id).run();
+      const attached = await env.DB.prepare("SELECT m.id,m.object_key,m.thumbnail_object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
+        .bind(postId).all<{id:string;object_key:string;thumbnail_object_key:string|null}>();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE posts SET status='deleted',updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id),
+        env.DB.prepare("UPDATE moderation_cases SET status='closed',decision='withdrawn',decision_reason='Author deleted the post before review.',updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing')").bind(postId),
+        env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)
+      ]);
+      if (env.MEDIA) {
+        for (const oldMedia of attached.results) {
+          const orphan = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
+            WHERE m.id=? AND m.owner_id=? AND m.status='ready'
+            AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+            AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
+            RETURNING object_key,thumbnail_object_key`).bind(oldMedia.id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
+          if (orphan) {
+            try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* Owner can retry with DELETE /v1/media/:id. */ }
+          }
+        }
+      }
       return json({ ok: true, deleted: true });
     }
     if (action === "view" && method === "POST") {
@@ -188,7 +466,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true });
     }
     if (action === "like" && method === "POST") {
-      await env.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_id,reaction_type) VALUES(?,?,'like')").bind(me.id, postId).run();
+      const result = await env.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_id,reaction_type) VALUES(?,?,'like')").bind(me.id, postId).run();
+      if (Number(result.meta?.changes || 0) > 0 && post.author_id !== me.id) {
+        await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'like',?)").bind(id(),post.author_id,me.id,postId).run();
+      }
       return json({ ok: true, liked: true });
     }
     if (action === "like" && method === "DELETE") {
@@ -208,16 +489,22 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true, comments: comments.results });
     }
     if (action === "comments" && method === "POST") {
+      if (await overSocialLimit(env,me.id,"comment-create",12,60)) return fail("RATE_LIMITED","You are commenting too quickly. Try again in a minute.",429);
       const b = await body(req), comment = text(b?.body, 1200);
       const parentId = text(b?.parentId, 64);
+      let notificationRecipient = post.author_id;
       if (!comment) return fail("INVALID_INPUT", "Comment cannot be empty.", 400);
       if (parentId) {
-        const parent = await env.DB.prepare("SELECT id,parent_id FROM comments WHERE id=? AND post_id=? AND status='visible'").bind(parentId, postId).first<{id:string;parent_id:string|null}>();
+        const parent = await env.DB.prepare("SELECT id,parent_id,author_id FROM comments WHERE id=? AND post_id=? AND status='visible'").bind(parentId, postId).first<{id:string;parent_id:string|null;author_id:string}>();
         if (!parent) return fail("NOT_FOUND", "The comment you're replying to is no longer available.", 404);
         if (parent.parent_id) return fail("INVALID_INPUT", "Replies can only be made to a comment, not another reply.", 400);
+        notificationRecipient = parent.author_id;
       }
       const commentId = id();
       await env.DB.prepare("INSERT INTO comments(id,post_id,author_id,parent_id,body) VALUES(?,?,?,?,?)").bind(commentId, postId, me.id, parentId || null, comment).run();
+      if (notificationRecipient && notificationRecipient !== me.id) {
+        await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id,comment_id) VALUES(?,?,?,?,?,?)").bind(id(),notificationRecipient,me.id,parentId ? "reply" : "comment",postId,commentId).run();
+      }
       return json({ ok: true, comment: { id: commentId, parent_id: parentId || null, body: comment } }, 201);
     }
     if (action === "feedback" && method === "POST") {
@@ -227,15 +514,20 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true });
     }
     if (action === "report" && method === "POST") {
+      if (await overSocialLimit(env,me.id,"report-create",5,3600)) return fail("RATE_LIMITED","You have reached the report limit. Try again later.",429);
       const b = await body(req), category = text(b?.category, 40), details = text(b?.details, 1000);
       if (!["spam","harassment","hate","violence","sexual_content","self_harm","misinformation","copyright","other"].includes(category)) return fail("INVALID_INPUT", "Choose a valid report category.", 400);
-      const reportId = id();
-      await env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,?,?,?,?)").bind(reportId, me.id, postId, post.author_id, category, details).run();
-      return json({ ok: true, reportId, message: "Report submitted for review." }, 201);
+      const reportId = id(), caseId = id();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,?,?,?,?)").bind(reportId, me.id, postId, post.author_id, category, details),
+        env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,priority,status) VALUES(?,?,?,'normal','open')").bind(caseId,reportId,postId)
+      ]);
+      return json({ ok: true, reportId, caseId, message: "Report submitted for review." }, 201);
     }
   }
 
   if (url.pathname === "/v1/follows" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"follow-create",20,60)) return fail("RATE_LIMITED","Too many follow actions. Try again in a minute.",429);
     const b = await body(req), username = text(b?.username, 24).replace(/^@/, "").toLowerCase();
     if (!username) return fail("INVALID_INPUT", "Enter a username.", 400);
     const target = await env.DB.prepare("SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE AND discoverable=1").bind(username).first<{user_id:string}>();
@@ -243,13 +535,71 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (target.user_id === me.id) return fail("INVALID_INPUT", "You cannot follow yourself.", 400);
     const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,target.user_id,target.user_id,me.id).first();
     if (blocked) return fail("NOT_FOUND", "Creator not found.", 404);
-    await env.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,creator_id) VALUES(?,?)").bind(me.id,target.user_id).run();
+    const result = await env.DB.prepare("INSERT OR IGNORE INTO follows(follower_id,creator_id) VALUES(?,?)").bind(me.id,target.user_id).run();
+    if (Number(result.meta?.changes || 0) > 0) {
+      await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type) VALUES(?,?,?,'follow')").bind(id(),target.user_id,me.id).run();
+    }
     return json({ ok: true, following: true });
   }
   if (url.pathname === "/v1/follows" && method === "DELETE") {
     const username = text(url.searchParams.get("username"), 24).replace(/^@/, "");
     await env.DB.prepare("DELETE FROM follows WHERE follower_id=? AND creator_id=(SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE)").bind(me.id,username).run();
     return json({ ok: true, following: false });
+  }
+
+  if (url.pathname === "/v1/conversations" && method === "GET") {
+    const rows = await env.DB.prepare(`SELECT c.id,c.updated_at,
+      CASE WHEN c.user_a=? THEN pb.username ELSE pa.username END AS username,
+      CASE WHEN c.user_a=? THEN pb.display_name ELSE pa.display_name END AS display_name,
+      CASE WHEN c.user_a=? THEN pb.avatar_asset_id ELSE pa.avatar_asset_id END AS avatar_asset_id,
+      (SELECT dm.body FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message,
+      (SELECT dm.created_at FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message_at,
+      (SELECT COUNT(*) FROM direct_messages dm WHERE dm.conversation_id=c.id AND dm.sender_id<>? AND dm.read_at IS NULL) AS unread_count
+      FROM conversations c JOIN profiles pa ON pa.user_id=c.user_a JOIN profiles pb ON pb.user_id=c.user_b
+      WHERE c.user_a=? OR c.user_b=? ORDER BY c.updated_at DESC LIMIT 100`).bind(me.id,me.id,me.id,me.id,me.id,me.id).all();
+    return json({ok:true,conversations:rows.results});
+  }
+  if (url.pathname === "/v1/conversations" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"conversation-create",10,60)) return fail("RATE_LIMITED","You are starting conversations too quickly.",429);
+    const b = await body(req), username = text(b?.username,24).replace(/^@/,"");
+    if (!username) return fail("INVALID_INPUT","Enter a username.",400);
+    const target = await env.DB.prepare("SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE AND discoverable=1").bind(username).first<{user_id:string}>();
+    if (!target || target.user_id===me.id) return fail("NOT_FOUND","Creator not found.",404);
+    const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,target.user_id,target.user_id,me.id).first();
+    if (blocked) return fail("NOT_FOUND","Creator not found.",404);
+    const [userA,userB] = me.id < target.user_id ? [me.id,target.user_id] : [target.user_id,me.id];
+    await env.DB.prepare("INSERT OR IGNORE INTO conversations(id,user_a,user_b) VALUES(?,?,?)").bind(id(),userA,userB).run();
+    const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE user_a=? AND user_b=?").bind(userA,userB).first<{id:string}>();
+    return json({ok:true,conversation_id:conversation?.id},201);
+  }
+  const conversationMatch = /^\/v1\/conversations\/([0-9a-f-]{36})(?:\/(messages|read))?$/.exec(url.pathname);
+  if (conversationMatch) {
+    const conversationId = conversationMatch[1], action = conversationMatch[2] || "";
+    const conversation = await env.DB.prepare("SELECT id,user_a,user_b FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(conversationId,me.id,me.id).first<{id:string;user_a:string;user_b:string}>();
+    if (!conversation) return fail("NOT_FOUND","Conversation not found.",404);
+    const otherId = conversation.user_a===me.id ? conversation.user_b : conversation.user_a;
+    const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,otherId,otherId,me.id).first();
+    if (blocked) return fail("NOT_FOUND","Conversation not found.",404);
+    if (action==="messages" && method==="GET") {
+      const rows = await env.DB.prepare(`SELECT dm.id,dm.sender_id,dm.body,dm.created_at,dm.read_at,p.username,p.display_name
+        FROM (SELECT * FROM direct_messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT 100) dm
+        JOIN profiles p ON p.user_id=dm.sender_id ORDER BY dm.created_at ASC`).bind(conversationId).all();
+      return json({ok:true,messages:rows.results});
+    }
+    if (action==="messages" && method==="POST") {
+      if (await overSocialLimit(env,me.id,"message-send",30,60)) return fail("RATE_LIMITED","You are sending messages too quickly. Try again in a minute.",429);
+      const b=await body(req), message=text(b?.body,4000);
+      if(!message) return fail("INVALID_INPUT","Message cannot be empty.",400);
+      const messageId=id();
+      await env.DB.prepare("INSERT INTO direct_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)").bind(messageId,conversationId,me.id,message).run();
+      await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversationId).run();
+      await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,conversation_id) VALUES(?,?,?,'message',?)").bind(id(),otherId,me.id,conversationId).run();
+      return json({ok:true,message:{id:messageId,sender_id:me.id,body:message,created_at:new Date().toISOString()}},201);
+    }
+    if (action==="read" && method==="POST") {
+      await env.DB.prepare("UPDATE direct_messages SET read_at=COALESCE(read_at,datetime('now')) WHERE conversation_id=? AND sender_id<>? AND read_at IS NULL").bind(conversationId,me.id).run();
+      return json({ok:true});
+    }
   }
 
   const creatorMatch = /^\/v1\/creators\/([A-Za-z0-9_]{3,24})$/.exec(url.pathname);
@@ -265,6 +615,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(*) FROM posts x WHERE x.author_id=p.user_id AND x.status='published' AND x.visibility='public') AS posts
       FROM profiles p WHERE p.user_id=?`).bind(target.user_id).first();
     const posts = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,pr.avatar_asset_id,
+      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id))
+        FROM post_media pm JOIN media_assets m ON m.id=pm.media_id
+        WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
@@ -298,50 +651,51 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/notifications" && method === "GET") {
-    // Keep each event query independent. D1 can reject compound UNION ordering
-    // across aliased timestamp columns; independent queries also isolate failures.
-    const [follows, likes, comments] = await Promise.all([
-      env.DB.prepare(`SELECT 'follow' AS type, f.created_at, p.username, p.display_name,
-        NULL AS post_id, 'follow:' || f.follower_id AS id
-        FROM follows f
-        JOIN profiles p ON p.user_id=f.follower_id
-        WHERE f.creator_id=?`).bind(me.id).all(),
-      env.DB.prepare(`SELECT 'like' AS type, r.created_at, p.username, p.display_name,
-        r.post_id, 'like:' || r.user_id || ':' || r.post_id AS id
-        FROM reactions r
-        JOIN posts x ON x.id=r.post_id
-        JOIN profiles p ON p.user_id=r.user_id
-        WHERE x.author_id=? AND x.status='published' AND r.user_id<>?`).bind(me.id,me.id).all(),
-      env.DB.prepare(`SELECT 'comment' AS type, c.created_at, p.username, p.display_name,
-        c.post_id, 'comment:' || c.id AS id
-        FROM comments c
-        JOIN posts x ON x.id=c.post_id
-        JOIN profiles p ON p.user_id=c.author_id
-        WHERE x.author_id=? AND x.status='published'
-          AND c.author_id<>? AND c.status='visible'`).bind(me.id,me.id).all(),
+    const [rows, unread] = await Promise.all([
+      env.DB.prepare(`SELECT n.id,n.type,n.created_at,n.read_at,n.post_id,n.comment_id,n.conversation_id,
+        p.username,p.display_name,pr.avatar_asset_id
+        FROM notifications n JOIN profiles p ON p.user_id=n.actor_id
+        LEFT JOIN profiles pr ON pr.user_id=n.actor_id
+        WHERE n.recipient_id=? ORDER BY n.created_at DESC LIMIT 50`).bind(me.id).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM notifications WHERE recipient_id=? AND read_at IS NULL").bind(me.id).first<{count:number}>()
     ]);
-    const notifications = [...(follows.results||[]), ...(likes.results||[]), ...(comments.results||[])]
-      .sort((a,b) => String(b.created_at||"").localeCompare(String(a.created_at||"")))
-      .slice(0,50);
-    return json({ ok: true, notifications });
+    return json({ ok: true, notifications: rows.results, unread_count: unread?.count || 0 });
+  }
+  const notificationReadMatch = /^\/v1\/notifications\/([0-9a-f-]{36})\/read$/.exec(url.pathname);
+  if (notificationReadMatch && method === "POST") {
+    await env.DB.prepare("UPDATE notifications SET read_at=COALESCE(read_at,datetime('now')) WHERE id=? AND recipient_id=?").bind(notificationReadMatch[1],me.id).run();
+    return json({ok:true});
+  }
+  if (url.pathname === "/v1/notifications/read-all" && method === "POST") {
+    await env.DB.prepare("UPDATE notifications SET read_at=COALESCE(read_at,datetime('now')) WHERE recipient_id=? AND read_at IS NULL").bind(me.id).run();
+    return json({ok:true});
   }
 
   if (url.pathname === "/v1/creator/analytics" && method === "GET") {
     const summary = await env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM posts WHERE author_id=? AND status='published') AS posts,
-      (SELECT COUNT(DISTINCT re.post_id||':'||re.user_id) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
+      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
       (SELECT COUNT(*) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) AS impressions,
       (SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id=r.post_id WHERE p.author_id=? AND p.status='published') AS likes,
       (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible') AS comments,
       (SELECT COUNT(*) FROM follows WHERE creator_id=?) AS followers`).bind(me.id,me.id,me.id,me.id,me.id,me.id).first<{posts:number;views:number;impressions:number;likes:number;comments:number;followers:number}>();
     const engagementRate = summary && summary.impressions>0 ? ((summary.likes+summary.comments)/summary.impressions)*100 : 0;
+    const daily = await env.DB.prepare(`WITH RECURSIVE days(day) AS (
+      SELECT date('now','-6 days') UNION ALL SELECT date(day,'+1 day') FROM days WHERE day<date('now')
+    )
+    SELECT days.day,
+      (SELECT COUNT(*) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND date(re.created_at)=days.day AND re.event_type='impression') AS impressions,
+      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re JOIN posts p ON p.id=re.post_id WHERE p.author_id=? AND p.status='published' AND date(re.created_at)=days.day AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
+      (SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id=r.post_id WHERE p.author_id=? AND p.status='published' AND date(r.created_at)=days.day) AS likes,
+      (SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.author_id=? AND p.status='published' AND c.status='visible' AND date(c.created_at)=days.day) AS comments
+    FROM days ORDER BY days.day ASC`).bind(me.id,me.id,me.id,me.id).all();
     const perPost = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,
       (SELECT COUNT(*) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) AS impressions,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS views,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS likes,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comments
       FROM posts p WHERE p.author_id=? AND p.status='published' ORDER BY p.published_at DESC LIMIT 30`).bind(me.id).all();
-    return json({ ok: true, summary: {...(summary||{}),engagementRate}, posts: perPost.results });
+    return json({ ok: true, summary: {...(summary||{}),engagementRate}, daily: daily.results, posts: perPost.results });
   }
 
   return null;
