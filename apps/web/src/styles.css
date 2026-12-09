@@ -393,3 +393,37 @@
   .short-actions{right:6px;bottom:16px;gap:13px}
   .short-actions button{min-width:44px}
 }
+
+/* Shorts mobile polish: immersive viewport, safe controls and calmer overlays. */
+.shorts-tools{display:flex;align-items:center;gap:8px}
+.shorts-tools button{height:36px;border:1px solid #35384b;border-radius:999px;padding:0 13px;background:#141824;color:#d7d4e5;font-size:11px;font-weight:650}
+.shorts-tools .sound-preference.enabled{border-color:#8f7ae0;background:#9c83ff20;color:#d4c8ff}
+.short-video-card{border-color:rgba(255,255,255,.12);box-shadow:0 14px 45px #0005}
+.short-actions{bottom:104px;gap:13px}
+.short-actions button{background:rgba(8,10,16,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);min-width:48px;min-height:54px}
+.short-video-overlay{bottom:68px;left:18px;right:82px}
+.short-creator{padding:7px 10px 7px 7px;border-radius:999px;background:rgba(8,10,16,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.short-caption{display:inline-block;max-width:min(100%,440px);padding:8px 10px;border-radius:10px;background:rgba(8,10,16,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+@media(max-width:650px){
+  .network-app.shorts-mode{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+  .network-app.shorts-mode .network-main{padding:5px 9px 0;max-width:none}
+  .network-app.shorts-mode .network-header{display:none}
+  .network-app.shorts-mode .shorts-page{width:100%;max-width:none;margin:0;padding:0}
+  .network-app.shorts-mode .shorts-heading{height:38px;margin:0 2px 7px;display:flex;align-items:center}
+  .network-app.shorts-mode .shorts-heading .eyebrow{font-size:9px}
+  .network-app.shorts-mode .shorts-tools button{height:31px;padding:0 11px;font-size:10px}
+  .network-app.shorts-mode .shorts-feed{height:calc(100dvh - 124px - env(safe-area-inset-bottom));min-height:300px;max-height:none;gap:8px;padding:0 0 4px}
+  .network-app.shorts-mode .short-video-card{flex-basis:100%;min-height:300px;border-radius:16px}
+  .network-app.shorts-mode .short-video-stage{inset:0}
+  .network-app.shorts-mode .short-video-player{width:100%;height:100%;max-height:none;object-fit:contain}
+  .network-app.shorts-mode .short-actions{right:8px;bottom:94px;gap:9px}
+  .network-app.shorts-mode .short-actions button{min-width:43px;min-height:48px;padding:4px 2px;border-radius:13px}
+  .network-app.shorts-mode .short-actions button span{font-size:23px}
+  .network-app.shorts-mode .short-actions button small{font-size:9px}
+  .network-app.shorts-mode .short-video-overlay{left:10px;right:62px;bottom:59px}
+  .network-app.shorts-mode .short-creator{gap:8px;padding:5px 9px 5px 5px}
+  .network-app.shorts-mode .short-avatar{width:32px;height:32px}
+  .network-app.shorts-mode .short-creator b{font-size:11px}
+  .network-app.shorts-mode .short-creator small{font-size:10px}
+  .network-app.shorts-mode .short-caption{font-size:11px;line-height:1.4;margin-top:6px;max-height:58px}
+}
