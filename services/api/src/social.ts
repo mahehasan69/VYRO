@@ -306,6 +306,16 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (await overSocialLimit(env,me.id,"post-create",5,60)) return fail("RATE_LIMITED","You are posting too quickly. Try again in a minute.",429);
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
     const content = text(b.body, 5000), visibility = text(b.visibility, 12) || "public";
+    const communitySlug = text(b.community_slug, 64).toLowerCase();
+    let communityId: string | null = null;
+    if (communitySlug) {
+      const target = await env.DB.prepare("SELECT id,visibility,status FROM communities WHERE slug=?").bind(communitySlug).first<{id:string;visibility:string;status:string}>();
+      if (!target || target.status !== "active") return fail("COMMUNITY_NOT_FOUND","Community not found.",404);
+      const member = await env.DB.prepare("SELECT status FROM community_members WHERE community_id=? AND user_id=?").bind(target.id,me.id).first<{status:string}>();
+      if (member?.status !== "active") return fail("COMMUNITY_MEMBERSHIP_REQUIRED","Join this community before posting.",403);
+      if (target.visibility === "private" && visibility !== "private") return fail("PRIVATE_COMMUNITY_POST","Posts in private communities must remain private.",400);
+      communityId = target.id;
+    }
     const mediaIds = Array.isArray(b.media_ids) ? b.media_ids.filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)).slice(0,4) : [];
     if (!content && mediaIds.length===0) return fail("INVALID_INPUT", "Add text or at least one image.", 400);
     if (Array.isArray(b.media_ids) && mediaIds.length !== b.media_ids.length) return fail("INVALID_INPUT","Invalid media selection.",400);
@@ -319,12 +329,12 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     const postId = id(), queueId = id(), postType=mediaIds.length?"media":"text";
     const statements = [
-      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,?,?,'published',datetime('now'))").bind(postId,me.id,content,postType,visibility),
+      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at,community_id) VALUES(?,?,?,?,?,'published',datetime('now'),?)").bind(postId,me.id,content,postType,visibility,communityId),
       env.DB.prepare("INSERT INTO moderation_bot_queue(id,post_id) VALUES(?,?)").bind(queueId,postId)
     ];
     mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
     await env.DB.batch(statements);
-    return json({ ok: true, moderation_status:"published_scanning", post: { id: postId, body: content, visibility, status:"published", post_type:postType, media_ids:mediaIds, createdAt: new Date().toISOString() } }, 201);
+    return json({ ok: true, moderation_status:"published_scanning", post: { id: postId, body: content, visibility, community_id:communityId, status:"published", post_type:postType, media_ids:mediaIds, createdAt: new Date().toISOString() } }, 201);
   }
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
@@ -386,6 +396,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
       FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
       WHERE p.status='published' AND p.visibility='public' AND ${blockedSql}
+      AND (p.community_id IS NULL OR EXISTS(SELECT 1 FROM communities cp WHERE cp.id=p.community_id AND cp.visibility='public'))
       AND EXISTS(SELECT 1 FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.media_type='video' AND m.status='ready')
       AND NOT EXISTS(SELECT 1 FROM user_feedback uf WHERE uf.user_id=? AND uf.post_id=p.id AND uf.feedback_type IN ('hide','not_interested'))
       AND (?='' OR p.published_at<?)
@@ -412,6 +423,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(*) FROM follows f2 WHERE f2.creator_id=p.author_id) AS creator_followers
       FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
       WHERE p.status='published' AND ${blockedSql}
+      AND (p.community_id IS NULL OR EXISTS(SELECT 1 FROM communities cp WHERE cp.id=p.community_id AND cp.visibility='public'))
       AND (p.visibility='public' OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f3 WHERE f3.follower_id=? AND f3.creator_id=p.author_id)))
       AND NOT EXISTS(SELECT 1 FROM user_feedback uf WHERE uf.user_id=? AND uf.post_id=p.id AND uf.feedback_type IN ('hide','not_interested'))
       ${followClause} ${before ? "AND p.published_at < ?" : ""}
@@ -430,13 +442,17 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   const postMatch = /^\/v1\/posts\/([0-9a-f-]{36})(?:\/(like|comments|bookmark|feedback|report|view|media)(?:\/([0-9a-f-]{36}))?)?$/.exec(url.pathname);
   if (postMatch) {
     const postId = postMatch[1], action = postMatch[2] ?? "", commentId = postMatch[3] ?? "";
-    const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
+    const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status,p.community_id FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string;community_id:string|null}>();
     if (!post || (post.status !== "published" && post.author_id !== me.id)) return fail("NOT_FOUND", "Post not found.", 404);
     if (post.author_id === me.id && (action === "media" || method === "PATCH")) {
       const restriction = await env.DB.prepare("SELECT expires_at FROM user_restrictions WHERE user_id=? AND julianday(expires_at)>julianday('now') ORDER BY expires_at DESC LIMIT 1").bind(me.id).first<{expires_at:string}>();
       if (restriction) return fail("POSTING_RESTRICTED","Your posting access is temporarily restricted until "+restriction.expires_at+".",403);
     }
     if (post.status !== "published" && action && action !== "media") return fail("NOT_FOUND", "Post not found.", 404);
+    if (post.community_id) {
+      const communityAccess = await env.DB.prepare("SELECT c.visibility,cm.status FROM communities c LEFT JOIN community_members cm ON cm.community_id=c.id AND cm.user_id=? WHERE c.id=? AND c.status='active'").bind(me.id,post.community_id).first<{visibility:string;status:string|null}>();
+      if (!communityAccess || (communityAccess.visibility === "private" && communityAccess.status !== "active")) return fail("NOT_FOUND","Post not found.",404);
+    }
     if (post.author_id !== me.id) {
       const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
