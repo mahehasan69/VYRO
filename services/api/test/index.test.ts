@@ -179,6 +179,25 @@ describe("VYRO media lifecycle", () => {
     expect(writes.some(x => x.sql.includes("INSERT INTO media_assets"))).toBe(true);
   });
 
+  it("accepts MP4 container uploads and records them as video media", async () => {
+    const { env, writes, puts } = mediaEnv();
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array([0,0,0,24,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d])], { type: "video/mp4" }), "clip.mp4");
+    const token = await authToken();
+    const request = new Request("https://api.vyro.test/v1/media/upload", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: form,
+    });
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(request, env, new URL(request.url));
+    expect(response?.status).toBe(201);
+    expect(puts).toHaveLength(1);
+    const metadata = writes.find(x => x.sql.includes("INSERT INTO media_assets"));
+    expect(metadata?.values[3]).toBe("video");
+    expect(metadata?.values[4]).toBe("video/mp4");
+  });
+
   it("rejects a file with a spoofed image MIME type", async () => {
     const { env, puts } = mediaEnv();
     const form = new FormData();
