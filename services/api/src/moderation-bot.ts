@@ -164,13 +164,11 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
       const post = await env.DB.prepare("SELECT id,author_id,body,NULL AS case_id FROM posts WHERE id=? AND status='published'").bind(item.post_id).first<PostRow>();
       if (post) {
         const result = await inspectPost(env, post);
-        let caseId: string | null = null;
         if (result.sexual) {
           await applyViolation(env, post, result.reason);
-          caseId = await env.DB.prepare("SELECT id FROM moderation_cases WHERE post_id=? ORDER BY created_at DESC LIMIT 1").bind(post.id).first<string>("id");
         } else if (result.reviewRequired) {
-          caseId = uid();
-          await env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status,decision_reason) VALUES(?,?,'normal','open',?)").bind(caseId,post.id,result.reason).run();
+          const reviewCaseId = uid();
+          await env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status,decision_reason) VALUES(?,?,'normal','open',?)").bind(reviewCaseId,post.id,result.reason).run();
         }
         await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
           VALUES(?,?,'@cf/cloudflare/clef-omni','clef-omni','sexual_content',? ,?,'unknown','none',?,?)`)
