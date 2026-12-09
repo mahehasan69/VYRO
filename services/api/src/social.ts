@@ -63,43 +63,37 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
   const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
-  if (mediaMatch && method === "DELETE") {
-    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
-    const eligible = `m.id=? AND m.owner_id=? AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
-      AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`;
-    // Atomically retire a ready asset before deleting its R2 object. This prevents a
-    // concurrent post creation from attaching an object while it is being removed.
-    let asset = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
-      WHERE ${eligible} AND m.status='ready' RETURNING object_key`)
-      .bind(mediaMatch[1],me.id).first<{object_key:string}>();
-    // A failed R2 deletion can be retried because deleted rows retain their object key.
-    if (!asset) asset = await env.DB.prepare(`SELECT m.object_key FROM media_assets m
-      WHERE ${eligible} AND m.status='deleted'`).bind(mediaMatch[1],me.id).first<{object_key:string}>();
-    if (!asset) return fail("NOT_FOUND", "Unused media not found.", 404);
-    try {
-      await env.MEDIA.delete(asset.object_key);
-    } catch {
-      return fail("MEDIA_DELETE_FAILED", "The unused upload could not be deleted. Please retry.", 503);
-    }
+  const thumbnailMatch=/^\\/v1\\/media\\/([0-9a-f-]{36})\\/thumbnail$/.exec(url.pathname);
+  const streamUrlMatch=/^\\/v1\\/media\\/([0-9a-f-]{36})\\/stream-url$/.exec(url.pathname);
+  if(mediaMatch&&method==="DELETE"){
+    if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
+    const eligible=`m.id=? AND m.owner_id=? AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id) AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`;
+    let asset=await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted' WHERE ${eligible} AND m.status='ready' RETURNING object_key,thumbnail_object_key`).bind(mediaMatch[1],me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
+    if(!asset)asset=await env.DB.prepare(`SELECT m.object_key,m.thumbnail_object_key FROM media_assets m WHERE ${eligible} AND m.status='deleted'`).bind(mediaMatch[1],me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
+    if(!asset)return fail("NOT_FOUND","Unused media not found.",404);
+    try{await env.MEDIA.delete(asset.object_key);if(asset.thumbnail_object_key)await env.MEDIA.delete(asset.thumbnail_object_key);}catch{return fail("MEDIA_DELETE_FAILED","The unused upload could not be deleted. Please retry.",503);}
     return json({ok:true,deleted:true});
   }
-
-  if (mediaMatch && method === "GET") {
-    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Media storage is temporarily unavailable.", 503);
-    const asset = await env.DB.prepare(`SELECT m.object_key,m.mime_type FROM media_assets m
-      WHERE m.id=? AND m.status='ready' AND (
-        EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
-        OR EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id
-          WHERE pm.media_id=m.id AND (
-            (p.status='published' AND (p.visibility='public'
-              OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id))
-              OR (p.visibility='private' AND p.author_id=?)))
-            OR p.author_id=? OR ?=1)
-      )`).bind(mediaMatch[1],me.id,me.id,me.id,(env.CISS_REVIEWER_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).includes(me.email.toLowerCase())?1:0).first<{object_key:string;mime_type:string}>();
-    if (!asset) return fail("NOT_FOUND", "Media not found or not available to this account.", 404);
-    const object = await env.MEDIA.get(asset.object_key);
-    if (!object) return fail("NOT_FOUND", "Media not found.", 404);
-    return new Response(object.body, { headers: { "Content-Type": asset.mime_type, "Cache-Control": "private, max-age=300", "ETag": object.httpEtag, "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" } });
+  if((mediaMatch||thumbnailMatch||streamUrlMatch)&&method==="GET"){
+    if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
+    const assetId=(mediaMatch||thumbnailMatch||streamUrlMatch)![1];
+    const reviewer=(env.CISS_REVIEWER_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).includes(me.email.toLowerCase());
+    const asset=await mediaAccess(env,assetId,me.id,reviewer);
+    if(!asset)return fail("NOT_FOUND","Media not found or not available to this account.",404);
+    if(streamUrlMatch){
+      if(asset.media_type!=="video")return fail("INVALID_MEDIA","Only videos can be streamed.",400);
+      if(!env.AUTH_PEPPER)return fail("MEDIA_UNAVAILABLE","Secure video streaming is not configured.",503);
+      const payload=b64url(enc.encode(JSON.stringify({id:assetId,viewer:me.id,reviewer,exp:Math.floor(Date.now()/1000)+300})));
+      const token=payload+"."+await mediaSig(payload,env.AUTH_PEPPER);
+      return json({ok:true,url:"/v1/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:300});
+    }
+    if(thumbnailMatch){
+      if(!asset.thumbnail_object_key||!asset.thumbnail_mime_type)return fail("NOT_FOUND","Video thumbnail not found.",404);
+      const thumb=await env.MEDIA.get(asset.thumbnail_object_key);if(!thumb)return fail("NOT_FOUND","Video thumbnail not found.",404);
+      return new Response(thumb.body,{headers:{"Content-Type":asset.thumbnail_mime_type,"Cache-Control":"private, max-age=300","X-Content-Type-Options":"nosniff"}});
+    }
+    const object=await env.MEDIA.get(asset.object_key);if(!object)return fail("NOT_FOUND","Media not found.",404);
+    return new Response(object.body,{headers:{"Content-Type":asset.mime_type,"Cache-Control":"private, max-age=300","ETag":object.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
   }
 
   if (url.pathname === "/v1/media/upload" && method === "POST") {
@@ -113,6 +107,18 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!(file instanceof File)) return fail("INVALID_UPLOAD","Choose an image file.",400);
     if (file.size < 1 || file.size > 25 * 1024 * 1024) return fail("FILE_TOO_LARGE","Media must be between 1 byte and 25 MB.",413);
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const thumbnailFile=form.get("thumbnail");
+    let thumbnailBytes:Uint8Array|undefined,thumbnailMime:string|undefined;
+    if(thumbnailFile!==null){
+      if(!(thumbnailFile instanceof File)||thumbnailFile.size<1||thumbnailFile.size>512*1024)return fail("INVALID_THUMBNAIL","Video thumbnails must be image files no larger than 512 KB.",400);
+      const thumb=new Uint8Array(await thumbnailFile.arrayBuffer());
+      const jpeg=thumb.length>=3&&thumb[0]===0xff&&thumb[1]===0xd8&&thumb[2]===0xff;
+      const png=thumb.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>thumb[i]===v);
+      const webp=thumb.length>=12&&String.fromCharCode(...thumb.slice(0,4))==="RIFF"&&String.fromCharCode(...thumb.slice(8,12))==="WEBP";
+      thumbnailMime=jpeg?"image/jpeg":png?"image/png":webp?"image/webp":"";
+      if(!thumbnailMime)return fail("INVALID_THUMBNAIL","Thumbnail content must be a valid JPEG, PNG or WebP image.",415);
+      thumbnailBytes=thumb;
+    }
     const isMp4 = bytes.length >= 12 && String.fromCharCode(...bytes.slice(4,8)) === "ftyp";
     const isJpeg = bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
     const isPng = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
@@ -121,12 +127,14 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const mime = isMp4 ? "video/mp4" : isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
     if (!mime) return fail("INVALID_MEDIA","Use a valid JPEG, PNG, WebP image or MP4 video.",415);
     if (mediaType === "image" && file.size > 10 * 1024 * 1024) return fail("FILE_TOO_LARGE","Images must be 10 MB or smaller.",413);
-    const assetId=id(), key="posts/"+me.id+"/"+assetId;
+    if(thumbnailBytes&&mediaType!=="video")return fail("INVALID_THUMBNAIL","Only video uploads can include a thumbnail.",400);
+    const assetId=id(),key="posts/"+me.id+"/"+assetId,thumbnailKey=thumbnailBytes?"thumbnails/"+me.id+"/"+assetId+".jpg":null;
     await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:mime,cacheControl:"private, max-age=300"}});
     try {
-      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,?,?,?,'ready')").bind(assetId,me.id,key,mediaType,mime,file.size).run();
-    } catch(error) { await env.MEDIA.delete(key); throw error; }
-    return json({ok:true,media:{id:assetId,type:mediaType,mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId}},201);
+      if(thumbnailBytes&&thumbnailKey)await env.MEDIA.put(thumbnailKey,thumbnailBytes,{httpMetadata:{contentType:thumbnailMime||"image/jpeg",cacheControl:"private, max-age=300"}});
+      await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,thumbnail_object_key,thumbnail_mime_type,status) VALUES(?,?,?,?,?,?,?,?,'ready')").bind(assetId,me.id,key,mediaType,mime,file.size,thumbnailKey,thumbnailMime||null).run();
+    } catch(error) { await env.MEDIA.delete(key);if(thumbnailKey)await env.MEDIA.delete(thumbnailKey);throw error; }
+    return json({ok:true,media:{id:assetId,type:mediaType,mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId,thumbnail_url:thumbnailKey?"/v1/media/"+assetId+"/thumbnail":null}},201);
   }
 
   if (url.pathname === "/v1/profile/avatar" && method === "POST") {
@@ -318,7 +326,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
     const limit = params(url);
-    const rows = await env.DB.prepare(`SELECT p.id,p.body,COALESCE(p.published_at,p.created_at) AS published_at,p.status,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,COALESCE(p.published_at,p.created_at) AS published_at,p.status,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
@@ -335,7 +343,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const before = text(url.searchParams.get("before"), 64);
     const followClause = tab === "following" ? "AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id)" : "";
     const rows = await env.DB.prepare(`SELECT p.id,p.body,p.post_type,p.visibility,p.published_at,p.author_id,
-      pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
+      pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
@@ -372,7 +380,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
     }
     if (!action && method === "GET") {
-      const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
+      const item = await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,(SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?) AS bookmarked FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=?").bind(me.id,me.id,postId).first();
       return json({ ok: true, post: item });
     }
     if (action === "media" && method === "PUT") {
@@ -607,7 +615,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(*) FROM posts x WHERE x.author_id=p.user_id AND x.status='published' AND x.visibility='public') AS posts
       FROM profiles p WHERE p.user_id=?`).bind(target.user_id).first();
     const posts = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,pr.avatar_asset_id,
-      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id))
+      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id))
         FROM post_media pm JOIN media_assets m ON m.id=pm.media_id
         WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
