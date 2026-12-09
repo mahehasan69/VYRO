@@ -94,44 +94,60 @@ function DiagnosticsPanel() {
   </details>;
 }
 
-function uploadMediaFile(file:File,token:string,onProgress:(fraction:number)=>void):Promise<{media:{id:string}}>{
+async function createVideoThumbnail(file:File):Promise<File|null>{
+  const video=document.createElement("video"),url=URL.createObjectURL(file);
+  video.preload="metadata";video.muted=true;video.playsInline=true;
+  return new Promise(resolve=>{
+    let finished=false;
+    const timeout=window.setTimeout(()=>finish(null),8000);
+    const finish=(result:File|null)=>{if(finished)return;finished=true;window.clearTimeout(timeout);video.removeAttribute("src");video.load();URL.revokeObjectURL(url);resolve(result);};
+    const capture=()=>{try{
+      const scale=Math.min(1,640/video.videoWidth),canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+      const context=canvas.getContext("2d");if(!context){finish(null);return;}
+      context.drawImage(video,0,0,canvas.width,canvas.height);
+      canvas.toBlob(blob=>finish(blob?new File([blob],"video-thumbnail.jpg",{type:"image/jpeg"}):null),"image/jpeg",0.78);
+    }catch{finish(null);}};
+    video.onerror=()=>finish(null);
+    video.onloadeddata=()=>{if(Number.isFinite(video.duration)&&video.duration>0){try{video.currentTime=Math.min(1,video.duration/4);}catch{capture();}}else capture();};
+    video.onseeked=capture;
+    video.src=url;
+  });
+}
+async function uploadMediaFile(file:File,token:string,onProgress:(fraction:number)=>void):Promise<{media:{id:string}}>{
+  const form=new FormData();form.append("file",file);
+  if(file.type==="video/mp4"){const thumbnail=await createVideoThumbnail(file);if(thumbnail)form.append("thumbnail",thumbnail);}
   return new Promise((resolve,reject)=>{
-    const form=new FormData();
-    form.append("file",file);
-    const xhr=new XMLHttpRequest();
-    xhr.open("POST",API+"/v1/media/upload");
+    const xhr=new XMLHttpRequest();xhr.open("POST",API+"/v1/media/upload");
     xhr.setRequestHeader("Authorization","Bearer "+token);
     xhr.upload.onprogress=event=>{if(event.lengthComputable)onProgress(event.loaded/event.total);};
     xhr.onload=()=>{
-      let data:{media?:{id?:string};error?:{message?:string}}={};
-      try{data=JSON.parse(xhr.responseText);}catch{}
+      let data:{media?:{id?:string};error?:{message?:string}}={};try{data=JSON.parse(xhr.responseText);}catch{}
       if(xhr.status<200||xhr.status>=300){reject(new Error(data.error?.message||"Media upload failed."));return;}
       if(!data.media?.id){reject(new Error("The server returned an invalid media response."));return;}
-      onProgress(1);
-      resolve(data as {media:{id:string}});
+      onProgress(1);resolve(data as {media:{id:string}});
     };
     xhr.onerror=()=>reject(new Error("Network error during upload. Your selected files are still available to retry."));
     xhr.ontimeout=()=>reject(new Error("Upload timed out. Your selected files are still available to retry."));
-    xhr.timeout=120000;
-    xhr.send(form);
+    xhr.timeout=120000;xhr.send(form);
   });
 }
-
 function ProtectedVideo({assetId,token,className}:{assetId:string;token?:string;className?:string}) {
-  const [src,setSrc]=useState("");
+  const [src,setSrc]=useState(""),[poster,setPoster]=useState("");
   useEffect(()=>{
-    let active=true;
-    let objectUrl="";
-    const controller=new AbortController();
-    setSrc("");
-    if(!assetId||!token)return ()=>controller.abort();
-    fetch(API+"/v1/media/"+encodeURIComponent(assetId),{headers:{Authorization:"Bearer "+token},signal:controller.signal})
-      .then(response=>{if(!response.ok)throw new Error("Media unavailable");return response.blob();})
-      .then(blob=>{if(!active)return;objectUrl=URL.createObjectURL(blob);setSrc(objectUrl);})
+    let active=true,posterUrl="";
+    const controller=new AbortController();setSrc("");setPoster("");
+    if(!assetId||!token)return()=>controller.abort();
+    fetch(API+"/v1/media/"+encodeURIComponent(assetId)+"/stream-url",{headers:{Authorization:"Bearer "+token},signal:controller.signal})
+      .then(async response=>{if(!response.ok)throw new Error("Video unavailable");const data=await response.json() as {url:string};if(active)setSrc(API+data.url);})
       .catch(()=>{if(active)setSrc("");});
-    return ()=>{active=false;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
+    fetch(API+"/v1/media/"+encodeURIComponent(assetId)+"/thumbnail",{headers:{Authorization:"Bearer "+token},signal:controller.signal})
+      .then(response=>{if(!response.ok)throw new Error("Thumbnail unavailable");return response.blob();})
+      .then(blob=>{if(!active)return;posterUrl=URL.createObjectURL(blob);setPoster(posterUrl);})
+      .catch(()=>{});
+    return()=>{active=false;controller.abort();if(posterUrl)URL.revokeObjectURL(posterUrl);};
   },[assetId,token]);
-  return src?<video className={className} src={src} controls playsInline preload="metadata"/>:<span className={className||""} aria-hidden="true"/>;
+  return src?<video className={className} src={src} poster={poster||undefined} controls playsInline preload="metadata"/>:<span className={className||""} aria-hidden="true"/>;
 }
 function ProtectedMedia({media,token,alt}:{media:PostMedia;token?:string;alt:string}) {
   return media.type==="video"
@@ -227,7 +243,7 @@ function AuthScreen() {
 }
 
 const navItems = [{icon:"⌂",label:"Home"},{icon:"⌕",label:"Explore"},{icon:"♡",label:"Notifications"},{icon:"✉",label:"Messages"},{icon:"▤",label:"Bookmarks"}];
-type PostMedia = {id:string;type:"image"|"video";mime_type:string;url:string};
+type PostMedia = {id:string;type:"image"|"video";mime_type:string;url:string;thumbnail_url?:string|null};
 type Post = {id:string;body:string;published_at:string;status?:string;username:string;display_name:string;avatar_asset_id?:string|null;media?:PostMedia[]|string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
 function mediaList(value:unknown):PostMedia[]{if(Array.isArray(value))return value as PostMedia[];if(typeof value==="string"){try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed as PostMedia[]:[];}catch{return [];}}return [];}
 type CommentItem = {id:string;parent_id:string|null;body:string;created_at:string;username:string;display_name:string};
