@@ -21,6 +21,16 @@ async function body(req: Request) {
   try { const v = JSON.parse(raw); return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null; } catch { return null; }
 }
 function params(url: URL) { return Math.max(1, Math.min(30, Number(url.searchParams.get("limit")) || 20)); }
+async function overSocialLimit(env: Env, userId: string, action: string, maximum: number, windowSeconds = 60) {
+  const bucket = userId + ":" + action;
+  const row = await env.DB.prepare(`INSERT INTO request_rate_limits(bucket,window_key,request_count)
+    VALUES(?,CAST(strftime('%s','now') AS INTEGER)/?,1)
+    ON CONFLICT(bucket) DO UPDATE SET
+      request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,
+      window_key=excluded.window_key
+    RETURNING request_count`).bind(bucket,windowSeconds).first<{request_count:number}>();
+  return !row || row.request_count > maximum;
+}
 const blockedSql = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))";
 
 export async function handleSocial(req: Request, env: Env, url: URL): Promise<Response | null> {
@@ -40,6 +50,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
   if (url.pathname === "/v1/profile/avatar" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"avatar-upload",3,600)) return fail("RATE_LIMITED","You can change your profile photo up to 3 times every 10 minutes.",429);
     if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Profile photo storage is temporarily unavailable.", 503);
     const declared = Number(req.headers.get("content-length") || 0);
     if (declared > 5 * 1024 * 1024) return fail("FILE_TOO_LARGE", "Profile photos must be 5 MB or smaller.", 413);
@@ -108,9 +119,12 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (url.pathname === "/v1/moderation/me" && method === "GET") return json({ok:true,is_reviewer:isReviewer});
   if (url.pathname === "/v1/moderation/queue" && method === "GET") {
     if (!isReviewer) return fail("FORBIDDEN","You are not authorized to review content.",403);
-    const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.priority,c.status AS case_status,c.created_at,
-      p.id AS post_id,p.body,p.visibility,p.created_at AS submitted_at,pr.username,pr.display_name
+    const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.report_id,c.priority,c.status AS case_status,c.created_at,
+      p.id AS post_id,p.body,p.visibility,p.created_at AS submitted_at,pr.username,pr.display_name,
+      r.category AS report_category,r.details AS report_details,
+      (SELECT COUNT(*) FROM reports r2 WHERE r2.post_id=p.id AND r2.status IN ('submitted','triaged','in_review')) AS open_report_count
       FROM moderation_cases c JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
+      LEFT JOIN reports r ON r.id=c.report_id
       WHERE c.status IN ('open','reviewing') ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
     return json({ok:true,cases:rows.results});
   }
@@ -174,6 +188,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const statements = [
       env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="approve"?"published":"removed",decision==="approve"?"published":"removed",item.post_id),
       env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision,reason,item.id),
+      env.DB.prepare("UPDATE reports SET status=? WHERE id=(SELECT report_id FROM moderation_cases WHERE id=?)").bind(decision==="approve"?"dismissed":"resolved",item.id),
       env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.id,me.id,action,reason)
     ];
     if(owner?.author_id && owner.author_id!==me.id) statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),owner.author_id,me.id,item.post_id));
@@ -182,6 +197,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/posts" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"post-create",5,60)) return fail("RATE_LIMITED","You are posting too quickly. Try again in a minute.",429);
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
     const content = text(b.body, 5000), visibility = text(b.visibility, 12) || "public";
     if (!content) return fail("INVALID_INPUT", "Write something before publishing.", 400);
@@ -305,6 +321,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true, comments: comments.results });
     }
     if (action === "comments" && method === "POST") {
+      if (await overSocialLimit(env,me.id,"comment-create",12,60)) return fail("RATE_LIMITED","You are commenting too quickly. Try again in a minute.",429);
       const b = await body(req), comment = text(b?.body, 1200);
       const parentId = text(b?.parentId, 64);
       let notificationRecipient = post.author_id;
@@ -329,15 +346,20 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true });
     }
     if (action === "report" && method === "POST") {
+      if (await overSocialLimit(env,me.id,"report-create",5,3600)) return fail("RATE_LIMITED","You have reached the report limit. Try again later.",429);
       const b = await body(req), category = text(b?.category, 40), details = text(b?.details, 1000);
       if (!["spam","harassment","hate","violence","sexual_content","self_harm","misinformation","copyright","other"].includes(category)) return fail("INVALID_INPUT", "Choose a valid report category.", 400);
-      const reportId = id();
-      await env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,?,?,?,?)").bind(reportId, me.id, postId, post.author_id, category, details).run();
-      return json({ ok: true, reportId, message: "Report submitted for review." }, 201);
+      const reportId = id(), caseId = id();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,?,?,?,?)").bind(reportId, me.id, postId, post.author_id, category, details),
+        env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,priority,status) VALUES(?,?,?,'normal','open')").bind(caseId,reportId,postId)
+      ]);
+      return json({ ok: true, reportId, caseId, message: "Report submitted for review." }, 201);
     }
   }
 
   if (url.pathname === "/v1/follows" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"follow-create",20,60)) return fail("RATE_LIMITED","Too many follow actions. Try again in a minute.",429);
     const b = await body(req), username = text(b?.username, 24).replace(/^@/, "").toLowerCase();
     if (!username) return fail("INVALID_INPUT", "Enter a username.", 400);
     const target = await env.DB.prepare("SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE AND discoverable=1").bind(username).first<{user_id:string}>();
@@ -370,6 +392,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ok:true,conversations:rows.results});
   }
   if (url.pathname === "/v1/conversations" && method === "POST") {
+    if (await overSocialLimit(env,me.id,"conversation-create",10,60)) return fail("RATE_LIMITED","You are starting conversations too quickly.",429);
     const b = await body(req), username = text(b?.username,24).replace(/^@/,"");
     if (!username) return fail("INVALID_INPUT","Enter a username.",400);
     const target = await env.DB.prepare("SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE AND discoverable=1").bind(username).first<{user_id:string}>();
@@ -396,6 +419,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ok:true,messages:rows.results});
     }
     if (action==="messages" && method==="POST") {
+      if (await overSocialLimit(env,me.id,"message-send",30,60)) return fail("RATE_LIMITED","You are sending messages too quickly. Try again in a minute.",429);
       const b=await body(req), message=text(b?.body,4000);
       if(!message) return fail("INVALID_INPUT","Message cannot be empty.",400);
       const messageId=id();
