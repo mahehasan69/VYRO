@@ -2,62 +2,129 @@ import type { Env } from "./index";
 
 type QueueItem = { id: string; post_id: string; attempts: number };
 type PostRow = { id: string; author_id: string; body: string; case_id: string | null };
-type MediaRow = { object_key: string; media_type: string; mime_type: string; thumbnail_object_key: string | null };
+type MediaRow = {
+  object_key: string;
+  media_type: string;
+  mime_type: string;
+  thumbnail_object_key: string | null;
+  thumbnail_mime_type: string | null;
+  byte_size: number;
+  duration_ms: number | null;
+};
 
 const uid = () => crypto.randomUUID();
+const IMAGE_LIMIT = 4 * 1024 * 1024;
+const VIDEO_LIMIT = 16 * 1024 * 1024;
+const SEXUAL_CONFIDENCE_THRESHOLD = 0.92;
 
-function outputText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (!value || typeof value !== "object") return "";
-  const obj = value as Record<string, unknown>;
-  for (const key of ["response", "output", "text", "description"]) {
-    if (typeof obj[key] === "string") return obj[key] as string;
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
   }
-  return JSON.stringify(value);
+  return btoa(binary);
 }
 
-async function classifyText(env: Env, text: string): Promise<boolean> {
-  if (!env.AI) throw new Error("WORKERS_AI_NOT_CONFIGURED");
-  const result = await env.AI.run("@cf/meta/llama-guard-3-8b", {
-    messages: [
-      { role: "user", content: "Classify this social post text using the Llama Guard safety taxonomy. Return the standard verdict only. Do not treat educational, medical, news, documentary, or non-sexual discussion as explicit sexual content.\n\n" + (text.slice(0, 5000) || "[No text content]") }
-    ],
-    max_tokens: 128,
-    temperature: 0
-  });
-  const verdict = outputText(result).toLowerCase();
-  return /unsafe[\s\S]*s3|s3[\s\S]*unsafe/.test(verdict);
+function probability(result: unknown): number {
+  if (!result || typeof result !== "object") return 0;
+  const answers = (result as Record<string, unknown>).answers;
+  if (!answers || typeof answers !== "object") return 0;
+  const answer = (answers as Record<string, unknown>).sexual_content;
+  if (!answer || typeof answer !== "object") return 0;
+  const value = (answer as Record<string, unknown>).noul;
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-async function describeImage(env: Env, bytes: Uint8Array): Promise<string> {
+async function runDecision(
+  env: Env,
+  state: string,
+  images: string[],
+  videos: string[]
+): Promise<number> {
   if (!env.AI) throw new Error("WORKERS_AI_NOT_CONFIGURED");
-  const result = await env.AI.run("@cf/llava-hf/llava-1.5-7b-hf", {
-    image: Array.from(bytes),
-    prompt: "Describe only visible content relevant to whether this image depicts explicit sexual activity or exposed intimate body parts. Distinguish ordinary portraits, swimwear, medical/educational imagery, art, and non-sexual nudity from pornography. Do not guess."
+  const result = await env.AI.run("@cf/cloudflare/clef-omni", {
+    model: "clef-omni",
+    state,
+    images,
+    videos,
+    questions: {
+      sexual_content: {
+        type: "noul",
+        instructions: "Is this post clearly sexual content, such as explicit sexual activity, pornography, or exposed intimate body parts presented sexually? Answer true only when the evidence is clear. Do NOT flag ordinary portraits, fashion, swimwear, non-sexual nudity, medical or sexual-health education, news reporting, documentary material, art, or discussion of these topics. Consider the caption and media together."
+      }
+    }
   } as never);
-  return outputText(result).slice(0, 3000);
+  return probability(result);
 }
 
 async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; reason: string }> {
-  const textFlag = await classifyText(env, post.body);
-  if (textFlag) return { sexual: true, reason: "Automated text safety classifier detected sexual content (Llama Guard S3)." };
-
   const media = await env.DB.prepare(
-    "SELECT m.object_key,m.media_type,m.mime_type,m.thumbnail_object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=? AND m.status='ready' ORDER BY pm.position LIMIT 4"
+    "SELECT m.object_key,m.media_type,m.mime_type,m.thumbnail_object_key,m.thumbnail_mime_type,m.byte_size,m.duration_ms FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=? AND m.status='ready' ORDER BY pm.position LIMIT 4"
   ).bind(post.id).all<MediaRow>();
 
+  if (media.results.length && !env.MEDIA) throw new Error("MEDIA_BUCKET_NOT_CONFIGURED");
+  const images: string[] = [];
+  const videos: string[] = [];
+  const videoThumbnails: string[] = [];
+  let skippedLargeImage = false;
+
   for (const item of media.results) {
-    if (!env.MEDIA) throw new Error("MEDIA_BUCKET_NOT_CONFIGURED");
-    const key = item.media_type === "video" ? item.thumbnail_object_key : item.object_key;
-    if (!key) continue;
-    const object = await env.MEDIA.get(key);
+    if (!env.MEDIA) break;
+    if (item.media_type === "video") {
+      if (item.byte_size <= VIDEO_LIMIT && videos.length < 2 && (!item.duration_ms || item.duration_ms <= 60000)) {
+        const object = await env.MEDIA.get(item.object_key);
+        if (object) {
+          const bytes = new Uint8Array(await object.arrayBuffer());
+          videos.push("data:video/mp4;base64," + base64(bytes));
+          continue;
+        }
+      }
+      if (item.thumbnail_object_key && item.thumbnail_mime_type) {
+        const thumb = await env.MEDIA.get(item.thumbnail_object_key);
+        if (thumb) {
+          const bytes = new Uint8Array(await thumb.arrayBuffer());
+          if (bytes.length <= IMAGE_LIMIT && images.length < 4) images.push("data:" + item.thumbnail_mime_type + ";base64," + base64(bytes));
+        }
+      }
+      continue;
+    }
+    if (item.byte_size > IMAGE_LIMIT || images.length >= 4) {
+      skippedLargeImage = true;
+      continue;
+    }
+    const object = await env.MEDIA.get(item.object_key);
     if (!object) continue;
     const bytes = new Uint8Array(await object.arrayBuffer());
-    const description = await describeImage(env, bytes);
-    const imageFlag = await classifyText(env, "Image description for moderation:\n" + description);
-    if (imageFlag) return { sexual: true, reason: "Automated image review detected explicit sexual content in uploaded media." };
+    if (bytes.length > IMAGE_LIMIT) {
+      skippedLargeImage = true;
+      continue;
+    }
+    images.push("data:" + item.mime_type + ";base64," + base64(bytes));
   }
-  return { sexual: false, reason: "No sexual-content violation detected by automated checks." };
+
+  const state = [
+    "Review this user-generated VYRO social post for the platform's sexual-content policy.",
+    "Post text:",
+    post.body || "[No caption]",
+    skippedLargeImage ? "Some oversized image attachments could not be included in this model request." : ""
+  ].filter(Boolean).join("\n\n");
+
+  let score: number;
+  try {
+    score = await runDecision(env, state, images, videos);
+  } catch (error) {
+    if (!videos.length || !videoThumbnails.length) throw error;
+    score = await runDecision(env, state, images, []);
+  }
+  if (score >= SEXUAL_CONFIDENCE_THRESHOLD) {
+    return { sexual: true, reason: "CISS detected clear sexual content (confidence " + score.toFixed(3) + ")." };
+  }
+  return {
+    sexual: false,
+    reason: skippedLargeImage
+      ? "Text and supported media checked; at least one oversized image needs separate review."
+      : "No high-confidence sexual-content violation detected (confidence " + score.toFixed(3) + ")."
+  };
 }
 
 async function applyViolation(env: Env, post: PostRow, reason: string) {
@@ -79,7 +146,7 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
   if (!env.AI) return;
   for (let i = 0; i < limit; i++) {
     const item = await env.DB.prepare(
-      "UPDATE moderation_bot_queue SET status='processing',attempts=attempts+1,updated_at=datetime('now') WHERE id=(SELECT id FROM moderation_bot_queue WHERE (status IN ('pending','retry') AND julianday(next_attempt_at)<=julianday('now')) OR (status='processing' AND julianday(updated_at)<julianday('now','-10 minutes') ) ORDER BY created_at LIMIT 1) RETURNING id,post_id,attempts"
+      "UPDATE moderation_bot_queue SET status='processing',attempts=attempts+1,updated_at=datetime('now') WHERE id=(SELECT id FROM moderation_bot_queue WHERE (status IN ('pending','retry') AND julianday(next_attempt_at)<=julianday('now')) OR (status='processing' AND julianday(updated_at)<julianday('now','-10 minutes')) ORDER BY created_at LIMIT 1) RETURNING id,post_id,attempts"
     ).first<QueueItem>();
     if (!item) break;
     try {
