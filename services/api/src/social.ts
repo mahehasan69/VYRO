@@ -258,8 +258,16 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
       const b = await body(req), content = text(b?.body, 5000);
       if (!content) return fail("INVALID_INPUT", "Post text cannot be empty.", 400);
-      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status IN ('published','limited')").bind(content,postId,me.id).run();
-      return json({ ok: true, post: { id: postId, body: content } });
+      if (post.status === "published") {
+        const caseId=id();
+        await env.DB.batch([
+          env.DB.prepare("UPDATE posts SET body=?,status='limited',published_at=NULL,updated_at=datetime('now') WHERE id=? AND author_id=?").bind(content,postId,me.id),
+          env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId,postId)
+        ]);
+        return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, status:"limited" } });
+      }
+      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status='limited'").bind(content,postId,me.id).run();
+      return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, status:"limited" } });
     }
     if (!action && method === "DELETE") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only delete your own posts.", 403);
