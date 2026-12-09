@@ -205,8 +205,10 @@ describe("VYRO media lifecycle", () => {
     const { handleSocial } = await import("../src/social");
     const response = await handleSocial(request, env, new URL(request.url));
     expect(response?.status).toBe(201);
-    expect(puts).toHaveLength(1);
+    expect(puts).toHaveLength(2);
+    expect(puts[1]).toMatch(/^thumbnails\/creator-id\//);
     const metadata = writes.find(x => x.sql.includes("INSERT INTO media_assets"));
+    expect(metadata?.sql).toContain("thumbnail_object_key");
     expect(metadata?.values[3]).toBe("video");
     expect(metadata?.values[4]).toBe("video/mp4");
   });
