@@ -487,7 +487,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true, bookmarked: false });
     }
     if (action === "comments" && method === "GET") {
-      const comments = await env.DB.prepare("SELECT c.id,c.parent_id,c.author_id,c.body,c.created_at,p.username,p.display_name,CASE WHEN c.author_id=? OR ?=post.author_id THEN 1 ELSE 0 END AS can_delete FROM comments c JOIN profiles p ON p.user_id=c.author_id JOIN posts post ON post.id=c.post_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(me.id,me.id,postId).all();
+      const comments = await env.DB.prepare("SELECT c.id,c.parent_id,c.author_id,c.body,c.created_at,p.username,p.display_name,CASE WHEN c.author_id=? OR ?=post.author_id THEN 1 ELSE 0 END AS can_delete FROM comments c JOIN profiles p ON p.user_id=c.author_id JOIN posts post ON post.id=c.post_id WHERE c.post_id=? AND c.status='visible' AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.author_id) OR (b.blocker_id=c.author_id AND b.blocked_id=?)) ORDER BY c.created_at ASC LIMIT 100").bind(me.id,me.id,postId,me.id,me.id).all();
       return json({ ok: true, comments: comments.results });
     }
     if (action === "comments" && commentId && method === "DELETE") {
@@ -537,6 +537,31 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       ]);
       return json({ ok: true, reportId, caseId, message: "Report submitted for review." }, 201);
     }
+  }
+
+  if(url.pathname==="/v1/blocks"&&method==="GET"){
+    const rows=await env.DB.prepare("SELECT b.blocked_id,p.username,p.display_name,b.created_at FROM blocks b JOIN profiles p ON p.user_id=b.blocked_id WHERE b.blocker_id=? ORDER BY b.created_at DESC").bind(me.id).all();
+    return json({ok:true,blocked_accounts:rows.results});
+  }
+  if(url.pathname==="/v1/blocks"&&method==="POST"){
+    if(await overSocialLimit(env,me.id,"block-create",10,3600))return fail("RATE_LIMITED","You have reached the block action limit. Try again later.",429);
+    const b=await body(req),username=text(b?.username,24).replace(/^@/,"").toLowerCase();
+    if(!username)return fail("INVALID_INPUT","Enter a username.",400);
+    const target=await env.DB.prepare("SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE").bind(username).first<{user_id:string}>();
+    if(!target)return fail("NOT_FOUND","Account not found.",404);
+    if(target.user_id===me.id)return fail("INVALID_INPUT","You cannot block yourself.",400);
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO blocks(blocker_id,blocked_id) VALUES(?,?)").bind(me.id,target.user_id),
+      env.DB.prepare("DELETE FROM follows WHERE (follower_id=? AND creator_id=?) OR (follower_id=? AND creator_id=?)").bind(me.id,target.user_id,target.user_id,me.id),
+      env.DB.prepare("DELETE FROM notifications WHERE (recipient_id=? AND actor_id=?) OR (recipient_id=? AND actor_id=?)").bind(me.id,target.user_id,target.user_id,me.id)
+    ]);
+    return json({ok:true,blocked:true});
+  }
+  if(url.pathname==="/v1/blocks"&&method==="DELETE"){
+    const username=text(url.searchParams.get("username"),24).replace(/^@/,"");
+    if(!username)return fail("INVALID_INPUT","Enter a username.",400);
+    await env.DB.prepare("DELETE FROM blocks WHERE blocker_id=? AND blocked_id=(SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE)").bind(me.id,username).run();
+    return json({ok:true,blocked:false});
   }
 
   if (url.pathname === "/v1/follows" && method === "POST") {
