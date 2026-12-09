@@ -762,6 +762,75 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ok:true});
   }
 
+  // Communities: public discovery, private join requests, and role-aware access.
+  if (url.pathname === "/v1/communities" && method === "GET") {
+    const q=text(url.searchParams.get("q"),48);
+    const rows=await env.DB.prepare(`SELECT c.id,c.slug,c.name,c.description,c.visibility,c.owner_id,c.created_at,
+      (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id=c.id AND cm.status='active') AS member_count,
+      (SELECT cm.status FROM community_members cm WHERE cm.community_id=c.id AND cm.user_id=?) AS membership_status,
+      (SELECT cm.role FROM community_members cm WHERE cm.community_id=c.id AND cm.user_id=?) AS my_role
+      FROM communities c WHERE c.status='active' AND (c.visibility='public' OR EXISTS(SELECT 1 FROM community_members x WHERE x.community_id=c.id AND x.user_id=? AND x.status='active'))
+      AND (?='' OR c.name LIKE '%'||?||'%' OR c.description LIKE '%'||?||'%' OR c.slug LIKE '%'||?||'%')
+      ORDER BY member_count DESC,c.created_at DESC LIMIT 40`).bind(me.id,me.id,me.id,q,q,q,q).all();
+    return json({ok:true,communities:rows.results});
+  }
+  if (url.pathname === "/v1/communities" && method === "POST") {
+    const b=await body(req);if(!b)return fail("INVALID_INPUT","Invalid community details.",400);
+    const name=text(b.name,60),description=text(b.description,500),visibility=b.visibility==="private"?"private":"public";
+    const slug=text(b.slug||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""),40).toLowerCase();
+    if(name.length<3||slug.length<3||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return fail("INVALID_INPUT","Use a community name of at least 3 characters and a valid URL slug.",400);
+    if(await overSocialLimit(env,me.id,"community-create",3,3600))return fail("RATE_LIMITED","You can create up to 3 communities per hour.",429);
+    const communityId=id();
+    try{
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO communities(id,slug,name,description,visibility,owner_id) VALUES(?,?,?,?,?,?)").bind(communityId,slug,name,description,visibility,me.id),
+        env.DB.prepare("INSERT INTO community_members(community_id,user_id,role,status) VALUES(?,?,'owner','active')").bind(communityId,me.id)
+      ]);
+    }catch{return fail("SLUG_UNAVAILABLE","That community address is already in use.",409);}
+    return json({ok:true,community:{id:communityId,slug,name,description,visibility,role:"owner",membership_status:"active"}},201);
+  }
+  const communityMatch=/^\\/v1\\/communities\\/([a-z0-9-]+)(?:\\/(join|leave|posts|members))?$/.exec(url.pathname);
+  if(communityMatch){
+    const slug=communityMatch[1],action=communityMatch[2]||"";
+    const community=await env.DB.prepare("SELECT id,slug,name,description,visibility,owner_id,created_at FROM communities WHERE slug=? AND status='active'").bind(slug).first<{id:string;slug:string;name:string;description:string;visibility:string;owner_id:string;created_at:string}>();
+    if(!community)return fail("NOT_FOUND","Community not found.",404);
+    const membership=await env.DB.prepare("SELECT role,status FROM community_members WHERE community_id=? AND user_id=?").bind(community.id,me.id).first<{role:string;status:string}>();
+    if(community.visibility==="private"&&membership?.status!=="active"&&action!=="join")return fail("NOT_FOUND","Community not found.",404);
+    if(action==="join"&&method==="POST"){
+      if(membership?.status==="banned")return fail("COMMUNITY_BANNED","You cannot join this community.",403);
+      const status=community.visibility==="private"?"pending":"active";
+      await env.DB.prepare("INSERT INTO community_members(community_id,user_id,role,status) VALUES(?,?,'member',?) ON CONFLICT(community_id,user_id) DO UPDATE SET status=CASE WHEN community_members.status='banned' THEN 'banned' ELSE excluded.status END").bind(community.id,me.id,status).run();
+      const current=await env.DB.prepare("SELECT status FROM community_members WHERE community_id=? AND user_id=?").bind(community.id,me.id).first<{status:string}>();
+      return json({ok:true,membership_status:current?.status||status});
+    }
+    if(action==="leave"&&method==="POST"){
+      if(membership?.role==="owner")return fail("OWNER_CANNOT_LEAVE","Transfer ownership before leaving this community.",409);
+      await env.DB.prepare("DELETE FROM community_members WHERE community_id=? AND user_id=?").bind(community.id,me.id).run();
+      return json({ok:true,left:true});
+    }
+    if(action==="members"&&method==="GET"){
+      if(membership?.status!=="active")return fail("FORBIDDEN","Join this community to view its members.",403);
+      const members=await env.DB.prepare(`SELECT p.username,p.display_name,p.avatar_asset_id,cm.role,cm.joined_at
+        FROM community_members cm JOIN profiles p ON p.user_id=cm.user_id
+        WHERE cm.community_id=? AND cm.status='active' ORDER BY CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'moderator' THEN 2 ELSE 3 END,cm.joined_at LIMIT 100`).bind(community.id).all();
+      return json({ok:true,members:members.results});
+    }
+    if(action==="posts"&&method==="GET"){
+      if(membership?.status!=="active")return fail("FORBIDDEN","Join this community to view its posts.",403);
+      const posts=await env.DB.prepare(`SELECT p.id,p.body,p.published_at,p.author_id,pr.username,pr.display_name,pr.avatar_asset_id,
+        (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
+        (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
+        (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
+        EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
+        EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
+        FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.community_id=? AND p.status='published'
+        AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))
+        ORDER BY p.published_at DESC LIMIT ?`).bind(me.id,me.id,community.id,me.id,me.id,params(url)).all();
+      return json({ok:true,community,posts:posts.results});
+    }
+    if(!action&&method==="GET")return json({ok:true,community,membership_status:membership?.status||null,my_role:membership?.role||null,member_count:await env.DB.prepare("SELECT COUNT(*) AS count FROM community_members WHERE community_id=? AND status='active'").bind(community.id).first("count")});
+  }
+
   if (url.pathname === "/v1/creator/analytics" && method === "GET") {
     const summary = await env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM posts WHERE author_id=? AND status='published') AS posts,
