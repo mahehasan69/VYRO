@@ -309,19 +309,20 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (Array.isArray(b.media_ids) && mediaIds.length !== b.media_ids.length) return fail("INVALID_INPUT","Invalid media selection.",400);
     if (mediaIds.length > 4) return fail("INVALID_INPUT","A post can contain up to four images.",400);
     if (!["public", "followers", "private"].includes(visibility)) return fail("INVALID_INPUT", "Invalid post visibility.", 400);
-    if (!(env.CISS_REVIEWER_EMAILS||"").trim()) return fail("MODERATION_NOT_CONFIGURED","Publishing is paused until the VYRO moderation reviewer is configured.",503);
+    const restriction = await env.DB.prepare("SELECT expires_at FROM user_restrictions WHERE user_id=? AND julianday(expires_at)>julianday('now') ORDER BY expires_at DESC LIMIT 1").bind(me.id).first<{expires_at:string}>();
+    if (restriction) return fail("POSTING_RESTRICTED","Your posting access is temporarily restricted until "+restriction.expires_at+". You can still browse VYRO and appeal a moderation decision.",403);
     if (mediaIds.length) {
       const owned = await env.DB.prepare("SELECT COUNT(*) AS total FROM media_assets WHERE owner_id=? AND status='ready' AND media_type IN ('image','video') AND id IN ("+mediaIds.map(()=>"?").join(",")+")").bind(me.id,...mediaIds).first<{total:number}>();
       if ((owned?.total||0)!==mediaIds.length) return fail("INVALID_MEDIA","One or more selected images are unavailable.",400);
     }
-    const postId = id(), caseId = id(), postType=mediaIds.length?"media":"text";
+    const postId = id(), queueId = id(), postType=mediaIds.length?"media":"text";
     const statements = [
-      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,?,?,'limited',NULL)").bind(postId,me.id,content,postType,visibility),
-      env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId,postId)
+      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,?,?,'published',datetime('now'))").bind(postId,me.id,content,postType,visibility),
+      env.DB.prepare("INSERT INTO moderation_bot_queue(id,post_id) VALUES(?,?)").bind(queueId,postId)
     ];
     mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
     await env.DB.batch(statements);
-    return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, visibility, status:"limited", post_type:postType, media_ids:mediaIds, createdAt: new Date().toISOString() } }, 201);
+    return json({ ok: true, moderation_status:"published_scanning", post: { id: postId, body: content, visibility, status:"published", post_type:postType, media_ids:mediaIds, createdAt: new Date().toISOString() } }, 201);
   }
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
