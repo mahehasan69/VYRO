@@ -125,7 +125,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(*) FROM reports r2 WHERE r2.post_id=p.id AND r2.status IN ('submitted','triaged','in_review')) AS open_report_count
       FROM moderation_cases c JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
       LEFT JOIN reports r ON r.id=c.report_id
-      WHERE c.status IN ('open','reviewing') ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
+      WHERE c.status IN ('open','reviewing') AND p.status NOT IN ('removed','deleted') ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
     return json({ok:true,cases:rows.results});
   }
   if (url.pathname === "/v1/moderation/my-cases" && method === "GET") {
@@ -170,6 +170,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       env.DB.prepare("UPDATE appeals SET status=?,reviewer_id=?,outcome_reason=?,resolved_at=datetime('now') WHERE id=?").bind(decision,me.id,reason,item.id),
       env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"approve":"remove",reason,item.case_id),
       env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="overturned"?"published":"removed",decision==="overturned"?"published":"removed",item.post_id),
+      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing')").bind(decision==="overturned"?"approve":"remove",reason,item.post_id),
+      env.DB.prepare("UPDATE reports SET status=? WHERE post_id=? AND status IN ('submitted','triaged','in_review')").bind(decision==="overturned"?"dismissed":"resolved",item.post_id),
       env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.case_id,me.id,decision==="overturned"?"restore_content":"remove_content",reason),
       env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),item.appellant_id,me.id,item.post_id)
     ]);
@@ -187,8 +189,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const owner = await env.DB.prepare("SELECT author_id FROM posts WHERE id=?").bind(item.post_id).first<{author_id:string}>();
     const statements = [
       env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="approve"?"published":"removed",decision==="approve"?"published":"removed",item.post_id),
-      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision,reason,item.id),
-      env.DB.prepare("UPDATE reports SET status=? WHERE id=(SELECT report_id FROM moderation_cases WHERE id=?)").bind(decision==="approve"?"dismissed":"resolved",item.id),
+      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing','appealed')").bind(decision,reason,item.post_id),
+      env.DB.prepare("UPDATE reports SET status=? WHERE post_id=? AND status IN ('submitted','triaged','in_review')").bind(decision==="approve"?"dismissed":"resolved",item.post_id),
       env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.id,me.id,action,reason)
     ];
     if(owner?.author_id && owner.author_id!==me.id) statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)").bind(id(),owner.author_id,me.id,item.post_id));
