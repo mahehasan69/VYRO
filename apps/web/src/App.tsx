@@ -253,7 +253,8 @@ type DirectMessage = {id:string;sender_id:string;body:string;created_at:string;r
 type AnalyticsData = {posts:number;views:number;impressions:number;likes:number;comments:number;followers:number;engagementRate:number};
 type AnalyticsDay = {day:string;impressions:number;views:number;likes:number;comments:number};
 type PublicProfile = ProfileData & {following_me?:number;is_following?:number};
-type Creator = {username:string;display_name:string;bio:string;avatar_asset_id?:string|null;followers:number;following:number};\ntype BlockedAccount = {blocked_id:string;username:string;display_name:string;created_at:string};
+type Creator = {username:string;display_name:string;bio:string;avatar_asset_id?:string|null;followers:number;following:number};
+type BlockedAccount = {blocked_id:string;username:string;display_name:string;created_at:string};
 type ProfileData = {username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number;followers:number;following:number;posts:number};
 function NetworkShell({user,onLogout}:{user:User;onLogout:()=>void}) {
   const [active,setActive]=useState("Home"),[tab,setTab]=useState("for-you"),[posts,setPosts]=useState<Post[]>([]),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[query,setQuery]=useState(""),[creators,setCreators]=useState<Creator[]>([]);
