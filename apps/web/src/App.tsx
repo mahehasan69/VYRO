@@ -21,7 +21,7 @@ async function request(path: string, body?: unknown, token?: string, methodOverr
     response = await fetch(API + path, {
       method,
       credentials: "include",
-      headers: { Accept: "application/json", "X-VYRO-REQUEST": "1", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
+      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch (error) {
