@@ -72,8 +72,7 @@ async function applyViolation(env: Env, post: PostRow, reason: string) {
     env.DB.prepare("UPDATE posts SET status='removed',updated_at=datetime('now') WHERE id=?").bind(post.id),
     env.DB.prepare("INSERT INTO user_restrictions(id,user_id,case_id,reason,expires_at) VALUES(?,?,?,?,datetime('now',?))").bind(restrictionId, post.author_id, caseId, reason, "+" + hours + " hours"),
     env.DB.prepare("INSERT INTO moderation_actions(id,case_id,action,reason) VALUES(?,?,'remove_content',?)").bind(uid(), caseId, reason),
-    env.DB.prepare("INSERT INTO moderation_actions(id,case_id,action,reason) VALUES(?,?,'suspend_account',?)").bind(uid(), caseId, "Temporary posting restriction for " + hours + " hours. " + reason),
-    env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,NULL,'moderation',?)").bind(uid(), post.author_id, post.id)
+    env.DB.prepare("INSERT INTO moderation_actions(id,case_id,action,reason) VALUES(?,?,'suspend_account',?)").bind(uid(), caseId, "Temporary posting restriction for " + hours + " hours. " + reason)
   ]);
 }
 
