@@ -1,5 +1,6 @@
 import { handleAuth } from "./auth";
 import { handleSocial } from "./social";
+import { runModerationBatch } from "./moderation-bot";
 
 export interface Env {
   DB: D1Database;
@@ -12,6 +13,7 @@ export interface Env {
   RESEND_FROM?: string;
   PUBLIC_APP_URL?: string;
   CISS_REVIEWER_EMAILS?: string;
+  AI?: Ai;
 }
 
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -85,5 +87,8 @@ export default {
     }
 
     return withSecurity(response, cors);
+  },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runModerationBatch(env, 5));
   },
 };
