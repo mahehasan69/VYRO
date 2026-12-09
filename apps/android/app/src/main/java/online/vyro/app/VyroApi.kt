@@ -1,0 +1,47 @@
+package online.vyro.app
+
+import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+class VyroApi(context: Context) {
+    private val cookies = PersistentCookieJar(context)
+    private val client = OkHttpClient.Builder().cookieJar(cookies)
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS).build()
+    private val baseUrl = BuildConfig.VYRO_API_BASE_URL.trimEnd('/')
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private fun call(path: String, method: String = "GET", payload: JSONObject? = null): JSONObject {
+        val builder = Request.Builder().url(baseUrl + path).header("Accept", "application/json")
+        if (method == "POST") builder.post((payload ?: JSONObject()).toString().toRequestBody(jsonType))
+        else if (method == "DELETE") builder.delete() else builder.get()
+        client.newCall(builder.build()).execute().use { response ->
+            val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                val message = data.optJSONObject("error")?.optString("message")
+                    ?.takeIf { it.isNotBlank() } ?: ("VYRO request failed (" + response.code + ").")
+                throw IOException(message)
+            }
+            return data
+        }
+    }
+
+    fun login(email: String, password: String) =
+        call("/v1/auth/login", "POST", JSONObject().put("email", email.trim()).put("password", password))
+    fun currentUser() = call("/v1/auth/me")
+    fun feed(): List<JSONObject> {
+        val items: JSONArray = call("/v1/feed?tab=for-you&limit=20").optJSONArray("posts") ?: JSONArray()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+    }
+    fun logout() {
+        runCatching { call("/v1/auth/logout", "POST") }
+        cookies.clear()
+    }
+}
