@@ -243,7 +243,7 @@ describe("VYRO media lifecycle", () => {
     });
     const { handleSocial } = await import("../src/social");
     const response = await handleSocial(request, env, new URL(request.url));
-    expect(response?.status).toBe(403);
+    expect(response?.status).toBe(404);
     expect(batched).toHaveLength(0);
   });
 
