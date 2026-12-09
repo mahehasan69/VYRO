@@ -131,6 +131,7 @@ describe("VYRO media lifecycle", () => {
   async function authToken() { return "m".repeat(40); }
   function mediaEnv(options: { attached?: boolean; postOwner?: string; postStatus?: string; mediaCount?: number } = {}) {
     const writes: Array<{ sql: string; values: unknown[] }> = [];
+    const batched: Array<Array<{ sql: string; values?: unknown[] }>> = [];
     const puts: string[] = [];
     const deletes: string[] = [];
     const db = {
@@ -154,13 +155,14 @@ describe("VYRO media lifecycle", () => {
           async all() { return { results: [] }; },
         };
       },
+      async batch(statements: Array<{ sql: string; values?: unknown[] }>) { batched.push(statements); return []; },
     };
     const MEDIA = {
       async put(key: string) { puts.push(key); },
       async delete(key: string) { deletes.push(key); },
       async get() { return null; },
     };
-    return { env: { DB: db as unknown as D1Database, MEDIA: MEDIA as unknown as R2Bucket, APP_ENV: "test", ALLOWED_ORIGINS: "" } as Env, writes, puts, deletes };
+    return { env: { DB: db as unknown as D1Database, MEDIA: MEDIA as unknown as R2Bucket, APP_ENV: "test", ALLOWED_ORIGINS: "" } as Env, writes, batched, puts, deletes };
   }
 
   it("stores only signature-validated image uploads in private R2 keys", async () => {
