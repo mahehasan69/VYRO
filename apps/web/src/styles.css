@@ -314,3 +314,5 @@
 .mobile-nav{overflow-x:auto;grid-template-columns:repeat(6,minmax(0,1fr))}
 .mobile-nav button{min-width:0;white-space:nowrap;font-size:10px}
 @media(max-width:600px){.interest-panel{padding:15px}.shorts-feed{grid-template-columns:1fr}.short-video-stage{aspect-ratio:9/15;max-height:68vh}.short-video-player{max-height:68vh}.mobile-nav{gap:2px;padding-left:4px;padding-right:4px}.mobile-nav button{padding-left:2px;padding-right:2px}}
+
+/* Build marker: full-platform staging milestone 3–7. */
