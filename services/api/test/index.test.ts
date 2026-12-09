@@ -128,10 +128,7 @@ describe("VYRO report moderation pipeline", () => {
 
 describe("VYRO media lifecycle", () => {
   const testUser = { id: "creator-id", email: "creator@example.com", username: "creator", display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1 };
-  async function authToken() {
-    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("m".repeat(40))));
-    return "m".repeat(40);
-  }
+  async function authToken() { return "m".repeat(40); }
   function mediaEnv(options: { attached?: boolean } = {}) {
     const writes: Array<{ sql: string; values: unknown[] }> = [];
     const puts: string[] = [];
