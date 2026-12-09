@@ -213,15 +213,16 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (action === "comments" && method === "POST") {
       const b = await body(req), comment = text(b?.body, 1200);
       const parentId = text(b?.parentId, 64);
+      let notificationRecipient = post.author_id;
       if (!comment) return fail("INVALID_INPUT", "Comment cannot be empty.", 400);
       if (parentId) {
         const parent = await env.DB.prepare("SELECT id,parent_id,author_id FROM comments WHERE id=? AND post_id=? AND status='visible'").bind(parentId, postId).first<{id:string;parent_id:string|null;author_id:string}>();
         if (!parent) return fail("NOT_FOUND", "The comment you're replying to is no longer available.", 404);
         if (parent.parent_id) return fail("INVALID_INPUT", "Replies can only be made to a comment, not another reply.", 400);
+        notificationRecipient = parent.author_id;
       }
       const commentId = id();
       await env.DB.prepare("INSERT INTO comments(id,post_id,author_id,parent_id,body) VALUES(?,?,?,?,?)").bind(commentId, postId, me.id, parentId || null, comment).run();
-      const notificationRecipient = parentId ? parent?.author_id : post.author_id;
       if (notificationRecipient && notificationRecipient !== me.id) {
         await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id,comment_id) VALUES(?,?,?,?,?,?)").bind(id(),notificationRecipient,me.id,parentId ? "reply" : "comment",postId,commentId).run();
       }
