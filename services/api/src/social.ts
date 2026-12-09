@@ -343,6 +343,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (action === "media" && method === "PUT") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only change media on your own posts.", 403);
+      if (post.status !== "published" && post.status !== "limited") return fail("NOT_FOUND", "Post not found.", 404);
       const b = await body(req);
       if (!b || !Array.isArray(b.media_ids)) return fail("INVALID_BODY", "media_ids must be an array.", 400);
       const mediaIds = b.media_ids.filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v));
@@ -354,6 +355,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
           .bind(me.id,...mediaIds).first<{total:number}>();
         if ((owned?.total||0) !== mediaIds.length) return fail("INVALID_MEDIA", "One or more selected media files are unavailable.", 400);
       }
+      const previous = await env.DB.prepare("SELECT m.id,m.object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
+        .bind(postId).all<{id:string;object_key:string}>();
       const statements = [env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)];
       if (post.status === "published") {
         statements.unshift(
@@ -363,7 +366,20 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       }
       mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
       await env.DB.batch(statements);
-      return json({ok:true,media_ids:mediaIds,moderation_status:post.status==="published"?"pending_review":"pending_review"});
+      if (env.MEDIA) {
+        for (const oldMedia of previous.results) {
+          if (mediaIds.includes(oldMedia.id)) continue;
+          const orphan = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
+            WHERE m.id=? AND m.owner_id=? AND m.status='ready'
+            AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id)
+            AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
+            RETURNING object_key`).bind(oldMedia.id,me.id).first<{object_key:string}>();
+          if (orphan) {
+            try { await env.MEDIA.delete(orphan.object_key); } catch { /* Deleted metadata prevents further reads; retry is available via DELETE /v1/media/:id. */ }
+          }
+        }
+      }
+      return json({ok:true,media_ids:mediaIds,moderation_status:"pending_review"});
     }
     if (!action && method === "PATCH") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
