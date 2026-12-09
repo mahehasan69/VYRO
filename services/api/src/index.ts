@@ -27,11 +27,11 @@ function corsHeaders(request: Request, env: Env): Headers {
   const origin = request.headers.get("Origin");
   const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map((v) => v.trim()).filter(Boolean);
   // Cloudflare Pages gives each deployment a unique subdomain
-  // (for example: <deployment-id>.vyro-404.pages.dev). Allow only
-  // HTTPS origins belonging to this exact Pages project, in addition
-  // to the explicitly configured production origins.
+  // (for example: <deployment-id>.vyro-staging.pages.dev). Allow only
+  // HTTPS origins belonging to this staging Pages project, in addition
+  // to the explicitly configured origins above.
   const isVyroPagesDeployment =
-    !!origin && /^https:\/\/[a-z0-9-]+\.vyro-404\.pages\.dev$/i.test(origin);
+    !!origin && /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin);
   if (origin && (allowed.includes(origin) || isVyroPagesDeployment)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Vary", "Origin");
