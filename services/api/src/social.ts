@@ -256,7 +256,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
     const limit = params(url);
-    const rows = await env.DB.prepare(`SELECT p.id,p.body,COALESCE(p.published_at,p.created_at) AS published_at,p.status,pr.username,pr.display_name,pr.avatar_asset_id,
+    const rows = await env.DB.prepare(`SELECT p.id,p.body,COALESCE(p.published_at,p.created_at) AS published_at,p.status,pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
@@ -273,7 +273,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const before = text(url.searchParams.get("before"), 64);
     const followClause = tab === "following" ? "AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id)" : "";
     const rows = await env.DB.prepare(`SELECT p.id,p.body,p.post_type,p.visibility,p.published_at,p.author_id,
-      pr.username,pr.display_name,pr.avatar_asset_id,
+      pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
       (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
