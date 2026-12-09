@@ -316,3 +316,28 @@
 @media(max-width:600px){.interest-panel{padding:15px}.shorts-feed{grid-template-columns:1fr}.short-video-stage{aspect-ratio:9/15;max-height:68vh}.short-video-player{max-height:68vh}.mobile-nav{gap:2px;padding-left:4px;padding-right:4px}.mobile-nav button{padding-left:2px;padding-right:2px}}
 
 /* Build marker: full-platform staging milestone 3–7. */
+
+/* VYRO Communities */
+.mobile-nav{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media(max-width:600px){.mobile-nav button{font-size:9px}}
+.communities-page{max-width:1040px}
+.community-create-card{display:grid;gap:13px;margin:24px 0 30px;padding:20px;border:1px solid var(--line,#303344);border-radius:18px;background:linear-gradient(145deg,rgba(85,214,194,.09),rgba(17,19,29,.94))}
+.community-create-card h3,.community-discovery-heading h3{margin:5px 0}
+.community-create-card p{margin:5px 0 0;color:var(--muted,#9da3b4)}
+.community-create-card label{display:grid;gap:7px;color:var(--muted,#aeb3c2);font-size:13px}
+.community-create-card input,.community-create-card textarea,.community-create-card select,.community-create-actions select{width:100%;min-width:0;padding:12px 13px;border:1px solid var(--line,#343848);border-radius:11px;background:#10131d;color:#f2f4fa;font:inherit}
+.community-create-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.community-create-actions select{width:auto;max-width:100%}
+.community-discovery-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:24px 0 14px;flex-wrap:wrap}
+.community-discovery-heading .search-form{margin:0;max-width:420px}
+.community-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.community-card{min-width:0;padding:18px;border:1px solid var(--line,#303344);border-radius:17px;background:var(--panel,#11141e)}
+.community-card-top,.community-card-footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.community-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:rgba(85,214,194,.14);color:#75e4d4;font-size:20px;font-weight:800}
+.community-privacy,.community-slug{color:var(--muted,#9098aa);font-size:10px;letter-spacing:.12em}
+.community-card h3{margin:16px 0 7px;font-size:18px}
+.community-card>p{min-height:42px;margin:0 0 16px;color:var(--muted,#aeb3c2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.community-card-footer{padding-top:12px;border-top:1px solid var(--line,#292d3a)}
+.community-card-footer small{color:var(--muted,#aeb3c2)}
+.community-member-state{color:#76d9c9;font-size:12px}
+.community-slug{display:block;margin-top:12px;letter-spacing:.03em}
