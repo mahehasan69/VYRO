@@ -32,10 +32,33 @@ async function overSocialLimit(env: Env, userId: string, action: string, maximum
   return !row || row.request_count > maximum;
 }
 const blockedSql = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))";
+const b64url=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+const unb64url=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-v.length%4)%4)),x=>x.charCodeAt(0));
+async function mediaSig(payload:string,secret:string){const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",k,enc.encode(payload))));}
+async function mediaSigValid(payload:string,sig:string,secret:string){try{const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);return await crypto.subtle.verify("HMAC",k,unb64url(sig),enc.encode(payload));}catch{return false;}}
+async function mediaAccess(env:Env,id:string,viewerId:string,reviewer:boolean){return env.DB.prepare(`SELECT m.object_key,m.mime_type,m.media_type,m.thumbnail_object_key,m.thumbnail_mime_type FROM media_assets m WHERE m.id=? AND m.status='ready' AND (EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id) OR EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.media_id=m.id AND ((p.status='published' AND (p.visibility='public' OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id)) OR (p.visibility='private' AND p.author_id=?)) OR p.author_id=? OR ?=1)))`).bind(id,viewerId,viewerId,viewerId,reviewer?1:0).first<{object_key:string;mime_type:string;media_type:string;thumbnail_object_key:string|null;thumbnail_mime_type:string|null}>();}
+async function streamVideo(req:Request,env:Env,id:string,token:string){
+ if(!env.MEDIA||!env.AUTH_PEPPER)return fail("MEDIA_UNAVAILABLE","Video streaming is not configured.",503);
+ const [payload,sig]=token.split(".");if(!payload||!sig||!await mediaSigValid(payload,sig,env.AUTH_PEPPER))return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);
+ let claim:{id:string;viewer:string;reviewer:boolean;exp:number};try{claim=JSON.parse(new TextDecoder().decode(unb64url(payload)));}catch{return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);}
+ if(claim.id!==id||!claim.viewer||!Number.isInteger(claim.exp)||claim.exp<Math.floor(Date.now()/1000))return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);
+ const asset=await mediaAccess(env,id,claim.viewer,claim.reviewer===true);if(!asset||asset.media_type!=="video")return fail("NOT_FOUND","Video not found or no longer available.",404);
+ const head=await env.MEDIA.head(asset.object_key);if(!head)return fail("NOT_FOUND","Video not found.",404);
+ const size=head.size,range=req.headers.get("Range"),headers=new Headers({"Content-Type":asset.mime_type,"Accept-Ranges":"bytes","Cache-Control":"private, max-age=60","ETag":head.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"});
+ if(!range){const obj=await env.MEDIA.get(asset.object_key);if(!obj)return fail("NOT_FOUND","Video not found.",404);headers.set("Content-Length",String(size));return new Response(obj.body,{status:200,headers});}
+ const m=/^bytes=(\\d*)-(\\d*)$/.exec(range.trim());if(!m||range.includes(",")){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
+ let start:number,end:number;if(m[1]===""){const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}start=Math.max(0,size-suffix);end=size-1;}else{start=Number(m[1]);end=m[2]===""?size-1:Number(m[2]);}
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
+ end=Math.min(end,size-1);const length=end-start+1,obj=await env.MEDIA.get(asset.object_key,{range:{offset:start,length}});if(!obj)return fail("NOT_FOUND","Video not found.",404);
+ headers.set("Content-Range",`bytes ${start}-${end}/${size}`);headers.set("Content-Length",String(length));return new Response(obj.body,{status:206,headers});
+}
+
 
 export async function handleSocial(req: Request, env: Env, url: URL): Promise<Response | null> {
   if (!url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1/auth/") || url.pathname === "/v1/health" || url.pathname === "/v1/ready") return null;
   const method = req.method;
+  const streamMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream$/.exec(url.pathname);
+  if(streamMatch&&method==="GET")return streamVideo(req,env,streamMatch[1],url.searchParams.get("token")||"");
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
