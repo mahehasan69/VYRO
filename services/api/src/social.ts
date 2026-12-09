@@ -341,6 +341,61 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, posts: rows.results });
   }
 
+  if (url.pathname === "/v1/discovery/interests" && method === "GET") {
+    const rows = await env.DB.prepare(`SELECT i.slug,i.label,CASE WHEN ui.user_id IS NULL THEN 0 ELSE 1 END AS selected
+      FROM interests i LEFT JOIN user_interests ui ON ui.interest_id=i.id AND ui.user_id=?
+      WHERE i.active=1 ORDER BY i.label COLLATE NOCASE`).bind(me.id).all();
+    return json({ok:true, interests:rows.results});
+  }
+  if (url.pathname === "/v1/discovery/interests" && method === "PUT") {
+    const b=await body(req); if(!b||!Array.isArray(b.slugs))return fail("INVALID_INPUT","Send an array of interest slugs.",400);
+    const slugs=[...new Set(b.slugs.filter((v):v is string=>typeof v==="string").map(v=>v.trim().toLowerCase()).filter(Boolean))].slice(0,12);
+    if(slugs.length!==b.slugs.length)return fail("INVALID_INPUT","Choose up to 12 valid interests.",400);
+    const valid=await env.DB.prepare("SELECT COUNT(*) AS total FROM interests WHERE active=1 AND slug IN ("+slugs.map(()=>"?").join(",")+")").bind(...slugs).first<{total:number}>();
+    if((valid?.total||0)!==slugs.length)return fail("INVALID_INPUT","One or more interests are unavailable.",400);
+    const statements=[env.DB.prepare("DELETE FROM user_interests WHERE user_id=? AND source='user'").bind(me.id),
+      ...slugs.map(slug=>env.DB.prepare(`INSERT INTO user_interests(user_id,interest_id,weight,source) SELECT ?,id,1,'user' FROM interests WHERE slug=? AND active=1
+        ON CONFLICT(user_id,interest_id) DO UPDATE SET weight=1,source='user',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(me.id,slug))];
+    await env.DB.batch(statements);
+    return json({ok:true,selected:slugs});
+  }
+  if (url.pathname === "/v1/discovery/creators" && method === "GET") {
+    const rows=await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,
+      (SELECT COUNT(*) FROM follows f WHERE f.creator_id=p.user_id) AS followers,
+      EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.user_id) AS following,
+      (SELECT COUNT(*) FROM posts po WHERE po.author_id=p.user_id AND po.status='published') AS posts
+      FROM profiles p JOIN users u ON u.id=p.user_id
+      WHERE p.user_id<>? AND p.discoverable=1 AND u.status='active'
+      AND NOT EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.user_id)
+      AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=?))
+      ORDER BY (CASE WHEN EXISTS(SELECT 1 FROM posts po WHERE po.author_id=p.user_id AND po.status='published' AND julianday(po.published_at)>julianday('now','-14 days')) THEN 30 ELSE 0 END)
+        + (1.0/(1+(SELECT COUNT(*) FROM follows f WHERE f.creator_id=p.user_id))*20)
+        + (SELECT COUNT(*) FROM user_interests ui JOIN interests i ON i.id=ui.interest_id WHERE ui.user_id=? AND (lower(p.bio) LIKE '%'||lower(i.slug)||'%' OR lower(p.bio) LIKE '%'||lower(i.label)||'%'))*5 DESC,
+      followers ASC LIMIT 24`).bind(me.id,me.id,me.id,me.id,me.id,me.id).all();
+    return json({ok:true,creators:rows.results});
+  }
+  if (url.pathname === "/v1/shorts" && method === "GET") {
+    const limit=params(url), before=text(url.searchParams.get("before"),64);
+    const rows=await env.DB.prepare(`SELECT p.id,p.body,p.post_type,p.visibility,p.published_at,p.author_id,
+      pr.username,pr.display_name,pr.avatar_asset_id,
+      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' AND m.media_type='video' ORDER BY pm.position) AS media,
+      (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
+      (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count,
+      (SELECT COUNT(DISTINCT re.user_id) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='view' AND re.user_id<>p.author_id) AS view_count,
+      EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
+      EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
+      FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
+      WHERE p.status='published' AND p.visibility='public' AND ${blockedSql}
+      AND EXISTS(SELECT 1 FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.media_type='video' AND m.status='ready')
+      AND NOT EXISTS(SELECT 1 FROM user_feedback uf WHERE uf.user_id=? AND uf.post_id=p.id AND uf.feedback_type IN ('hide','not_interested'))
+      AND (?='' OR p.published_at<?)
+      ORDER BY (SELECT COUNT(*) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) ASC,p.published_at DESC LIMIT ?`)
+      .bind(me.id,me.id,me.id,me.id,me.id,me.id,before,before,limit).all();
+    const items=rows.results as Record<string,unknown>[];
+    if(items.length)await env.DB.batch(items.map(p=>env.DB.prepare("INSERT INTO ranking_events(id,user_id,post_id,event_type) VALUES(?,?,?,'impression')").bind(id(),me.id,p.id)));
+    return json({ok:true,posts:items,nextCursor:items.length===limit?items[items.length-1].published_at:null});
+  }
+
   if (url.pathname === "/v1/feed" && method === "GET") {
     const limit = params(url), tab = url.searchParams.get("tab") === "following" ? "following" : "for-you";
     const before = text(url.searchParams.get("before"), 64);
@@ -360,10 +415,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       AND (p.visibility='public' OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f3 WHERE f3.follower_id=? AND f3.creator_id=p.author_id)))
       AND NOT EXISTS(SELECT 1 FROM user_feedback uf WHERE uf.user_id=? AND uf.post_id=p.id AND uf.feedback_type IN ('hide','not_interested'))
       ${followClause} ${before ? "AND p.published_at < ?" : ""}
-      ORDER BY ${tab === "following" ? "p.published_at DESC" : "(CASE WHEN EXISTS(SELECT 1 FROM follows fx WHERE fx.follower_id=? AND fx.creator_id=p.author_id) THEN 100 ELSE 0 END) + (1.0/(1+recent_impressions)) DESC, p.published_at DESC"}
+      ORDER BY ${tab === "following" ? "p.published_at DESC" : "(CASE WHEN EXISTS(SELECT 1 FROM follows fx WHERE fx.follower_id=? AND fx.creator_id=p.author_id) THEN 100 ELSE 0 END) + (SELECT COUNT(*) FROM user_interests ui JOIN interests i ON i.id=ui.interest_id WHERE ui.user_id=? AND (lower(p.body) LIKE '%#'||lower(i.slug)||'%' OR lower(p.body) LIKE '%'||lower(i.label)||'%'))*8 + (1.0/(1+recent_impressions))*20 + (CASE WHEN julianday(p.published_at)>julianday('now','-7 days') THEN 8 ELSE 0 END) DESC, p.published_at DESC"}
       LIMIT ?`).bind(
         me.id, me.id, me.id, me.id, me.id, me.id, me.id,
-        ...(tab === "following" ? [me.id] : [me.id]),
+        ...(tab === "following" ? [me.id] : [me.id, me.id]),
         ...(before ? [before] : []), limit
       ).all();
     const feedItems = rows.results as Record<string, unknown>[];
