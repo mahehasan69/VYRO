@@ -261,3 +261,18 @@
 .comment-remove {
   color: #d47b86;
 }
+
+
+.profile-social-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+@media (max-width: 560px) {
+  .profile-social-controls {
+    width: 100%;
+  }
+  .profile-social-controls > button {
+    flex: 1;
+  }
+}
