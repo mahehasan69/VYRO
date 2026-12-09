@@ -63,8 +63,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
   const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
-  const thumbnailMatch=/^\/v1\/media\/([0-9a-f-]{36})\\/thumbnail$/.exec(url.pathname);
-  const streamUrlMatch=/^\/v1\/media\/([0-9a-f-]{36})\\/stream-url$/.exec(url.pathname);
+  const thumbnailMatch=/^\/v1\/media\/([0-9a-f-]{36})\/thumbnail$/.exec(url.pathname);
+  const streamUrlMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream-url$/.exec(url.pathname);
   if(mediaMatch&&method==="DELETE"){
     if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
     const eligible=`m.id=? AND m.owner_id=? AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id) AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`;
