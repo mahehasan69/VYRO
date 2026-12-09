@@ -2,6 +2,12 @@ name: Deploy VYRO Staging API
 
 on:
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Development branch to deploy to staging only'
+        required: true
+        default: 'upgrade/complete-platform-3-7-2026-12-09'
+        type: string
 
 permissions:
   contents: read
@@ -15,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: upgrade/real-social-interactions-2026-12-09
+          ref: ${{ inputs.source_ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
