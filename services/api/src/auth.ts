@@ -235,7 +235,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
   if(path==="/v1/auth/me" && method==="GET") {
     const session = sessionFromRequest(req); if(!session)return error("UNAUTHENTICATED","Sign in to continue.",401);
     const u=await env.DB.prepare("SELECT u.id,u.email,u.email_verified_at,p.username,p.display_name FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(await digest(session)).first();
-    if(!u)return error("UNAUTHENTICATED","Sign in to continue.",401); return json({ok:true,user:u});
+    if(!u)return error("UNAUTHENTICATED","Sign in to continue.",401); return json({ok:true,user:u},200,{"Set-Cookie":cookieHeader(session,30*86400)});
   }
   if(path==="/v1/auth/logout" && method==="POST") {
     const session = sessionFromRequest(req);
