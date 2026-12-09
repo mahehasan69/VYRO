@@ -276,3 +276,21 @@
     flex: 1;
   }
 }
+
+
+/* Full-screen post image viewer */
+.post-image-open{position:relative;display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden}
+.post-image-open .post-media-image{width:100%;height:100%;display:block}
+.post-image-open>span{position:absolute;right:10px;bottom:10px;display:grid;place-items:center;width:34px;height:34px;border:1px solid rgba(255,255,255,.24);border-radius:50%;background:rgba(8,10,18,.72);color:#fff;font-size:20px;opacity:0;transition:opacity .18s ease}
+.post-image-open:hover>span,.post-image-open:focus-visible>span{opacity:1}
+.image-lightbox{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(3,5,10,.97);padding:72px 18px 22px;touch-action:pan-y}
+.image-lightbox-header{position:absolute;z-index:2;top:0;left:0;right:0;min-height:60px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(180deg,rgba(0,0,0,.72),transparent);color:#fff}
+.image-lightbox-header>div{display:flex;align-items:center;gap:8px}
+.image-lightbox-header button{min-width:38px;height:38px;padding:0 10px;border:1px solid rgba(255,255,255,.24);border-radius:10px;background:rgba(255,255,255,.09);color:#fff;font-size:16px}
+.image-lightbox-header button:disabled{opacity:.35}
+.image-lightbox-header .image-lightbox-close{width:42px;height:42px;border-radius:50%;font-size:27px}
+.image-lightbox-stage{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:auto;overscroll-behavior:contain}
+.image-lightbox-stage .image-lightbox-image{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;transform-origin:center center;transition:transform .16s ease;user-select:none;-webkit-user-drag:none}
+.image-lightbox-arrow{position:absolute;z-index:2;top:50%;transform:translateY(-50%);width:46px;height:58px;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:rgba(12,15,24,.72);color:#fff;font-size:38px;line-height:1}
+.image-lightbox-prev{left:12px}.image-lightbox-next{right:12px}
+@media(max-width:600px){.image-lightbox{padding:68px 6px 12px}.image-lightbox-header{padding:8px 10px}.image-lightbox-header button{min-width:34px;height:36px;padding:0 8px}.image-lightbox-arrow{width:34px;height:48px;font-size:30px}.image-lightbox-prev{left:4px}.image-lightbox-next{right:4px}.image-lightbox-stage .image-lightbox-image{max-width:100%;max-height:100%}}
