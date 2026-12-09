@@ -231,6 +231,13 @@ describe("VYRO social interactions", () => {
     expect(response?.status).toBe(200);
     expect(writes.some(x=>x.sql.includes("DELETE FROM blocks WHERE blocker_id=?"))).toBe(true);
   });
+
+  it("records a genuine post view at most once per user per day",async()=>{
+    const {env,writes}=interactionEnv();
+    const response=await send(env,"/v1/posts/"+postId+"/view","POST",{});
+    expect(response?.status).toBe(200);
+    expect(writes.some(x=>x.sql.includes("INSERT INTO ranking_events")&&x.sql.includes("'view'")&&x.sql.includes("NOT EXISTS"))).toBe(true);
+  });
 });
 
 describe("VYRO media lifecycle", () => {
