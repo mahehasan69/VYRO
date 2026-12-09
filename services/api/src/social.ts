@@ -375,6 +375,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const postId = postMatch[1], action = postMatch[2] ?? "", commentId = postMatch[3] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
     if (!post || (post.status !== "published" && post.author_id !== me.id)) return fail("NOT_FOUND", "Post not found.", 404);
+    if (post.author_id === me.id && (action === "media" || method === "PATCH")) {
+      const restriction = await env.DB.prepare("SELECT expires_at FROM user_restrictions WHERE user_id=? AND julianday(expires_at)>julianday('now') ORDER BY expires_at DESC LIMIT 1").bind(me.id).first<{expires_at:string}>();
+      if (restriction) return fail("POSTING_RESTRICTED","Your posting access is temporarily restricted until "+restriction.expires_at+".",403);
+    }
     if (post.status !== "published" && action && action !== "media") return fail("NOT_FOUND", "Post not found.", 404);
     if (post.author_id !== me.id) {
       const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
@@ -401,12 +405,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       const previous = await env.DB.prepare("SELECT m.id,m.object_key,m.thumbnail_object_key FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=?")
         .bind(postId).all<{id:string;object_key:string;thumbnail_object_key:string|null}>();
       const statements = [env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)];
-      if (post.status === "published") {
-        statements.unshift(
-          env.DB.prepare("UPDATE posts SET status='limited',published_at=NULL,updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id),
-          env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(id(),postId)
-        );
-      }
+      statements.unshift(
+        env.DB.prepare("UPDATE posts SET status='published',published_at=COALESCE(published_at,datetime('now')),updated_at=datetime('now') WHERE id=? AND author_id=?").bind(postId,me.id),
+        env.DB.prepare("INSERT INTO moderation_bot_queue(id,post_id) VALUES(?,?) ON CONFLICT(post_id) DO UPDATE SET status='pending',attempts=0,next_attempt_at=datetime('now'),last_error=NULL,updated_at=datetime('now')").bind(id(),postId)
+      );
       mediaIds.forEach((mediaId,position)=>statements.push(env.DB.prepare("INSERT INTO post_media(post_id,media_id,position) VALUES(?,?,?)").bind(postId,mediaId,position)));
       await env.DB.batch(statements);
       if (env.MEDIA) {
@@ -428,13 +430,11 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
       const b = await body(req), content = text(b?.body, 5000);
       if (!content) return fail("INVALID_INPUT", "Post text cannot be empty.", 400);
-      if (post.status === "published") {
-        const caseId=id();
-        await env.DB.batch([
-          env.DB.prepare("UPDATE posts SET body=?,status='limited',published_at=NULL,updated_at=datetime('now') WHERE id=? AND author_id=?").bind(content,postId,me.id),
-          env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId,postId)
-        ]);
-        return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, status:"limited" } });
+      await env.DB.batch([
+        env.DB.prepare("UPDATE posts SET body=?,status='published',published_at=COALESCE(published_at,datetime('now')),updated_at=datetime('now') WHERE id=? AND author_id=?").bind(content,postId,me.id),
+        env.DB.prepare("INSERT INTO moderation_bot_queue(id,post_id) VALUES(?,?) ON CONFLICT(post_id) DO UPDATE SET status='pending',attempts=0,next_attempt_at=datetime('now'),last_error=NULL,updated_at=datetime('now')").bind(id(),postId)
+      ]);
+      return json({ ok: true, moderation_status:"published_scanning", post: { id: postId, body: content, status:"published" } });
       }
       await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status='limited'").bind(content,postId,me.id).run();
       return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, status:"limited" } });
