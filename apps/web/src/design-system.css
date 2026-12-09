@@ -1,0 +1,74 @@
+/* VYRO 2.0 visual system — layered over the existing component styles. */
+:root{
+  --vyro-ink:#080b12;
+  --vyro-panel:#101722;
+  --vyro-panel-raised:#151e2b;
+  --vyro-border:rgba(176,196,219,.13);
+  --vyro-text:#f4f7fb;
+  --vyro-muted:#9aa8b8;
+  --vyro-accent:#9bf3d0;
+  --vyro-accent-strong:#70dfbb;
+  --vyro-violet:#a99bff;
+  --vyro-shadow:0 18px 55px rgba(0,0,0,.24);
+  color-scheme:dark;
+}
+body{background:var(--vyro-ink);color:var(--vyro-text)}
+::selection{background:rgba(155,243,208,.24);color:#fff}
+button,a,input,textarea,select{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:2px solid var(--vyro-accent);outline-offset:3px
+}
+.network-app{background:
+  radial-gradient(ellipse at 54% -18%,rgba(86,130,143,.12),transparent 44%),
+  var(--vyro-ink)}
+.sidebar{background:rgba(11,16,25,.94);border-right-color:var(--vyro-border);backdrop-filter:blur(22px)}
+.sidebar-label,.eyebrow{color:#9cabbc}
+.nav-item{border:1px solid transparent;transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease}
+.nav-item:hover{transform:translateX(2px);background:rgba(155,243,208,.07);border-color:rgba(155,243,208,.12);color:#e9fff7}
+.nav-item.active{background:linear-gradient(100deg,rgba(155,243,208,.13),rgba(169,155,255,.08));border-color:rgba(155,243,208,.18);color:#c8ffea}
+.network-header{border-bottom-color:var(--vyro-border)}
+.network-header h1,.section-heading h3,.page-intro h2,.profile-section-heading h3{letter-spacing:-.035em}
+.welcome-banner{border-color:rgba(155,243,208,.15);background:
+  radial-gradient(ellipse at 82% 40%,rgba(155,243,208,.13),transparent 37%),
+  radial-gradient(ellipse at 18% 110%,rgba(169,155,255,.13),transparent 48%),
+  linear-gradient(118deg,#141f2a,#111722 68%,#101b23);box-shadow:var(--vyro-shadow)}
+.welcome-banner h2 em{color:var(--vyro-accent)}
+.banner-art>span{color:#c5f9e5;text-shadow:0 0 55px rgba(155,243,208,.35)}
+.banner-ring{border-color:rgba(155,243,208,.25)}
+.ring-b{border-color:rgba(169,155,255,.24)}
+.composer,.post-card,.rail-card,.community-card,.creator-card,.profile-edit-card,.interest-panel,.conversation-card,.message-panel{
+  border-color:var(--vyro-border);background:linear-gradient(145deg,rgba(21,30,43,.96),rgba(14,21,31,.98));box-shadow:0 12px 36px rgba(0,0,0,.13)
+}
+.post-card,.rail-card,.community-card,.creator-card{transition:border-color .2s ease,transform .2s ease,box-shadow .2s ease}
+.post-card:hover,.community-card:hover,.creator-card:hover{border-color:rgba(155,243,208,.22);box-shadow:0 16px 42px rgba(0,0,0,.2)}
+.primary-button{background:linear-gradient(105deg,#a9f5d6,#80dfc0);color:#092019;box-shadow:0 8px 28px rgba(112,223,187,.13)}
+.primary-button:hover{filter:brightness(1.04);box-shadow:0 11px 32px rgba(112,223,187,.2)}
+.outline-button{border-color:rgba(155,243,208,.28);background:rgba(155,243,208,.07);color:#c7f8e4}
+.outline-button:hover{border-color:rgba(155,243,208,.52);background:rgba(155,243,208,.12)}
+.avatar{background:linear-gradient(145deg,#a7f3d3,#8496e9);color:#0a1c18}
+.soft-tag,.live-pill{border-color:rgba(155,243,208,.2);color:#a8efd3}
+.empty-feed{border-color:rgba(155,243,208,.19);background:linear-gradient(145deg,rgba(18,28,39,.88),rgba(12,18,28,.94))}
+.empty-icon{background:rgba(155,243,208,.1);color:var(--vyro-accent)}
+.app-notice{border-color:rgba(155,243,208,.18)}
+.mobile-nav{background:rgba(10,16,25,.94);border-top-color:var(--vyro-border)}
+.mobile-nav button.active{color:#c8ffea;background:rgba(155,243,208,.1)}
+.mobile-more-sheet{border-color:var(--vyro-border);background:linear-gradient(155deg,#192532,#101722 72%)}
+.mobile-more-grid>button{border-color:var(--vyro-border);background:#131e2a}
+.mobile-more-grid>button>span{background:rgba(155,243,208,.1);color:var(--vyro-accent)}
+.profile-cover{background:radial-gradient(ellipse at 70% 40%,rgba(155,243,208,.19),transparent 42%),linear-gradient(120deg,#182837,#1a2030)}
+.profile-cover-orbit{border-color:rgba(155,243,208,.25)}
+.profile-stats>div{border-color:var(--vyro-border)}
+.short-video-card{background:#05080c}
+.diagnostics-panel{border-color:var(--vyro-border)}
+@media(max-width:650px){
+  .network-main{padding-left:14px;padding-right:14px}
+  .welcome-banner{padding:25px 22px;min-height:190px}
+  .banner-art{width:116px;height:116px;margin-right:0}
+  .banner-art>span{font-size:66px}
+  .banner-ring{width:116px;height:116px}
+  .ring-b{inset:17px}
+  .post-card,.rail-card,.community-card{border-radius:15px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
