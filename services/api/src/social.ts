@@ -10,10 +10,13 @@ const digest = async (v: string) => {
   return btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 };
 async function viewer(req: Request, env: Env) {
-  const match = /^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization") ?? "");
-  if (!match) return null;
+  const bearer = /^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization") ?? "");
+  const item = (req.headers.get("Cookie") ?? "").split(";").map(part => part.trim()).find(part => part.startsWith("__Host-vyro_session="));
+  const cookie = item?.slice("__Host-vyro_session=".length) ?? "";
+  const session = bearer?.[1] ?? (/^[A-Za-z0-9_-]{30,100}$/.test(cookie) ? cookie : null);
+  if (!session) return null;
   return env.DB.prepare("SELECT u.id,u.email,p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'")
-    .bind(await digest(match[1])).first<{id:string;email:string;username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number}>();
+    .bind(await digest(session)).first<{id:string;email:string;username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number}>();
 }
 async function body(req: Request) {
   const raw = await req.text();
