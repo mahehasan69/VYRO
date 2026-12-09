@@ -103,14 +103,45 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, selected: ids.length });
   }
 
+  const reviewerEmails = (env.CISS_REVIEWER_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const isReviewer = reviewerEmails.includes(me.email.toLowerCase());
+  if (url.pathname === "/v1/moderation/me" && method === "GET") return json({ok:true,is_reviewer:isReviewer});
+  if (url.pathname === "/v1/moderation/queue" && method === "GET") {
+    if (!isReviewer) return fail("FORBIDDEN","You are not authorized to review content.",403);
+    const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.priority,c.status AS case_status,c.created_at,
+      p.id AS post_id,p.body,p.visibility,p.created_at AS submitted_at,pr.username,pr.display_name
+      FROM moderation_cases c JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
+      WHERE c.status IN ('open','reviewing') ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
+    return json({ok:true,cases:rows.results});
+  }
+  const moderationDecisionMatch = /^\/v1\/moderation\/cases\/([0-9a-f-]{36})\/decision$/.exec(url.pathname);
+  if (moderationDecisionMatch && method === "POST") {
+    if (!isReviewer) return fail("FORBIDDEN","You are not authorized to review content.",403);
+    const b=await body(req), decision=text(b?.decision,20), reason=text(b?.reason,1000);
+    if (!["approve","remove"].includes(decision)||!reason) return fail("INVALID_INPUT","Choose approve or remove and provide a reason.",400);
+    const item=await env.DB.prepare("SELECT c.id,c.post_id,c.status,p.status AS post_status FROM moderation_cases c JOIN posts p ON p.id=c.post_id WHERE c.id=?").bind(moderationDecisionMatch[1]).first<{id:string;post_id:string|null;status:string;post_status:string}>();
+    if(!item||!item.post_id||!["open","reviewing"].includes(item.status)) return fail("NOT_FOUND","Review case not found or already decided.",404);
+    const action=decision==="approve"?"no_action":"remove_content";
+    await env.DB.batch([
+      env.DB.prepare("UPDATE posts SET status=?,published_at=CASE WHEN ?='published' THEN datetime('now') ELSE published_at END,updated_at=datetime('now') WHERE id=?").bind(decision==="approve"?"published":"removed",decision==="approve"?"published":"removed",item.post_id),
+      env.DB.prepare("UPDATE moderation_cases SET status='closed',decision=?,decision_reason=?,updated_at=datetime('now') WHERE id=?").bind(decision,reason,item.id),
+      env.DB.prepare("INSERT INTO moderation_actions(id,case_id,actor_id,action,reason) VALUES(?,?,?,?,?)").bind(id(),item.id,me.id,action,reason)
+    ]);
+    return json({ok:true,decision});
+  }
+
   if (url.pathname === "/v1/posts" && method === "POST") {
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
     const content = text(b.body, 5000), visibility = text(b.visibility, 12) || "public";
     if (!content) return fail("INVALID_INPUT", "Write something before publishing.", 400);
     if (!["public", "followers", "private"].includes(visibility)) return fail("INVALID_INPUT", "Invalid post visibility.", 400);
-    const postId = id();
-    await env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,'text',?,'published',datetime('now'))").bind(postId, me.id, content, visibility).run();
-    return json({ ok: true, post: { id: postId, body: content, visibility, createdAt: new Date().toISOString() } }, 201);
+    if (!(env.CISS_REVIEWER_EMAILS||"").trim()) return fail("MODERATION_NOT_CONFIGURED","Publishing is paused until the VYRO moderation reviewer is configured.",503);
+    const postId = id(), caseId = id();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO posts(id,author_id,body,post_type,visibility,status,published_at) VALUES(?,?,?,'text',?,'limited',NULL)").bind(postId,me.id,content,visibility),
+      env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status) VALUES(?,?,'normal','open')").bind(caseId,postId)
+    ]);
+    return json({ ok: true, moderation_status:"pending_review", post: { id: postId, body: content, visibility, status:"limited", createdAt: new Date().toISOString() } }, 201);
   }
 
   if (url.pathname === "/v1/posts/mine" && method === "GET") {
@@ -122,8 +153,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.user_id=?) AS liked,
       EXISTS(SELECT 1 FROM bookmarks bm WHERE bm.post_id=p.id AND bm.user_id=?) AS bookmarked
       FROM posts p JOIN profiles pr ON pr.user_id=p.author_id
-      WHERE p.author_id=? AND p.status='published'
-      ORDER BY p.published_at DESC LIMIT ?`).bind(me.id,me.id,me.id,limit).all();
+      WHERE p.author_id=? AND p.status IN ('published','limited')
+      ORDER BY COALESCE(p.published_at,p.created_at) DESC LIMIT ?`).bind(me.id,me.id,me.id,limit).all();
     return json({ ok: true, posts: rows.results });
   }
 
@@ -162,7 +193,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   if (postMatch) {
     const postId = postMatch[1], action = postMatch[2] ?? "";
     const post = await env.DB.prepare("SELECT p.id,p.author_id,p.visibility,p.status FROM posts p WHERE p.id=?").bind(postId).first<{id:string;author_id:string;visibility:string;status:string}>();
-    if (!post || post.status !== "published") return fail("NOT_FOUND", "Post not found.", 404);
+    if (!post || (post.status !== "published" && post.author_id !== me.id)) return fail("NOT_FOUND", "Post not found.", 404);
     if (post.author_id !== me.id) {
       const access = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked, EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS follows").bind(me.id,post.author_id,post.author_id,me.id,me.id,post.author_id).first<{blocked:number;follows:number}>();
       if (access?.blocked || post.visibility === "private" || (post.visibility === "followers" && !access?.follows)) return fail("NOT_FOUND", "Post not found.", 404);
@@ -175,7 +206,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
       const b = await body(req), content = text(b?.body, 5000);
       if (!content) return fail("INVALID_INPUT", "Post text cannot be empty.", 400);
-      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status='published'").bind(content,postId,me.id).run();
+      await env.DB.prepare("UPDATE posts SET body=?,updated_at=datetime('now') WHERE id=? AND author_id=? AND status IN ('published','limited')").bind(content,postId,me.id).run();
       return json({ ok: true, post: { id: postId, body: content } });
     }
     if (!action && method === "DELETE") {
