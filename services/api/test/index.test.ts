@@ -82,7 +82,7 @@ describe("VYRO report moderation pipeline", () => {
           async first() {
             if (sql.includes("FROM sessions s JOIN users")) return { id: "reporter-id", email: "reporter@example.com", username: "reporter", display_name: "Reporter", bio: "", avatar_asset_id: null, discoverable: 1 };
             if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: rateCount };
-            if (sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts")) return { id: "post-id-0000-0000-000000000000", author_id: "author-id", visibility: "public", status: "published" };
+            if (sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts")) return { id: "00000000-0000-4000-8000-000000000001", author_id: "author-id", visibility: "public", status: "published" };
             if (sql.startsWith("SELECT EXISTS(SELECT 1 FROM blocks")) return { blocked: 0, follows: 0 };
             return null;
           },
@@ -100,11 +100,11 @@ describe("VYRO report moderation pipeline", () => {
   it("creates a moderation case together with every user report", async () => {
     const { env, batched } = makeSocialEnv();
     const { handleSocial } = await import("../src/social");
-    const response = await handleSocial(new Request("https://api.vyro.test/v1/posts/post-id-0000-0000-000000000000/report", {
+    const response = await handleSocial(new Request("https://api.vyro.test/v1/posts/00000000-0000-4000-8000-000000000001/report", {
       method: "POST",
       headers: { Authorization: "Bearer " + "a".repeat(40), "Content-Type": "application/json" },
       body: JSON.stringify({ category: "spam", details: "Repeated unwanted links" })
-    }), env, new URL("https://api.vyro.test/v1/posts/post-id-0000-0000-000000000000/report"));
+    }), env, new URL("https://api.vyro.test/v1/posts/00000000-0000-4000-8000-000000000001/report"));
     expect(response?.status).toBe(201);
     expect(batched).toHaveLength(1);
     expect(batched[0]).toHaveLength(2);
@@ -115,11 +115,11 @@ describe("VYRO report moderation pipeline", () => {
   it("rejects report spam before inserting a report or moderation case", async () => {
     const { env, batched } = makeSocialEnv(6);
     const { handleSocial } = await import("../src/social");
-    const response = await handleSocial(new Request("https://api.vyro.test/v1/posts/post-id-0000-0000-000000000000/report", {
+    const response = await handleSocial(new Request("https://api.vyro.test/v1/posts/00000000-0000-4000-8000-000000000001/report", {
       method: "POST",
       headers: { Authorization: "Bearer " + "a".repeat(40), "Content-Type": "application/json" },
       body: JSON.stringify({ category: "spam", details: "Repeated unwanted links" })
-    }), env, new URL("https://api.vyro.test/v1/posts/post-id-0000-0000-000000000000/report"));
+    }), env, new URL("https://api.vyro.test/v1/posts/00000000-0000-4000-8000-000000000001/report"));
     expect(response?.status).toBe(429);
     expect(batched).toHaveLength(0);
   });
