@@ -1,28 +1,27 @@
-# VYRO platform stability audit — 9 December 2026
+# VYRO platform completion work — 9 December 2026
 
-## Scope
-This audit is based on the source currently in `main` plus the fixes in the platform-stability upgrade branch. Passing CI verifies TypeScript and build/test commands only; it does not prove end-to-end production behavior.
+This document tracks implemented changes and release gates. CI passing verifies build/typecheck and the tests that exist; it does not prove production end-to-end behavior.
 
-## Fixes in this upgrade
-- Profile-avatar uploads now update avatar references in already-rendered feed posts, own posts, creator search results and public profile posts. Previously only the profile screen reloaded, leaving other views with stale initials.
-- Like and bookmark DELETE actions now use the shared API helper. Raw `fetch()` calls do not reject on HTTP error responses, so the old UI could update as though an action succeeded even when the server rejected it.
-- Like/bookmark state and counts now synchronize across feed, own profile and public profile lists.
-- The merged comments update adds a mobile-first conversation sheet and threaded replies. The API validates that a reply target is a visible top-level comment on the same post.
+## Implemented in this branch
 
-## Outstanding release blockers found in source
+- Avatar uploads now synchronize references across the already-rendered feed, own posts, creator results and public profiles.
+- Like and bookmark DELETE operations use the shared request helper, so non-2xx responses cannot silently appear successful.
+- The single-post API response includes the author's avatar.
+- Notification events are now stored durably for new follows, likes, comments, replies and moderation decisions. The inbox returns read state and unread count; read-one/read-all endpoints are available.
+- Notification clicks mark the event read and open the related post; comment/reply notifications open the conversation sheet.
+- Added mobile-first one-to-one conversations, inbox list, message history, send, read receipts and polling. Access checks require conversation membership and hide conversations when either participant blocks the other.
+- New posts are held as `limited` with a moderation case rather than published directly. A reviewer allowlist (`CISS_REVIEWER_EMAILS`) gates the queue and approve/remove decisions. Review actions are audited. Pending posts are visible to their author and can be edited or withdrawn.
+- Added D1 migrations `0004_notifications.sql` and `0005_direct_messaging.sql`.
 
-### P0 — publishing safety
-`POST /v1/posts` currently inserts directly with `status='published'`. It does not require a CISS decision or create a moderation case. This is a public-launch blocker. The database has moderation analysis, reports, cases, actions and appeals tables, but the posting route does not connect them to a review lifecycle. Do not replace this with keyword-only filtering; a safe implementation needs pending states, reviewer authorization, an operational queue, audit history, appeal handling and contextual treatment of news, education, documentary and medical content.
+## Still required before production release
 
-### P1 — incomplete product systems
-- Messages is explicitly a placeholder, not a working messaging system.
-- Notifications load on screen entry and poll every 30 seconds while the screen is open. Persistent read/unread state and push delivery are not implemented.
-- General post-media upload, processing, authorization, delivery and deletion are not complete; current upload support is for profile avatars.
-- Moderation/report tables exist, but reviewer tools, role enforcement, operational queue and appeals UI are incomplete.
-- Feed ranking, pagination, block/privacy behavior and analytics need D1-backed integration tests.
+- Configure the verified reviewer email allowlist in the Worker. Until it is configured, the publishing route deliberately fails closed.
+- Apply and verify the new D1 migrations in a controlled deployment; do not run them from feature-branch CI.
+- Add reviewer appeals and a fuller CISS analysis pipeline. The current gate is human review, not an automated multimodal classifier; it must not be described as complete AI moderation.
+- Implement general post-media upload, validation, processing, delivery and deletion. Current media support remains limited.
+- Add D1-backed integration tests for authenticated social, messaging and moderation flows, plus browser tests for mobile user journeys.
+- Add production monitoring, rate limits and abuse controls for messaging and publishing.
+- Review dependency audit findings before release.
 
-### P1 — test coverage
-Current API tests cover basic health, CORS, auth-not-configured and 404 behavior. They do not exercise authenticated social flows against a D1-compatible test database. Add integration tests for sessions, profile/avatar, follow/unfollow, feed privacy, post edit/delete, likes, bookmarks, comments/replies, notifications, analytics and moderation transitions. Add browser-level tests for mobile journeys.
-
-## Release gate
-Do not claim all bugs are fixed or deploy publicly until the CISS publishing bypass has an operational review path, API/web checks and migration checks pass, and authenticated social-flow tests exist. Do not run production migrations from feature branches. Keep the backup branch unchanged.
+## Deployment policy
+No production deployment or production migration is included in this branch. Merge and deploy only after the reviewer allowlist is configured, migrations are tested, and the remaining release gates are addressed. Keep the backup branch unchanged.
