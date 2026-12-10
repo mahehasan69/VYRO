@@ -587,3 +587,21 @@ img,video{max-width:100%}
 .network-app.shorts-mode .short-back-home:active{transform:scale(.94)}
 .network-app.shorts-mode .short-back-home:focus-visible{outline:2px solid #a4f1d5;outline-offset:3px}
 @media(max-width:650px){.network-app.shorts-mode .short-back-home{width:36px;height:36px;border-radius:12px}}
+
+
+/* Canonical shared-post landing page */
+.shared-post-page{min-height:100dvh;padding:24px 18px 64px;background:radial-gradient(ellipse at 50% -15%,rgba(91,196,164,.12),transparent 48%),#090b12;color:#f4f7f6}
+.shared-post-header{width:min(760px,100%);margin:0 auto 34px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.shared-post-header .brand{text-decoration:none;color:inherit}
+.shared-post-card{width:min(760px,100%);margin:0 auto;padding:clamp(18px,4vw,30px);border:1px solid rgba(255,255,255,.1);border-radius:24px;background:rgba(17,22,29,.94);box-shadow:0 24px 80px rgba(0,0,0,.28)}
+.shared-post-card .post-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.shared-post-card .post-media-grid{margin-top:18px}
+.shared-post-card .post-media-image{display:block;width:100%;max-height: min(72vh,760px);object-fit:contain;background:#05070a;border-radius:14px}
+.shared-video-wrap{min-width:0}
+.shared-post-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.09);font-size:12px;color:#9ba9a7}
+.shared-post-footer a{color:#a4f1d5;text-decoration:none}
+.shared-post-state{min-height:45vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;color:#aab5b3}
+.shared-post-state h1{margin:0;color:#f4f7f6}
+.shared-post-state p{max-width:440px;margin:0 0 10px;line-height:1.6}
+.shared-post-state .spinner{width:28px;height:28px}
+@media(max-width:600px){.shared-post-page{padding:16px 12px 40px}.shared-post-header{margin-bottom:22px}.shared-post-card{border-radius:18px;padding:16px}.shared-post-footer{align-items:flex-start;flex-direction:column}}
