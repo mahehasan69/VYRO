@@ -150,7 +150,7 @@ private fun VYROApp(api: VyroApi) {
                 creators = creators, communities = communities, conversations = conversations, messages = messages,
                 selectedConversation = selectedConversation, messageDraft = messageDraft,
                 profile = profile, notifications = notifications,
-                activeTab = activeTab, onTab = { activeTab = it }, onMessageDraft = { messageDraft = it },
+                activeTab = activeTab, onTab = { activeTab = it; if (it == "messages") selectedConversation = null }, onMessageDraft = { messageDraft = it },
                 onFollow = { username ->
                     scope.launch {
                         try {
@@ -246,7 +246,7 @@ private fun VYROApp(api: VyroApi) {
                         message = ""
                         try {
                             refreshFeed()
-                            if (activeTab == "discover" || activeTab == "profile") refreshExtras()
+                            if (activeTab != "feed") refreshExtras()
                         }
                         catch (error: Exception) { message = error.message ?: "Feed unavailable." }
                         finally { busy = false }
@@ -414,7 +414,7 @@ private fun HomeScreen(
                         }
                     }
                     items(messages, key = { it.optString("id") }) { item ->
-                        val mine = item.optString("sender_id") == selectedConversation.optString("my_user_id")
+                        val mine = item.optString("sender_id") == user.optString("id")
                         Card(colors = CardDefaults.cardColors(containerColor = if (mine) Color(0xFF17352F) else Panel), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(13.dp)) {
                                 Text(item.optString("display_name", item.optString("username", "Creator")), color = Mint, fontSize = 10.sp)
