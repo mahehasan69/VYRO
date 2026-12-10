@@ -283,7 +283,7 @@ const mobilePrimaryItems = [{icon:"⌂",label:"Home"},{icon:"⌕",label:"Explore
 const mobileMoreItems = [{icon:"◉",label:"Communities"},{icon:"♡",label:"Notifications"},{icon:"▤",label:"Bookmarks"},{icon:"◎",label:"Profile"}];
 type Community = {id:string;slug:string;name:string;description:string;visibility:"public"|"private";member_count:number;membership_status:string|null;my_role:string|null};
 type PostMedia = {id:string;type:"image"|"video";mime_type:string;url:string;thumbnail_url?:string|null};
-type Post = {id:string;body:string;published_at:string;status?:string;username:string;display_name:string;avatar_asset_id?:string|null;media?:PostMedia[]|string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
+type Post = {id:string;body:string;published_at:string;status?:string;visibility?:string;username:string;display_name:string;avatar_asset_id?:string|null;media?:PostMedia[]|string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
 function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onBookmark,soundEnabled}:{post:Post;video:PostMedia;token?:string;onPlay:()=>void;onCreator:()=>void;onLike:()=>void;onComments:()=>void;onBookmark:()=>void;soundEnabled:boolean}) {
   const cardRef=useRef<HTMLElement|null>(null),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false),[progress,setProgress]=useState(0),[duration,setDuration]=useState(0);
   useEffect(()=>{
@@ -439,9 +439,18 @@ function SharedPostPage({postId}:{postId:string}) {
   const [videoUrls,setVideoUrls]=useState<Record<string,string>>({});
   useEffect(()=>{
     let active=true;const controller=new AbortController();setLoading(true);setError("");
-    fetch(API+"/v1/public/posts/"+encodeURIComponent(postId),{headers:{Accept:"application/json"},signal:controller.signal})
-      .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data?.error?.message||"This post is unavailable.");return data;})
-      .then(data=>{if(active&&data.post){setPost(data.post as Post);document.title=(data.post.body||"A post")+" · VYRO";}else if(active)throw new Error("This post is unavailable.");})
+    const loadPost=async()=>{
+      let response=await fetch(API+"/v1/public/posts/"+encodeURIComponent(postId),{credentials:"include",headers:{Accept:"application/json"},signal:controller.signal});
+      let data=await response.json().catch(()=>({}));
+      if(!response.ok){
+        response=await fetch(API+"/v1/posts/"+encodeURIComponent(postId),{credentials:"include",headers:{Accept:"application/json"},signal:controller.signal});
+        data=await response.json().catch(()=>({}));
+      }
+      if(!response.ok)throw new Error(data?.error?.message||"This post is unavailable.");
+      if(!data.post)throw new Error("This post is unavailable.");
+      return data;
+    };
+    loadPost().then(data=>{if(active&&data.post){setPost(data.post as Post);document.title=(data.post.body||"A post")+" · VYRO";}else if(active)throw new Error("This post is unavailable.");})
       .catch(reason=>{if(active&&!controller.signal.aborted)setError(reason instanceof Error?reason.message:"Could not load this post.");})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;controller.abort();};
@@ -451,9 +460,10 @@ function SharedPostPage({postId}:{postId:string}) {
     let active=true;const controller=new AbortController();const videos=media.filter(item=>item.type==="video");
     if(!videos.length){setVideoUrls({});return()=>controller.abort();}
     Promise.all(videos.map(async item=>{
-      const response=await fetch(API+"/v1/public/media/"+encodeURIComponent(item.id)+"/stream-url",{headers:{Accept:"application/json"},signal:controller.signal});
+      const mediaBase=post?.visibility==="public"?"/v1/public/media/":"/v1/media/";
+      const response=await fetch(API+mediaBase+encodeURIComponent(item.id)+"/stream-url",{credentials:"include",headers:{Accept:"application/json"},signal:controller.signal});
       if(!response.ok)throw new Error("Video preview is unavailable.");
-      const data=await response.json() as {url?:string};if(!data.url||!data.url.startsWith("/v1/public/media/"))throw new Error("Invalid video stream URL.");
+      const data=await response.json() as {url?:string};if(!data.url||!data.url.startsWith(mediaBase))throw new Error("Invalid video stream URL.");
       return [item.id,API+data.url] as const;
     })).then(entries=>{if(active)setVideoUrls(Object.fromEntries(entries));}).catch(()=>{if(active)setVideoUrls({});});
     return()=>{active=false;controller.abort();};
@@ -465,7 +475,7 @@ function SharedPostPage({postId}:{postId:string}) {
     {loading?<div className="shared-post-state"><span className="spinner"/><p>Loading post…</p></div>:error?<section className="shared-post-state"><div className="empty-icon">✳</div><h1>Post unavailable</h1><p>{error}</p><a className="primary-button" href="/">Explore VYRO ↗</a></section>:post?<article className="post-card shared-post-card">
       <div className="post-head"><span className="avatar">{post.display_name.slice(0,1).toUpperCase()}</span><div className="post-author"><b>{post.display_name}</b><small>@{post.username} · {new Date(post.published_at).toLocaleString()}</small></div></div>
       {post.body&&<p className="post-body">{post.body}</p>}
-      {media.length>0&&<div className="post-media-grid">{media.map(item=>item.type==="video"?<div className="shared-video-wrap" key={item.id}>{videoUrls[item.id]?<video className="post-media-image" src={videoUrls[item.id]} poster={item.thumbnail_url?API+item.thumbnail_url:undefined} controls playsInline preload="metadata"/>:<div className="video-loading-state"><span className="spinner"/><small>Loading video…</small></div>}</div>:<img key={item.id} className="post-media-image" src={API+"/v1/public/media/"+encodeURIComponent(item.id)} alt="Post attachment" loading="lazy"/>)}</div>}
+      {media.length>0&&<div className="post-media-grid">{media.map(item=>item.type==="video"?<div className="shared-video-wrap" key={item.id}>{videoUrls[item.id]?<video className="post-media-image" src={videoUrls[item.id]} poster={item.thumbnail_url?API+item.thumbnail_url:undefined} controls playsInline preload="metadata"/>:<div className="video-loading-state"><span className="spinner"/><small>Loading video…</small></div>}</div>:<img key={item.id} className="post-media-image" src={API+(post.visibility==="public"?"/v1/public/media/":"/v1/media/")+encodeURIComponent(item.id)} alt="Post attachment" loading="lazy"/>)}</div>}
       <div className="post-actions"><span className="post-metric">♡ {post.like_count} Likes</span><span className="post-metric">◷ {post.comment_count} Comments</span><button type="button" onClick={share}>↗ <span>Share post</span></button></div>
       <footer className="shared-post-footer"><span>Shared from VYRO</span><a href="/">Discover more on VYRO ↗</a></footer>
     </article>:null}
