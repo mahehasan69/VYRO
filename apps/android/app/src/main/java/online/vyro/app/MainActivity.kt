@@ -72,6 +72,7 @@ private fun VYROApp(api: VyroApi) {
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var creators by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var communities by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var notifications by remember { mutableStateOf<JSONObject?>(null) }
     var activeTab by remember { mutableStateOf("feed") }
@@ -88,6 +89,7 @@ private fun VYROApp(api: VyroApi) {
     suspend fun refreshExtras() {
         withContext(Dispatchers.IO) {
             creators = api.discoverCreators()
+            communities = api.communities()
             profile = api.myProfile()
             notifications = api.notifications()
         }
@@ -138,7 +140,7 @@ private fun VYROApp(api: VyroApi) {
             )
             else -> HomeScreen(
                 user = user!!, posts = posts, message = message,
-                creators = creators, profile = profile, notifications = notifications,
+                creators = creators, communities = communities, profile = profile, notifications = notifications,
                 activeTab = activeTab, onTab = { activeTab = it },
                 onFollow = { username ->
                     scope.launch {
@@ -175,6 +177,17 @@ private fun VYROApp(api: VyroApi) {
                         }
                     }
                 },
+                onJoinCommunity = { slug ->
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) { api.joinCommunity(slug) }
+                            communities.firstOrNull { it.optString("slug") == slug }?.put("membership_status", result.optString("membership_status", "active"))
+                            communities = communities.toList()
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not join this community."
+                        }
+                    }
+                },
                 onMarkNotificationRead = { notificationId ->
                     scope.launch {
                         try {
@@ -186,6 +199,7 @@ private fun VYROApp(api: VyroApi) {
                                 }
                             }
                             notifications?.put("unread_count", ((notifications?.optInt("unread_count") ?: 0) - 1).coerceAtLeast(0))
+                            notifications = notifications?.let { JSONObject(it.toString()) }
                         } catch (error: Exception) {
                             message = error.message ?: "Could not mark notification as read."
                         }
@@ -264,10 +278,10 @@ private fun LoginScreen(
 @Composable
 private fun HomeScreen(
     user: JSONObject, posts: List<JSONObject>, message: String,
-    creators: List<JSONObject>, profile: JSONObject?, notifications: JSONObject?,
+    creators: List<JSONObject>, communities: List<JSONObject>, profile: JSONObject?, notifications: JSONObject?,
     activeTab: String, onTab: (String) -> Unit, onFollow: (String) -> Unit,
     onLike: (String, Boolean) -> Unit, onBookmark: (String, Boolean) -> Unit,
-    onMarkNotificationRead: (String) -> Unit,
+    onMarkNotificationRead: (String) -> Unit, onJoinCommunity: (String) -> Unit,
     onRefresh: () -> Unit, onLogout: () -> Unit
 ) {
     Scaffold(
@@ -308,7 +322,7 @@ private fun HomeScreen(
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("feed" to "For you", "discover" to "Discover", "notifications" to "Alerts", "profile" to "Profile").forEach { (tab, label) ->
+                    listOf("feed" to "For you", "discover" to "Discover", "communities" to "Groups", "notifications" to "Alerts", "profile" to "Profile").forEach { (tab, label) ->
                         TextButton(onClick = { onTab(tab) }) {
                             Text(label, color = if (activeTab == tab) Mint else Muted, fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Normal)
                         }
@@ -327,6 +341,17 @@ private fun HomeScreen(
                 }
                 items(creators, key = { it.optString("username") }) { creator ->
                     CreatorCard(creator, onFollow)
+                }
+            } else if (activeTab == "communities") {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Communities", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Find spaces built around shared interests.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                if (communities.isEmpty()) item { Text("No public communities are available yet.", color = Muted, modifier = Modifier.padding(16.dp)) }
+                items(communities, key = { it.optString("id") }) { community ->
+                    CommunityCard(community, onJoinCommunity)
                 }
             } else if (activeTab == "notifications") {
                 item {
@@ -448,5 +473,23 @@ private fun ProfileStat(label: String, value: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(value.toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text(label, color = Muted, fontSize = 10.sp)
+    }
+}
+@Composable
+private fun CommunityCard(community: JSONObject, onJoin: (String) -> Unit) {
+    val status = community.optString("membership_status")
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(community.optString("name", "VYRO Community"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(community.optString("description").ifBlank { "A community for people who share ideas." }, color = Muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(community.optInt("member_count").toString()+" members · "+community.optString("visibility"), color = Muted, fontSize = 10.sp)
+                when (status) {
+                    "active" -> Text("Joined", color = Mint, fontSize = 12.sp)
+                    "pending" -> Text("Request pending", color = Muted, fontSize = 12.sp)
+                    else -> Button(onClick = { onJoin(community.optString("slug")) }, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF082018))) { Text(if (community.optString("visibility") == "private") "Request to join" else "Join") }
+                }
+            }
+        }
     }
 }
