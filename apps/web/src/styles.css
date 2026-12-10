@@ -444,7 +444,7 @@
   .network-app.shorts-mode .short-video-card{position:relative;width:100%;height:100dvh;min-height:0;max-height:none;flex:none;scroll-snap-align:start;scroll-snap-stop:always;border:0;border-radius:0;box-shadow:none;background:#000;overflow:hidden}
   .network-app.shorts-mode .short-video-stage{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000}
   .network-app.shorts-mode .short-video-player{display:block;width:100%;height:100%;max-height:none;object-fit:cover;background:#000}
-  .network-app.shorts-mode .short-video-gradient{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.28) 0%,transparent 23%,transparent 52%,rgba(0,0,0,.12) 66%,rgba(0,0,0,.78) 100%)}
+  .network-app.shorts-mode .short-video-gradient{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.20) 0%,transparent 18%,transparent 78%,rgba(0,0,0,.16) 88%,rgba(0,0,0,.48) 100%)}
   .network-app.shorts-mode .short-video-overlay{position:absolute;z-index:3;left:16px;right:82px;bottom:calc(28px + env(safe-area-inset-bottom));max-width:calc(100% - 112px);padding:0;text-shadow:0 1px 7px #000}
   .network-app.shorts-mode .short-creator{display:inline-flex;align-items:center;gap:10px;padding:0;background:transparent;border:0;backdrop-filter:none}
   .network-app.shorts-mode .short-avatar{width:40px;height:40px;border:1.5px solid #fff;background:#343434}
