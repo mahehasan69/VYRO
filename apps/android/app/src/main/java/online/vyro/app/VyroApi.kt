@@ -40,6 +40,8 @@ class VyroApi(context: Context) {
         val items: JSONArray = call("/v1/feed?tab=for-you&limit=20").optJSONArray("posts") ?: JSONArray()
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
     }
+    fun createPost(body: String) = call("/v1/posts", "POST", JSONObject().put("body", body).put("visibility", "public"))
+    fun creatorAnalytics(): JSONObject = call("/v1/creator/analytics")
     fun discoverCreators(): List<JSONObject> {
         val items = call("/v1/discovery/creators").optJSONArray("creators") ?: JSONArray()
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
