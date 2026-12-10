@@ -45,6 +45,11 @@ class VyroApi(context: Context) {
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
     }
     fun myProfile(): JSONObject = call("/v1/profile/me").optJSONObject("profile") ?: JSONObject()
+    fun communities(): List<JSONObject> {
+        val items = call("/v1/communities").optJSONArray("communities") ?: JSONArray()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+    }
+    fun joinCommunity(slug: String) = call("/v1/communities/$slug/join", "POST")
     fun notifications(): JSONObject = call("/v1/notifications")
     fun markNotificationRead(notificationId: String) = call("/v1/notifications/$notificationId/read", "POST")
     fun follow(username: String) = call("/v1/follows", "POST", JSONObject().put("username", username))
