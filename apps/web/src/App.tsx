@@ -285,18 +285,44 @@ type Community = {id:string;slug:string;name:string;description:string;visibilit
 type PostMedia = {id:string;type:"image"|"video";mime_type:string;url:string;thumbnail_url?:string|null};
 type Post = {id:string;body:string;published_at:string;status?:string;username:string;display_name:string;avatar_asset_id?:string|null;media?:PostMedia[]|string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
 function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onBookmark,soundEnabled}:{post:Post;video:PostMedia;token?:string;onPlay:()=>void;onCreator:()=>void;onLike:()=>void;onComments:()=>void;onBookmark:()=>void;soundEnabled:boolean}) {
-  const cardRef=useRef<HTMLElement|null>(null),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false);
-  useEffect(()=>{const node=cardRef.current;if(!node)return;const observer=new IntersectionObserver(entries=>{for(const entry of entries){const shown=entry.isIntersecting&&entry.intersectionRatio>=0.72;setVisible(shown);node.classList.toggle("is-active",shown);const player=node.querySelector("video");if(!shown){player?.pause();}else if(player){player.muted=!soundEnabled;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}}},{threshold:[0,0.72,1]});observer.observe(node);return()=>observer.disconnect();},[soundEnabled]);
-  const togglePlayback=()=>{const player=cardRef.current?.querySelector("video");if(!player)return;if(player.paused){if(soundEnabled)player.muted=false;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}else{player.pause();setPaused(true);}};
+  const cardRef=useRef<HTMLElement|null>(null),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false),[progress,setProgress]=useState(0),[duration,setDuration]=useState(0);
+  useEffect(()=>{
+    const node=cardRef.current;if(!node)return;
+    const observer=new IntersectionObserver(entries=>{for(const entry of entries){
+      const shown=entry.isIntersecting&&entry.intersectionRatio>=0.72;setVisible(shown);node.classList.toggle("is-active",shown);
+      const player=node.querySelector("video");
+      if(!shown){player?.pause();}
+      else if(player){player.muted=!soundEnabled;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}
+    }},{threshold:[0,0.72,1]});
+    observer.observe(node);return()=>observer.disconnect();
+  },[soundEnabled]);
+  useEffect(()=>{
+    const player=cardRef.current?.querySelector("video");if(!player)return;
+    const update=()=>{setProgress(player.duration?player.currentTime/player.duration:0);setDuration(Number.isFinite(player.duration)?player.duration:0);};
+    player.addEventListener("timeupdate",update);player.addEventListener("loadedmetadata",update);
+    return()=>{player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);};
+  },[]);
+  const togglePlayback=()=>{const player=cardRef.current?.querySelector("video");if(!player)return;if(player.paused){player.muted=!soundEnabled;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}else{player.pause();setPaused(true);}};
+  const share=()=>{if(navigator.share)void navigator.share({title:"VYRO Short",text:post.body,url:window.location.origin}).catch(()=>{});else void navigator.clipboard?.writeText(window.location.origin);};
+  const timeLabel=(value:number)=>{const seconds=Math.floor(value||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
   return <article ref={cardRef} className="short-video-card">
-    <div className="short-video-stage" role="button" tabIndex={0} aria-label={paused?"Play video":"Pause video"} onClick={togglePlayback} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();togglePlayback();}}}><ProtectedVideo assetId={video.id} token={token} className="short-video-player" autoPlay={visible} muted={!soundEnabled} controls={false} onPlay={()=>{setPaused(false);onPlay();}}/></div>
-    {paused&&visible&&<button type="button" className="short-play-indicator" onClick={togglePlayback} aria-label="Play video">▶</button>}
+    <div className="short-video-stage" role="button" tabIndex={0} aria-label={paused?"Play video":"Pause video"} onClick={togglePlayback} onDoubleClick={event=>{event.preventDefault();onLike();}} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();togglePlayback();}}}>
+      <ProtectedVideo assetId={video.id} token={token} className="short-video-player" autoPlay={visible} muted={!soundEnabled} controls={false} onPlay={()=>{setPaused(false);onPlay();}}/>
+    </div>
+    <div className="short-progress" aria-label="Video progress"><span style={{width:(progress*100)+"%"}}/></div>
     <div className="short-video-gradient"/>
+    <header className="short-topline"><span className="short-v-mark">V</span><span>SHORTS</span><small>{duration?timeLabel(Math.max(0,duration-(progress*duration))):" "}</small></header>
+    {paused&&visible&&<button type="button" className="short-play-indicator" onClick={togglePlayback} aria-label="Play video">▶</button>}
     <div className="short-video-overlay">
-      <button type="button" className="short-creator" onClick={onCreator}><span className="short-avatar">{post.avatar_asset_id?<ProtectedImage assetId={post.avatar_asset_id} token={token} alt=""/>:post.display_name.slice(0,1).toUpperCase()}</span><span><b>{post.display_name}</b><small>@{post.username}</small></span></button>
+      <button type="button" className="short-creator" onClick={onCreator}><span className="short-avatar">{post.avatar_asset_id?<ProtectedImage assetId={post.avatar_asset_id} token={token} alt=""/>:post.display_name.slice(0,1).toUpperCase()}</span><span><b>{post.display_name}</b><small>@{post.username}</small></span><span className="short-creator-arrow">↗</span></button>
       {post.body&&<p className="short-caption">{post.body}</p>}
     </div>
-    <div className="short-actions"><button type="button" className={post.liked?"action-on":""} onClick={onLike} aria-label={post.liked?"Unlike":"Like"}><span>{post.liked?"♥":"♡"}</span><small>{post.like_count}</small></button><button type="button" onClick={onComments} aria-label="Comments"><span>▢</span><small>{post.comment_count}</small></button><button type="button" className={post.bookmarked?"action-on":""} onClick={onBookmark} aria-label="Save video"><span>▤</span><small>{post.bookmarked?"Saved":"Save"}</small></button><button type="button" onClick={()=>{if(navigator.share)void navigator.share({title:"VYRO Short",text:post.body,url:window.location.origin}).catch(()=>{});else void navigator.clipboard?.writeText(window.location.origin);}} aria-label="Share video"><span>↗</span><small>Share</small></button></div>
+    <nav className="short-actions" aria-label="Video actions">
+      <button type="button" className={post.liked?"action-on":""} onClick={onLike} aria-label={post.liked?"Unlike":"Like"} aria-pressed={Boolean(post.liked)}><span>{post.liked?"♥":"♡"}</span><small>{post.like_count}</small></button>
+      <button type="button" onClick={onComments} aria-label="Comments"><span>◌</span><small>{post.comment_count}</small></button>
+      <button type="button" className={post.bookmarked?"action-on":""} onClick={onBookmark} aria-label={post.bookmarked?"Remove saved video":"Save video"} aria-pressed={Boolean(post.bookmarked)}><span>{post.bookmarked?"▣":"▢"}</span><small>{post.bookmarked?"Saved":"Save"}</small></button>
+      <button type="button" onClick={share} aria-label="Share video"><span>↗</span><small>Share</small></button>
+    </nav>
   </article>;
 }
 function mediaList(value:unknown):PostMedia[]{if(Array.isArray(value))return value as PostMedia[];if(typeof value==="string"){try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed as PostMedia[]:[];}catch{return [];}}return [];}
