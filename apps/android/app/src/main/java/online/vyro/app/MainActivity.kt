@@ -494,9 +494,9 @@ private fun HomeScreen(
                             Text("Notifications · "+(notifications?.optInt("unread_count") ?: 0)+" unread", color = Mint, fontSize = 13.sp)
                             Text("Creator Studio", color = Mint, fontWeight = FontWeight.SemiBold)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                ProfileStat("Views", analytics?.optInt("views") ?: 0)
-                                ProfileStat("Likes", analytics?.optInt("likes") ?: 0)
-                                ProfileStat("Comments", analytics?.optInt("comments") ?: 0)
+                                ProfileStat("Views", analytics?.optJSONObject("summary")?.optInt("views") ?: 0)
+                                ProfileStat("Likes", analytics?.optJSONObject("summary")?.optInt("likes") ?: 0)
+                                ProfileStat("Comments", analytics?.optJSONObject("summary")?.optInt("comments") ?: 0)
                             }
                         }
                     }
