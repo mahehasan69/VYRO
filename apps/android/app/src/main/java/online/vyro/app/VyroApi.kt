@@ -40,6 +40,14 @@ class VyroApi(context: Context) {
         val items: JSONArray = call("/v1/feed?tab=for-you&limit=20").optJSONArray("posts") ?: JSONArray()
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
     }
+    fun discoverCreators(): List<JSONObject> {
+        val items = call("/v1/discovery/creators").optJSONArray("creators") ?: JSONArray()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+    }
+    fun myProfile(): JSONObject = call("/v1/profile/me").optJSONObject("profile") ?: JSONObject()
+    fun notifications(): JSONObject = call("/v1/notifications")
+    fun follow(username: String) = call("/v1/follows", "POST", JSONObject().put("username", username))
+    fun unfollow(username: String) = call("/v1/follows?username=" + java.net.URLEncoder.encode(username, "UTF-8"), "DELETE")
     fun logout() {
         runCatching { call("/v1/auth/logout", "POST") }
         cookies.clear()
