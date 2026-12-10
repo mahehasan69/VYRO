@@ -175,6 +175,22 @@ private fun VYROApp(api: VyroApi) {
                         }
                     }
                 },
+                onMarkNotificationRead = { notificationId ->
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.markNotificationRead(notificationId) }
+                            notifications?.optJSONArray("notifications")?.let { list ->
+                                for (i in 0 until list.length()) {
+                                    val item = list.optJSONObject(i)
+                                    if (item?.optString("id") == notificationId) item.put("read_at", "read")
+                                }
+                            }
+                            notifications?.put("unread_count", ((notifications?.optInt("unread_count") ?: 0) - 1).coerceAtLeast(0))
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not mark notification as read."
+                        }
+                    }
+                },
                 onRefresh = {
                     scope.launch {
                         busy = true
@@ -251,6 +267,7 @@ private fun HomeScreen(
     creators: List<JSONObject>, profile: JSONObject?, notifications: JSONObject?,
     activeTab: String, onTab: (String) -> Unit, onFollow: (String) -> Unit,
     onLike: (String, Boolean) -> Unit, onBookmark: (String, Boolean) -> Unit,
+    onMarkNotificationRead: (String) -> Unit,
     onRefresh: () -> Unit, onLogout: () -> Unit
 ) {
     Scaffold(
@@ -291,7 +308,7 @@ private fun HomeScreen(
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("feed" to "For you", "discover" to "Discover", "profile" to "Profile").forEach { (tab, label) ->
+                    listOf("feed" to "For you", "discover" to "Discover", "notifications" to "Alerts", "profile" to "Profile").forEach { (tab, label) ->
                         TextButton(onClick = { onTab(tab) }) {
                             Text(label, color = if (activeTab == tab) Mint else Muted, fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Normal)
                         }
@@ -310,6 +327,37 @@ private fun HomeScreen(
                 }
                 items(creators, key = { it.optString("username") }) { creator ->
                     CreatorCard(creator, onFollow)
+                }
+            } else if (activeTab == "notifications") {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Your notifications", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text((notifications?.optInt("unread_count") ?: 0).toString()+" unread", color = Mint, fontSize = 12.sp)
+                    }
+                }
+                val notificationItems = notifications?.optJSONArray("notifications")
+                if (notificationItems == null || notificationItems.length() == 0) {
+                    item { Text("You’re all caught up.", color = Muted, modifier = Modifier.padding(16.dp)) }
+                } else {
+                    items(notificationItems.length()) { index ->
+                        val notice = notificationItems.optJSONObject(index)
+                        if (notice != null) {
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(notice.optString("display_name", notice.optString("username", "Someone")), fontWeight = FontWeight.SemiBold)
+                                        Text(notice.optString("type").replace('_', ' ').replaceFirstChar { it.uppercase() }, color = Muted, fontSize = 12.sp)
+                                        Text(notice.optString("created_at"), color = Muted, fontSize = 10.sp)
+                                    }
+                                    if (notice.isNull("read_at")) {
+                                        TextButton(onClick = { onMarkNotificationRead(notice.optString("id")) }) { Text("Mark read", color = Mint) }
+                                    } else {
+                                        Text("Read", color = Muted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             } else if (activeTab == "profile") {
                 item {
