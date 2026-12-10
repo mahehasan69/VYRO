@@ -154,7 +154,7 @@ function ProtectedVideo({assetId,token,className,onPlay,autoPlay=false,muted=tru
   useEffect(()=>{const video=videoRef.current;if(!video)return;if(autoPlay){video.muted=muted;void video.play().catch(()=>{if(!muted){video.muted=true;void video.play().catch(()=>{});}});}else{video.pause();}},[autoPlay,src,muted]);
   if(error)return <div className="video-load-error" role="status"><span>▶</span><b>Video unavailable</b><small>{error}</small></div>;
   if(!src)return <div className="video-loading-state" role="status">{poster?<img src={poster} alt="Video preview"/>:null}<span className="spinner"/><small>Loading video…</small></div>;
-  return <video ref={videoRef} className={className} src={src} poster={poster||undefined} controls={controls} playsInline muted={muted} loop preload="metadata" onPlay={onPlay} onError={()=>setError("Playback failed. The video format or stream may be unavailable.")}/>;
+  return <video ref={videoRef} className={className} src={src} poster={poster||undefined} controls={controls} controlsList="nodownload" disablePictureInPicture disableRemotePlayback onContextMenu={e=>e.preventDefault()} playsInline muted={muted} loop preload="metadata" onPlay={onPlay} onError={()=>setError("Playback failed. The video format or stream may be unavailable.")}/>;
 }
 function ProtectedMedia({media,token,alt}:{media:PostMedia;token?:string;alt:string}) {
   return media.type==="video"
@@ -192,7 +192,7 @@ function ImageLightbox({items,index,token,onClose,onIndex}:{items:PostMedia[];in
 function LocalMediaPreview({file,onRemove}:{file:File;onRemove:()=>void}) {
   const [src,setSrc]=useState("");
   useEffect(()=>{const url=URL.createObjectURL(file);setSrc(url);return()=>URL.revokeObjectURL(url);},[file]);
-  return <div>{file.type==="video/mp4"?<video src={src} controls muted playsInline preload="metadata"/>:<img src={src} alt={file.name}/>}<button type="button" onClick={onRemove} aria-label="Remove attachment">×</button></div>;
+  return <div>{file.type==="video/mp4"?<video src={src} controls controlsList="nodownload" disablePictureInPicture disableRemotePlayback onContextMenu={e=>e.preventDefault()} muted playsInline preload="metadata"/>:<img src={src} alt={file.name}/>}<button type="button" onClick={onRemove} aria-label="Remove attachment">×</button></div>;
 }
 
 function ProtectedImage({assetId,token,alt,className}:{assetId:string;token?:string;alt:string;className?:string}) {
@@ -475,7 +475,7 @@ function SharedPostPage({postId}:{postId:string}) {
     {loading?<div className="shared-post-state"><span className="spinner"/><p>Loading post…</p></div>:error?<section className="shared-post-state"><div className="empty-icon">✳</div><h1>Post unavailable</h1><p>{error}</p><a className="primary-button" href="/">Explore VYRO ↗</a></section>:post?<article className="post-card shared-post-card">
       <div className="post-head"><span className="avatar">{post.display_name.slice(0,1).toUpperCase()}</span><div className="post-author"><b>{post.display_name}</b><small>@{post.username} · {new Date(post.published_at).toLocaleString()}</small></div></div>
       {post.body&&<p className="post-body">{post.body}</p>}
-      {media.length>0&&<div className="post-media-grid">{media.map(item=>item.type==="video"?<div className="shared-video-wrap" key={item.id}>{videoUrls[item.id]?<video className="post-media-image" src={videoUrls[item.id]} poster={item.thumbnail_url?API+item.thumbnail_url:undefined} controls playsInline preload="metadata"/>:<div className="video-loading-state"><span className="spinner"/><small>Loading video…</small></div>}</div>:<img key={item.id} className="post-media-image" src={API+(post.visibility==="public"?"/v1/public/media/":"/v1/media/")+encodeURIComponent(item.id)} alt="Post attachment" loading="lazy"/>)}</div>}
+      {media.length>0&&<div className="post-media-grid">{media.map(item=>item.type==="video"?<div className="shared-video-wrap" key={item.id}>{videoUrls[item.id]?<video className="post-media-image" src={videoUrls[item.id]} poster={item.thumbnail_url?API+item.thumbnail_url:undefined} controls controlsList="nodownload" disablePictureInPicture disableRemotePlayback onContextMenu={e=>e.preventDefault()} playsInline preload="metadata"/>:<div className="video-loading-state"><span className="spinner"/><small>Loading video…</small></div>}</div>:<img key={item.id} className="post-media-image" src={API+(post.visibility==="public"?"/v1/public/media/":"/v1/media/")+encodeURIComponent(item.id)} alt="Post attachment" loading="lazy"/>)}</div>}
       <div className="post-actions"><span className="post-metric">♡ {post.like_count} Likes</span><span className="post-metric">◷ {post.comment_count} Comments</span><button type="button" onClick={share}>↗ <span>Share post</span></button></div>
       <footer className="shared-post-footer"><span>Shared from VYRO</span><a href="/">Discover more on VYRO ↗</a></footer>
     </article>:null}
