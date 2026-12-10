@@ -50,6 +50,18 @@ class VyroApi(context: Context) {
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
     }
     fun joinCommunity(slug: String) = call("/v1/communities/$slug/join", "POST")
+    fun conversations(): List<JSONObject> {
+        val items = call("/v1/conversations").optJSONArray("conversations") ?: JSONArray()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+    }
+    fun messages(conversationId: String): List<JSONObject> {
+        val items = call("/v1/conversations/$conversationId/messages").optJSONArray("messages") ?: JSONArray()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+    }
+    fun sendMessage(conversationId: String, body: String) =
+        call("/v1/conversations/$conversationId/messages", "POST", JSONObject().put("body", body))
+    fun markConversationRead(conversationId: String) =
+        call("/v1/conversations/$conversationId/read", "POST")
     fun notifications(): JSONObject = call("/v1/notifications")
     fun markNotificationRead(notificationId: String) = call("/v1/notifications/$notificationId/read", "POST")
     fun follow(username: String) = call("/v1/follows", "POST", JSONObject().put("username", username))
