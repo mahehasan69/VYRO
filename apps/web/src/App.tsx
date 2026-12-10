@@ -297,16 +297,18 @@ function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onB
     observer.observe(node);return()=>observer.disconnect();
   },[soundEnabled]);
   useEffect(()=>{
-    const player=cardRef.current?.querySelector("video");if(!player)return;
-    const update=()=>{setProgress(player.duration?player.currentTime/player.duration:0);setDuration(Number.isFinite(player.duration)?player.duration:0);};
-    player.addEventListener("timeupdate",update);player.addEventListener("loadedmetadata",update);
-    return()=>{player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);};
+    const node=cardRef.current;if(!node)return;
+    let player:HTMLVideoElement|null=null;
+    const update=()=>{if(!player)return;setProgress(player.duration?player.currentTime/player.duration:0);setDuration(Number.isFinite(player.duration)?player.duration:0);};
+    const bind=()=>{const next=node.querySelector("video");if(next===player)return;if(player){player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);}player=next;if(player){player.addEventListener("timeupdate",update);player.addEventListener("loadedmetadata",update);update();}};
+    const observer=new MutationObserver(bind);observer.observe(node,{childList:true,subtree:true});bind();
+    return()=>{observer.disconnect();if(player){player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);}};
   },[]);
   const togglePlayback=()=>{const player=cardRef.current?.querySelector("video");if(!player)return;if(player.paused){player.muted=!soundEnabled;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}else{player.pause();setPaused(true);}};
   const share=()=>{if(navigator.share)void navigator.share({title:"VYRO Short",text:post.body,url:window.location.origin}).catch(()=>{});else void navigator.clipboard?.writeText(window.location.origin);};
   const timeLabel=(value:number)=>{const seconds=Math.floor(value||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
   return <article ref={cardRef} className="short-video-card">
-    <div className="short-video-stage" role="button" tabIndex={0} aria-label={paused?"Play video":"Pause video"} onClick={togglePlayback} onDoubleClick={event=>{event.preventDefault();onLike();}} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();togglePlayback();}}}>
+    <div className="short-video-stage" role="button" tabIndex={0} aria-label={paused?"Play video":"Pause video"} onClick={togglePlayback} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();togglePlayback();}}}>
       <ProtectedVideo assetId={video.id} token={token} className="short-video-player" autoPlay={visible} muted={!soundEnabled} controls={false} onPlay={()=>{setPaused(false);onPlay();}}/>
     </div>
     <div className="short-progress" aria-label="Video progress"><span style={{width:(progress*100)+"%"}}/></div>
