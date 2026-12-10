@@ -3,6 +3,8 @@ package online.vyro.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +75,10 @@ private fun VYROApp(api: VyroApi) {
     var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var creators by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var communities by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var conversations by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var messages by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selectedConversation by remember { mutableStateOf<JSONObject?>(null) }
+    var messageDraft by remember { mutableStateOf("") }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var notifications by remember { mutableStateOf<JSONObject?>(null) }
     var activeTab by remember { mutableStateOf("feed") }
@@ -90,6 +96,7 @@ private fun VYROApp(api: VyroApi) {
         withContext(Dispatchers.IO) {
             creators = api.discoverCreators()
             communities = api.communities()
+            conversations = api.conversations()
             profile = api.myProfile()
             notifications = api.notifications()
         }
@@ -140,8 +147,10 @@ private fun VYROApp(api: VyroApi) {
             )
             else -> HomeScreen(
                 user = user!!, posts = posts, message = message,
-                creators = creators, communities = communities, profile = profile, notifications = notifications,
-                activeTab = activeTab, onTab = { activeTab = it },
+                creators = creators, communities = communities, conversations = conversations, messages = messages,
+                selectedConversation = selectedConversation, messageDraft = messageDraft,
+                profile = profile, notifications = notifications,
+                activeTab = activeTab, onTab = { activeTab = it }, onMessageDraft = { messageDraft = it },
                 onFollow = { username ->
                     scope.launch {
                         try {
@@ -185,6 +194,32 @@ private fun VYROApp(api: VyroApi) {
                             communities = communities.toList()
                         } catch (error: Exception) {
                             message = error.message ?: "Could not join this community."
+                        }
+                    }
+                },
+                onOpenConversation = { conversation ->
+                    scope.launch {
+                        selectedConversation = conversation
+                        try {
+                            val id = conversation.optString("id")
+                            messages = withContext(Dispatchers.IO) { api.messages(id) }
+                            withContext(Dispatchers.IO) { api.markConversationRead(id) }
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not load this conversation."
+                        }
+                    }
+                },
+                onSendMessage = {
+                    val current = selectedConversation
+                    if (current != null && messageDraft.isNotBlank()) scope.launch {
+                        val draft = messageDraft
+                        try {
+                            withContext(Dispatchers.IO) { api.sendMessage(current.optString("id"), draft) }
+                            messageDraft = ""
+                            messages = withContext(Dispatchers.IO) { api.messages(current.optString("id")) }
+                            conversations = withContext(Dispatchers.IO) { api.conversations() }
+                        } catch (error: Exception) {
+                            message = error.message ?: "Message could not be sent."
                         }
                     }
                 },
@@ -278,10 +313,13 @@ private fun LoginScreen(
 @Composable
 private fun HomeScreen(
     user: JSONObject, posts: List<JSONObject>, message: String,
-    creators: List<JSONObject>, communities: List<JSONObject>, profile: JSONObject?, notifications: JSONObject?,
-    activeTab: String, onTab: (String) -> Unit, onFollow: (String) -> Unit,
+    creators: List<JSONObject>, communities: List<JSONObject>, conversations: List<JSONObject>,
+    messages: List<JSONObject>, selectedConversation: JSONObject?, messageDraft: String,
+    profile: JSONObject?, notifications: JSONObject?,
+    activeTab: String, onTab: (String) -> Unit, onMessageDraft: (String) -> Unit, onFollow: (String) -> Unit,
     onLike: (String, Boolean) -> Unit, onBookmark: (String, Boolean) -> Unit,
     onMarkNotificationRead: (String) -> Unit, onJoinCommunity: (String) -> Unit,
+    onOpenConversation: (JSONObject) -> Unit, onSendMessage: () -> Unit,
     onRefresh: () -> Unit, onLogout: () -> Unit
 ) {
     Scaffold(
@@ -321,8 +359,8 @@ private fun HomeScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("feed" to "For you", "discover" to "Discover", "communities" to "Groups", "notifications" to "Alerts", "profile" to "Profile").forEach { (tab, label) ->
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf("feed" to "For you", "discover" to "Discover", "communities" to "Groups", "messages" to "Inbox", "notifications" to "Alerts", "profile" to "Profile").forEach { (tab, label) ->
                         TextButton(onClick = { onTab(tab) }) {
                             Text(label, color = if (activeTab == tab) Mint else Muted, fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Normal)
                         }
@@ -352,6 +390,43 @@ private fun HomeScreen(
                 if (communities.isEmpty()) item { Text("No public communities are available yet.", color = Muted, modifier = Modifier.padding(16.dp)) }
                 items(communities, key = { it.optString("id") }) { community ->
                     CommunityCard(community, onJoinCommunity)
+                }
+            } else if (activeTab == "messages") {
+                if (selectedConversation == null) {
+                    item { Text("Inbox", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                    if (conversations.isEmpty()) item { Text("Your conversations will appear here.", color = Muted, modifier = Modifier.padding(16.dp)) }
+                    items(conversations, key = { it.optString("id") }) { conversation ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { onOpenConversation(conversation) }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(conversation.optString("display_name", conversation.optString("username", "Conversation")), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("@"+conversation.optString("username"), color = Muted, fontSize = 11.sp)
+                                    Text(conversation.optString("last_message").ifBlank { "Start the conversation" }, color = Muted, fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { onTab("messages") }) { Text("← Inbox", color = Mint) }
+                            Text(selectedConversation.optString("display_name", selectedConversation.optString("username")), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    items(messages, key = { it.optString("id") }) { item ->
+                        val mine = item.optString("sender_id") == selectedConversation.optString("my_user_id")
+                        Card(colors = CardDefaults.cardColors(containerColor = if (mine) Color(0xFF17352F) else Panel), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(13.dp)) {
+                                Text(item.optString("display_name", item.optString("username", "Creator")), color = Mint, fontSize = 10.sp)
+                                Text(item.optString("body"), fontSize = 14.sp)
+                                Text(item.optString("created_at"), color = Muted, fontSize = 9.sp)
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedTextField(value = messageDraft, onValueChange = onMessageDraft, modifier = Modifier.fillMaxWidth(), label = { Text("Write a message") }, maxLines = 3)
+                        Button(onClick = onSendMessage, enabled = messageDraft.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF082018))) { Text("Send message") }
+                    }
                 }
             } else if (activeTab == "notifications") {
                 item {
