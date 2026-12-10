@@ -1,5 +1,9 @@
 name: Android checks
 
+concurrency:
+  group: android-checks-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     paths:
