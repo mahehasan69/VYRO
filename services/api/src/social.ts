@@ -50,7 +50,7 @@ async function streamVideo(req:Request,env:Env,id:string,token:string){
    : await mediaAccess(env,id,claim.viewer!,claim.reviewer===true);
  if(!asset||asset.media_type!=="video")return fail("NOT_FOUND","Video not found or no longer available.",404);
  const head=await env.MEDIA.head(asset.object_key);if(!head)return fail("NOT_FOUND","Video not found.",404);
- const size=head.size,range=req.headers.get("Range"),headers=new Headers({"Content-Type":asset.mime_type,"Accept-Ranges":"bytes","Cache-Control":"private, max-age=60","ETag":head.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"});
+ const size=head.size,range=req.headers.get("Range"),headers=new Headers({"Content-Type":asset.mime_type,"Accept-Ranges":"bytes","Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","ETag":head.httpEtag,"X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, noarchive","Content-Disposition":"inline"});
  if(!range){const obj=await env.MEDIA.get(asset.object_key);if(!obj)return fail("NOT_FOUND","Video not found.",404);headers.set("Content-Length",String(size));return new Response(obj.body,{status:200,headers});}
  const m=/^bytes=(\d*)-(\d*)$/.exec(range.trim());if(!m||range.includes(",")){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}
  let start:number,end:number;if(m[1]===""){const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0){headers.set("Content-Range","bytes */"+size);return new Response(null,{status:416,headers});}start=Math.max(0,size-suffix);end=size-1;}else{start=Number(m[1]);end=m[2]===""?size-1:Number(m[2]);}
@@ -78,7 +78,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if(!asset)return fail("NOT_FOUND","Media not found or not publicly available.",404);
     if(kind==="stream-url"){
       if(asset.media_type!=="video"||!env.AUTH_PEPPER)return fail("INVALID_MEDIA","Video streaming is unavailable.",404);
-      const payload=b64url(enc.encode(JSON.stringify({id:assetId,public:true,exp:Math.floor(Date.now()/1000)+3600})));
+      const payload=b64url(enc.encode(JSON.stringify({id:assetId,public:true,exp:Math.floor(Date.now()/1000)+300})));
       const token=payload+"."+await mediaSig(payload,env.AUTH_PEPPER);
       return json({ok:true,url:"/v1/public/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:3600});
     }
@@ -117,7 +117,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if(streamUrlMatch){
       if(asset.media_type!=="video")return fail("INVALID_MEDIA","Only videos can be streamed.",400);
       if(!env.AUTH_PEPPER)return fail("MEDIA_UNAVAILABLE","Secure video streaming is not configured.",503);
-      const payload=b64url(enc.encode(JSON.stringify({id:assetId,viewer:me.id,reviewer,exp:Math.floor(Date.now()/1000)+3600})));
+      const payload=b64url(enc.encode(JSON.stringify({id:assetId,viewer:me.id,reviewer,exp:Math.floor(Date.now()/1000)+300})));
       const token=payload+"."+await mediaSig(payload,env.AUTH_PEPPER);
       return json({ok:true,url:"/v1/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:3600});
     }
