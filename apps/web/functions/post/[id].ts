@@ -23,6 +23,7 @@ export const onRequest=async({request,env,next,params}:{request:Request;env:Page
     const tags='<meta property="og:type" content="article"><meta property="og:site_name" content="VYRO"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+description+'"><meta property="og:url" content="'+canonical+'"><meta name="twitter:card" content="'+(image?"summary_large_image":"summary")+'"><meta name="twitter:title" content="'+title+'"><meta name="twitter:description" content="'+description+'">'+(image?'<meta property="og:image" content="'+escapeHtml(image)+'"><meta name="twitter:image" content="'+escapeHtml(image)+'">':"")+'<link rel="canonical" href="'+canonical+'">';
     let html=await response.text();
     html=html.replace(/<title>[^<]*<\/title>/i,"<title>"+title+"</title>").replace("</head>",tags+"</head>");
-    return new Response(html,{status:response.status,statusText:response.statusText,headers:response.headers});
+    const headers=new Headers(response.headers);headers.delete("content-length");headers.delete("content-encoding");headers.delete("etag");headers.set("Cache-Control","public, max-age=60");
+    return new Response(html,{status:response.status,statusText:response.statusText,headers});
   }catch{return response;}
 };
