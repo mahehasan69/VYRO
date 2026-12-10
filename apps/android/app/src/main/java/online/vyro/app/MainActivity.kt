@@ -150,6 +150,31 @@ private fun VYROApp(api: VyroApi) {
                         }
                     }
                 },
+                onLike = { postId, currentlyLiked ->
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.setLike(postId, currentlyLiked) }
+                            posts.firstOrNull { it.optString("id") == postId }?.let { post ->
+                                post.put("liked", !currentlyLiked)
+                                post.put("like_count", (post.optInt("like_count") + if (currentlyLiked) -1 else 1).coerceAtLeast(0))
+                            }
+                            posts = posts.toList()
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not update reaction."
+                        }
+                    }
+                },
+                onBookmark = { postId, currentlyBookmarked ->
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.setBookmark(postId, currentlyBookmarked) }
+                            posts.firstOrNull { it.optString("id") == postId }?.put("bookmarked", !currentlyBookmarked)
+                            posts = posts.toList()
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not update bookmark."
+                        }
+                    }
+                },
                 onRefresh = {
                     scope.launch {
                         busy = true
@@ -225,6 +250,7 @@ private fun HomeScreen(
     user: JSONObject, posts: List<JSONObject>, message: String,
     creators: List<JSONObject>, profile: JSONObject?, notifications: JSONObject?,
     activeTab: String, onTab: (String) -> Unit, onFollow: (String) -> Unit,
+    onLike: (String, Boolean) -> Unit, onBookmark: (String, Boolean) -> Unit,
     onRefresh: () -> Unit, onLogout: () -> Unit
 ) {
     Scaffold(
@@ -318,7 +344,9 @@ private fun HomeScreen(
                         }
                     }
                 }
-                items(posts, key = { it.optString("id") }) { post -> NativePostCard(post) }
+                items(posts, key = { it.optString("id") }) { post ->
+                    NativePostCard(post, onLike, onBookmark)
+                }
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
@@ -326,7 +354,11 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun NativePostCard(post: JSONObject) {
+private fun NativePostCard(
+    post: JSONObject,
+    onLike: (String, Boolean) -> Unit,
+    onBookmark: (String, Boolean) -> Unit
+) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
             Text(post.optString("display_name", post.optString("username", "VYRO creator")), fontWeight = FontWeight.SemiBold)
@@ -334,10 +366,14 @@ private fun NativePostCard(post: JSONObject) {
             Spacer(Modifier.height(12.dp))
             Text(post.optString("body"), fontSize = 15.sp, lineHeight = 22.sp)
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text("♡ " + post.optInt("like_count"), color = Mint, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onLike(post.optString("id"), post.optBoolean("liked")) }) {
+                    Text((if (post.optBoolean("liked")) "♥ " else "♡ ") + post.optInt("like_count"), color = if (post.optBoolean("liked")) Mint else Muted)
+                }
                 Text("Comments " + post.optInt("comment_count"), color = Muted, fontSize = 12.sp)
-                Text("Views " + post.optInt("view_count"), color = Muted, fontSize = 12.sp)
+                TextButton(onClick = { onBookmark(post.optString("id"), post.optBoolean("bookmarked")) }) {
+                    Text(if (post.optBoolean("bookmarked")) "Saved" else "Save", color = Mint)
+                }
             }
         }
     }
