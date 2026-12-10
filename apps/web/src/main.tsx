@@ -3,4 +3,20 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import "./design-system.css";
-ReactDOM.createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
+
+// Keep browser chrome aligned with VYRO's dark, mint visual identity.
+document.title = "VYRO — Your world, in motion";
+document.documentElement.dataset.product = "vyro";
+let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+if (!themeColor) {
+  themeColor = document.createElement("meta");
+  themeColor.name = "theme-color";
+  document.head.appendChild(themeColor);
+}
+themeColor.content = "#080b12";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
