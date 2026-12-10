@@ -43,9 +43,12 @@ async function mediaAccess(env:Env,id:string,viewerId:string,reviewer:boolean){r
 async function streamVideo(req:Request,env:Env,id:string,token:string){
  if(!env.MEDIA||!env.AUTH_PEPPER)return fail("MEDIA_UNAVAILABLE","Video streaming is not configured.",503);
  const [payload,sig]=token.split(".");if(!payload||!sig||!await mediaSigValid(payload,sig,env.AUTH_PEPPER))return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);
- let claim:{id:string;viewer:string;reviewer:boolean;exp:number};try{claim=JSON.parse(new TextDecoder().decode(unb64url(payload)));}catch{return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);}
- if(claim.id!==id||!claim.viewer||!Number.isInteger(claim.exp)||claim.exp<Math.floor(Date.now()/1000))return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);
- const asset=await mediaAccess(env,id,claim.viewer,claim.reviewer===true);if(!asset||asset.media_type!=="video")return fail("NOT_FOUND","Video not found or no longer available.",404);
+ let claim:{id:string;viewer?:string;reviewer?:boolean;public?:boolean;exp:number};try{claim=JSON.parse(new TextDecoder().decode(unb64url(payload)));}catch{return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);}
+ if(claim.id!==id||(!claim.viewer&&claim.public!==true)||!Number.isInteger(claim.exp)||claim.exp<Math.floor(Date.now()/1000))return fail("INVALID_MEDIA_TOKEN","Video link is invalid or expired.",403);
+ const asset=claim.public===true
+   ? await env.DB.prepare("SELECT m.object_key,m.mime_type,m.media_type,m.thumbnail_object_key,m.thumbnail_mime_type FROM media_assets m JOIN post_media pm ON pm.media_id=m.id JOIN posts p ON p.id=pm.post_id WHERE m.id=? AND m.status='ready' AND p.status='published' AND p.visibility='public' LIMIT 1").bind(id).first<{object_key:string;mime_type:string;media_type:string;thumbnail_object_key:string|null;thumbnail_mime_type:string|null}>()
+   : await mediaAccess(env,id,claim.viewer!,claim.reviewer===true);
+ if(!asset||asset.media_type!=="video")return fail("NOT_FOUND","Video not found or no longer available.",404);
  const head=await env.MEDIA.head(asset.object_key);if(!head)return fail("NOT_FOUND","Video not found.",404);
  const size=head.size,range=req.headers.get("Range"),headers=new Headers({"Content-Type":asset.mime_type,"Accept-Ranges":"bytes","Cache-Control":"private, max-age=60","ETag":head.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"});
  if(!range){const obj=await env.MEDIA.get(asset.object_key);if(!obj)return fail("NOT_FOUND","Video not found.",404);headers.set("Content-Length",String(size));return new Response(obj.body,{status:200,headers});}
@@ -60,6 +63,34 @@ async function streamVideo(req:Request,env:Env,id:string,token:string){
 export async function handleSocial(req: Request, env: Env, url: URL): Promise<Response | null> {
   if (!url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1/auth/") || url.pathname === "/v1/health" || url.pathname === "/v1/ready") return null;
   const method = req.method;
+  const publicPostMatch=/^\/v1\/public\/posts\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if(publicPostMatch&&method==="GET"){
+    const item=await env.DB.prepare("SELECT p.id,p.body,p.published_at,p.visibility,pr.username,pr.display_name,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/public/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/public/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,(SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id AND c.status='visible') AS comment_count FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.id=? AND p.status='published' AND p.visibility='public'").bind(publicPostMatch[1]).first();
+    if(!item)return fail("NOT_FOUND","This post is unavailable or is not public.",404);
+    return json({ok:true,post:item});
+  }
+  const publicMediaMatch=/^\/v1\/public\/media\/([0-9a-f-]{36})(?:\/(thumbnail|stream-url|stream))?$/.exec(url.pathname);
+  if(publicMediaMatch&&method==="GET"){
+    if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
+    const assetId=publicMediaMatch[1],kind=publicMediaMatch[2]||"";
+    if(kind==="stream")return streamVideo(req,env,assetId,url.searchParams.get("token")||"");
+    const asset=await env.DB.prepare("SELECT m.object_key,m.mime_type,m.media_type,m.thumbnail_object_key,m.thumbnail_mime_type FROM media_assets m JOIN post_media pm ON pm.media_id=m.id JOIN posts p ON p.id=pm.post_id WHERE m.id=? AND m.status='ready' AND p.status='published' AND p.visibility='public' LIMIT 1").bind(assetId).first<{object_key:string;mime_type:string;media_type:string;thumbnail_object_key:string|null;thumbnail_mime_type:string|null}>();
+    if(!asset)return fail("NOT_FOUND","Media not found or not publicly available.",404);
+    if(kind==="stream-url"){
+      if(asset.media_type!=="video"||!env.AUTH_PEPPER)return fail("INVALID_MEDIA","Video streaming is unavailable.",404);
+      const payload=b64url(enc.encode(JSON.stringify({id:assetId,public:true,exp:Math.floor(Date.now()/1000)+3600})));
+      const token=payload+"."+await mediaSig(payload,env.AUTH_PEPPER);
+      return json({ok:true,url:"/v1/public/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:3600});
+    }
+    if(kind==="thumbnail"){
+      if(!asset.thumbnail_object_key||!asset.thumbnail_mime_type)return fail("NOT_FOUND","Video thumbnail not found.",404);
+      const thumb=await env.MEDIA.get(asset.thumbnail_object_key);if(!thumb)return fail("NOT_FOUND","Video thumbnail not found.",404);
+      return new Response(thumb.body,{headers:{"Content-Type":asset.thumbnail_mime_type,"Cache-Control":"public, max-age=300","X-Content-Type-Options":"nosniff"}});
+    }
+    if(asset.media_type==="video")return fail("INVALID_MEDIA","Use the video stream URL.",400);
+    const object=await env.MEDIA.get(asset.object_key);if(!object)return fail("NOT_FOUND","Media not found.",404);
+    return new Response(object.body,{headers:{"Content-Type":asset.mime_type,"Cache-Control":"public, max-age=300","ETag":object.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
+  }
   const streamMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream$/.exec(url.pathname);
   if(streamMatch&&method==="GET")return streamVideo(req,env,streamMatch[1],url.searchParams.get("token")||"");
   const me = await viewer(req, env);
