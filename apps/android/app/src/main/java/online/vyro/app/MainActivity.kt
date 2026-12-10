@@ -79,6 +79,8 @@ private fun VYROApp(api: VyroApi) {
     var messages by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedConversation by remember { mutableStateOf<JSONObject?>(null) }
     var messageDraft by remember { mutableStateOf("") }
+    var postDraft by remember { mutableStateOf("") }
+    var analytics by remember { mutableStateOf<JSONObject?>(null) }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var notifications by remember { mutableStateOf<JSONObject?>(null) }
     var activeTab by remember { mutableStateOf("feed") }
@@ -98,6 +100,7 @@ private fun VYROApp(api: VyroApi) {
             communities = api.communities()
             conversations = api.conversations()
             profile = api.myProfile()
+            analytics = api.creatorAnalytics()
             notifications = api.notifications()
         }
     }
@@ -148,9 +151,10 @@ private fun VYROApp(api: VyroApi) {
             else -> HomeScreen(
                 user = user!!, posts = posts, message = message,
                 creators = creators, communities = communities, conversations = conversations, messages = messages,
-                selectedConversation = selectedConversation, messageDraft = messageDraft,
-                profile = profile, notifications = notifications,
-                activeTab = activeTab, onTab = { activeTab = it; if (it == "messages") selectedConversation = null }, onMessageDraft = { messageDraft = it },
+                selectedConversation = selectedConversation, messageDraft = messageDraft, postDraft = postDraft,
+                analytics = analytics, profile = profile, notifications = notifications,
+                activeTab = activeTab, onTab = { activeTab = it; if (it == "messages") selectedConversation = null },
+                onMessageDraft = { messageDraft = it }, onPostDraft = { postDraft = it },
                 onFollow = { username ->
                     scope.launch {
                         try {
@@ -183,6 +187,19 @@ private fun VYROApp(api: VyroApi) {
                             posts = posts.toList()
                         } catch (error: Exception) {
                             message = error.message ?: "Could not update bookmark."
+                        }
+                    }
+                },
+                onCreatePost = {
+                    if (postDraft.isNotBlank()) scope.launch {
+                        val draft = postDraft
+                        try {
+                            withContext(Dispatchers.IO) { api.createPost(draft) }
+                            postDraft = ""
+                            refreshFeed()
+                            message = "Your post is published and queued for safety review."
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not publish your post."
                         }
                     }
                 },
@@ -314,11 +331,12 @@ private fun LoginScreen(
 private fun HomeScreen(
     user: JSONObject, posts: List<JSONObject>, message: String,
     creators: List<JSONObject>, communities: List<JSONObject>, conversations: List<JSONObject>,
-    messages: List<JSONObject>, selectedConversation: JSONObject?, messageDraft: String,
-    profile: JSONObject?, notifications: JSONObject?,
-    activeTab: String, onTab: (String) -> Unit, onMessageDraft: (String) -> Unit, onFollow: (String) -> Unit,
+    messages: List<JSONObject>, selectedConversation: JSONObject?, messageDraft: String, postDraft: String,
+    analytics: JSONObject?, profile: JSONObject?, notifications: JSONObject?,
+    activeTab: String, onTab: (String) -> Unit, onMessageDraft: (String) -> Unit, onPostDraft: (String) -> Unit,
+    onFollow: (String) -> Unit,
     onLike: (String, Boolean) -> Unit, onBookmark: (String, Boolean) -> Unit,
-    onMarkNotificationRead: (String) -> Unit, onJoinCommunity: (String) -> Unit,
+    onMarkNotificationRead: (String) -> Unit, onJoinCommunity: (String) -> Unit, onCreatePost: () -> Unit,
     onOpenConversation: (JSONObject) -> Unit, onSendMessage: () -> Unit,
     onRefresh: () -> Unit, onLogout: () -> Unit
 ) {
@@ -474,6 +492,12 @@ private fun HomeScreen(
                                 ProfileStat("Following", p?.optInt("following") ?: 0)
                             }
                             Text("Notifications · "+(notifications?.optInt("unread_count") ?: 0)+" unread", color = Mint, fontSize = 13.sp)
+                            Text("Creator Studio", color = Mint, fontWeight = FontWeight.SemiBold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                ProfileStat("Views", analytics?.optInt("views") ?: 0)
+                                ProfileStat("Likes", analytics?.optInt("likes") ?: 0)
+                                ProfileStat("Comments", analytics?.optInt("comments") ?: 0)
+                            }
                         }
                     }
                 }
@@ -482,6 +506,15 @@ private fun HomeScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("For you", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("Organic discovery", color = Muted, fontSize = 10.sp)
+                    }
+                }
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Share a thought", color = Mint, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(value = postDraft, onValueChange = onPostDraft, modifier = Modifier.fillMaxWidth(), placeholder = { Text("What’s happening in your world?") }, minLines = 2, maxLines = 5)
+                            Button(onClick = onCreatePost, enabled = postDraft.isNotBlank(), modifier = Modifier.align(Alignment.End), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF082018))) { Text("Publish") }
+                        }
                     }
                 }
                 if (posts.isEmpty()) item {
