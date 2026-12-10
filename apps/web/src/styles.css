@@ -579,3 +579,11 @@ img,video{max-width:100%}
 @media(prefers-reduced-motion:reduce){
  .network-app.shorts-mode .short-progress span,.network-app.shorts-mode .short-actions button{transition:none}
 }
+
+/* Shorts exit control — always reachable above the video */
+.network-app.shorts-mode .short-topline{gap:10px}
+.network-app.shorts-mode .short-back-home{width:38px;height:38px;flex:none;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.34);border-radius:13px;background:rgba(4,12,16,.62);color:#fff;font-size:23px;line-height:1;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:background .18s ease,transform .18s ease}
+.network-app.shorts-mode .short-back-home:hover{background:rgba(164,241,213,.2);border-color:rgba(164,241,213,.72)}
+.network-app.shorts-mode .short-back-home:active{transform:scale(.94)}
+.network-app.shorts-mode .short-back-home:focus-visible{outline:2px solid #a4f1d5;outline-offset:3px}
+@media(max-width:650px){.network-app.shorts-mode .short-back-home{width:36px;height:36px;border-radius:12px}}
