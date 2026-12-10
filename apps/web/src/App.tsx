@@ -135,7 +135,7 @@ async function uploadMediaFile(file:File,token:string|undefined,onProgress:(frac
     xhr.timeout=120000;xhr.send(form);
   });
 }
-function ProtectedVideo({assetId,token,className,onPlay,autoPlay=false,muted=true,controls=true}:{assetId:string;token?:string;className?:string;onPlay?:()=>void;autoPlay?:boolean;muted?:boolean;controls?:boolean}) {
+function ProtectedVideo({assetId,token,className,onPlay,autoPlay=false,muted=true}:{assetId:string;token?:string;className?:string;onPlay?:()=>void;autoPlay?:boolean;muted?:boolean}) {
   const [src,setSrc]=useState(""),[poster,setPoster]=useState(""),[error,setError]=useState(""),[playing,setPlaying]=useState(false);
   const videoRef=useRef<HTMLVideoElement|null>(null);
   useEffect(()=>{
@@ -312,7 +312,7 @@ function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onB
   const timeLabel=(value:number)=>{const seconds=Math.floor(value||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
   return <article ref={cardRef} className="short-video-card">
     <div className="short-video-stage" role="button" tabIndex={0} aria-label={paused?"Play video":"Pause video"} onClick={togglePlayback} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();togglePlayback();}}}>
-      <ProtectedVideo assetId={video.id} token={token} className="short-video-player" autoPlay={visible} muted={!soundEnabled} controls={false} onPlay={()=>{setPaused(false);onPlay();}}/>
+      <ProtectedVideo assetId={video.id} token={token} className="short-video-player" autoPlay={visible} muted={!soundEnabled} onPlay={()=>{setPaused(false);onPlay();}}/>
     </div>
     <div className="short-progress" aria-label="Video progress"><span style={{width:(progress*100)+"%"}}/></div>
     <div className="short-video-gradient"/>
