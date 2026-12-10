@@ -46,6 +46,7 @@ class VyroApi(context: Context) {
     }
     fun myProfile(): JSONObject = call("/v1/profile/me").optJSONObject("profile") ?: JSONObject()
     fun notifications(): JSONObject = call("/v1/notifications")
+    fun markNotificationRead(notificationId: String) = call("/v1/notifications/$notificationId/read", "POST")
     fun follow(username: String) = call("/v1/follows", "POST", JSONObject().put("username", username))
     fun setLike(postId: String, liked: Boolean) = call("/v1/posts/$postId/like", if (liked) "DELETE" else "POST")
     fun setBookmark(postId: String, bookmarked: Boolean) = call("/v1/posts/$postId/bookmark", if (bookmarked) "DELETE" else "POST")
