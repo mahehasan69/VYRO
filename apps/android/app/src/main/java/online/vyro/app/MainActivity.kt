@@ -71,6 +71,10 @@ class MainActivity : ComponentActivity() {
 private fun VYROApp(api: VyroApi) {
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var creators by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var profile by remember { mutableStateOf<JSONObject?>(null) }
+    var notifications by remember { mutableStateOf<JSONObject?>(null) }
+    var activeTab by remember { mutableStateOf("feed") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(true) }
@@ -81,12 +85,22 @@ private fun VYROApp(api: VyroApi) {
     suspend fun refreshFeed() {
         posts = withContext(Dispatchers.IO) { api.feed() }
     }
+    suspend fun refreshExtras() {
+        withContext(Dispatchers.IO) {
+            creators = api.discoverCreators()
+            profile = api.myProfile()
+            notifications = api.notifications()
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
             val response = withContext(Dispatchers.IO) { api.currentUser() }
             user = response.optJSONObject("user")
-            if (user != null) refreshFeed()
+            if (user != null) {
+                refreshFeed()
+                refreshExtras()
+            }
         } catch (_: Exception) {
             user = null
         } finally {
@@ -113,6 +127,7 @@ private fun VYROApp(api: VyroApi) {
                             user = response.optJSONObject("user")
                                 ?: throw IllegalStateException("Your VYRO profile could not be loaded.")
                             refreshFeed()
+                            refreshExtras()
                         } catch (error: Exception) {
                             message = error.message ?: "Could not sign in."
                         } finally {
@@ -123,11 +138,26 @@ private fun VYROApp(api: VyroApi) {
             )
             else -> HomeScreen(
                 user = user!!, posts = posts, message = message,
+                creators = creators, profile = profile, notifications = notifications,
+                activeTab = activeTab, onTab = { activeTab = it },
+                onFollow = { username ->
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.follow(username) }
+                            creators = creators.filterNot { it.optString("username") == username }
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not follow this creator."
+                        }
+                    }
+                },
                 onRefresh = {
                     scope.launch {
                         busy = true
                         message = ""
-                        try { refreshFeed() }
+                        try {
+                            refreshFeed()
+                            if (activeTab == "discover" || activeTab == "profile") refreshExtras()
+                        }
                         catch (error: Exception) { message = error.message ?: "Feed unavailable." }
                         finally { busy = false }
                     }
@@ -193,6 +223,8 @@ private fun LoginScreen(
 @Composable
 private fun HomeScreen(
     user: JSONObject, posts: List<JSONObject>, message: String,
+    creators: List<JSONObject>, profile: JSONObject?, notifications: JSONObject?,
+    activeTab: String, onTab: (String) -> Unit, onFollow: (String) -> Unit,
     onRefresh: () -> Unit, onLogout: () -> Unit
 ) {
     Scaffold(
@@ -232,25 +264,62 @@ private fun HomeScreen(
                 }
             }
             item {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("For you", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("feed" to "For you", "discover" to "Discover", "profile" to "Profile").forEach { (tab, label) ->
+                        TextButton(onClick = { onTab(tab) }) {
+                            Text(label, color = if (activeTab == tab) Mint else Muted, fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
                     TextButton(onClick = onRefresh) { Text("Refresh", color = Mint) }
                 }
             }
             if (message.isNotBlank()) item { Text(message, color = Color(0xFFFF9D9D), fontSize = 12.sp) }
-            if (posts.isEmpty()) item {
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("Your signal starts here.", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("When people publish, their posts will appear here.", color = Muted, fontSize = 13.sp)
+            if (activeTab == "discover") {
+                item { Text("Creators to discover", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                if (creators.isEmpty()) item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text("No new creators to show right now. Check back soon.", modifier = Modifier.padding(20.dp), color = Muted)
                     }
                 }
+                items(creators, key = { it.optString("username") }) { creator ->
+                    CreatorCard(creator, onFollow)
+                }
+            } else if (activeTab == "profile") {
+                item {
+                    val p = profile
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("YOUR PROFILE", color = Mint, fontSize = 10.sp, letterSpacing = 2.sp)
+                            Text(p?.optString("display_name", user.optString("display_name", "Creator")) ?: user.optString("display_name", "Creator"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Text("@"+(p?.optString("username") ?: user.optString("username")), color = Muted)
+                            Text(p?.optString("bio").orEmpty().ifBlank { "Add a bio to introduce yourself to the VYRO community." }, color = Muted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                                ProfileStat("Posts", p?.optInt("posts") ?: 0)
+                                ProfileStat("Followers", p?.optInt("followers") ?: 0)
+                                ProfileStat("Following", p?.optInt("following") ?: 0)
+                            }
+                            Text("Notifications · "+(notifications?.optInt("unread_count") ?: 0)+" unread", color = Mint, fontSize = 13.sp)
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("For you", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Organic discovery", color = Muted, fontSize = 10.sp)
+                    }
+                }
+                if (posts.isEmpty()) item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp)) {
+                            Text("Your signal starts here.", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("When people publish, their posts will appear here.", color = Muted, fontSize = 13.sp)
+                        }
+                    }
+                }
+                items(posts, key = { it.optString("id") }) { post -> NativePostCard(post) }
             }
-            items(posts, key = { it.optString("id") }) { post -> NativePostCard(post) }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -271,5 +340,29 @@ private fun NativePostCard(post: JSONObject) {
                 Text("Views " + post.optInt("view_count"), color = Muted, fontSize = 12.sp)
             }
         }
+    }
+}
+@Composable
+private fun CreatorCard(creator: JSONObject, onFollow: (String) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(creator.optString("display_name", creator.optString("username", "Creator")), fontWeight = FontWeight.SemiBold)
+                Text("@"+creator.optString("username"), color = Muted, fontSize = 11.sp)
+                Text(creator.optString("bio").ifBlank { "Sharing ideas on VYRO." }, color = Muted, fontSize = 12.sp, maxLines = 2)
+                Text(creator.optInt("followers").toString()+" followers", color = Mint, fontSize = 11.sp)
+            }
+            Button(onClick = { onFollow(creator.optString("username")) }, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF082018))) {
+                Text("Follow")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileStat(label: String, value: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value.toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(label, color = Muted, fontSize = 10.sp)
     }
 }
