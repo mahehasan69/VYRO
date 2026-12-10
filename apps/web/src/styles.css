@@ -489,3 +489,48 @@ img,video{max-width:100%}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* VYRO Shorts refresh — clearer hierarchy, tighter controls, less dead space. */
+.network-app.shorts-mode .shorts-page{isolation:isolate}
+.network-app.shorts-mode .shorts-heading{pointer-events:none}
+.network-app.shorts-mode .shorts-heading>*{pointer-events:auto}
+.network-app.shorts-mode .shorts-heading .eyebrow{display:inline-flex;align-items:center;gap:8px;letter-spacing:.12em}
+.network-app.shorts-mode .shorts-heading .eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:#9bf3d0;box-shadow:0 0 14px #9bf3d0}
+.network-app.shorts-mode .shorts-tools{gap:7px}
+.network-app.shorts-mode .shorts-tools button{display:grid;place-items:center;min-width:38px;padding:0 12px;border-color:#ffffff30;background:rgba(13,18,25,.48);box-shadow:0 4px 18px #0002}
+.network-app.shorts-mode .short-video-card{background:#080d12}
+.network-app.shorts-mode .short-video-stage{overflow:hidden}
+.network-app.shorts-mode .short-video-player{object-position:center center}
+.network-app.shorts-mode .short-video-gradient{background:linear-gradient(180deg,rgba(3,8,13,.34) 0%,transparent 16%,transparent 66%,rgba(3,8,13,.16) 78%,rgba(3,8,13,.66) 100%)}
+.network-app.shorts-mode .short-video-overlay{left:18px;right:78px;bottom:calc(30px + env(safe-area-inset-bottom));max-width:min(620px,calc(100% - 112px))}
+.network-app.shorts-mode .short-creator{gap:10px}
+.network-app.shorts-mode .short-avatar{width:43px;height:43px;box-shadow:0 2px 12px #0005}
+.network-app.shorts-mode .short-creator b{font-size:14px;font-weight:750;letter-spacing:-.02em}
+.network-app.shorts-mode .short-creator small{display:block;margin-top:2px;color:#e0e8e7;font-size:11px}
+.network-app.shorts-mode .short-caption{max-width: min(560px,100%);margin-top:10px;font-size:13px;line-height:1.48;text-wrap:pretty}
+.network-app.shorts-mode .short-actions{right:12px;bottom:calc(34px + env(safe-area-inset-bottom));gap:14px}
+.network-app.shorts-mode .short-actions button{width:48px;min-width:48px;min-height:48px;gap:3px;border-radius:16px;background:rgba(9,16,22,.36);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-shadow:0 1px 5px #0008;transition:transform .16s ease,background .16s ease}
+.network-app.shorts-mode .short-actions button:active{transform:scale(.91);background:rgba(155,243,208,.18)}
+.network-app.shorts-mode .short-actions button span{font-size:25px}
+.network-app.shorts-mode .short-actions button small{font-size:10px;font-weight:700}
+.network-app.shorts-mode .short-actions button.action-on{color:#ff6b86;background:rgba(30,12,22,.55);border-color:rgba(255,107,134,.28)}
+.network-app.shorts-mode .short-play-indicator{display:grid;place-items:center;border-color:#ffffff55;background:rgba(9,16,22,.48);box-shadow:0 8px 35px #0005}
+@media(max-width:650px){
+  .network-app.shorts-mode .shorts-heading{height:58px;padding-left:18px;padding-right:16px;background:linear-gradient(180deg,rgba(3,8,13,.55),transparent)}
+  .network-app.shorts-mode .shorts-heading .eyebrow{font-size:13px}
+  .network-app.shorts-mode .shorts-tools button{height:35px;min-width:38px;font-size:11px}
+  .network-app.shorts-mode .short-video-overlay{left:17px;right:76px;bottom:calc(27px + env(safe-area-inset-bottom));max-width:calc(100% - 108px)}
+  .network-app.shorts-mode .short-avatar{width:41px;height:41px}
+  .network-app.shorts-mode .short-caption{margin-top:9px;font-size:12px;line-height:1.45;max-height:82px}
+  .network-app.shorts-mode .short-actions{right:11px;bottom:calc(30px + env(safe-area-inset-bottom));gap:12px}
+  .network-app.shorts-mode .short-actions button{width:46px;min-width:46px;min-height:47px;border-radius:15px}
+  .network-app.shorts-mode .short-actions button span{font-size:24px}
+}
+@media(min-width:651px){
+  .network-app.shorts-mode .short-video-card{max-width:520px;margin-inline:auto;border-radius:22px;overflow:hidden}
+  .network-app.shorts-mode .shorts-feed{display:flex;flex-direction:column;align-items:center;gap:18px;padding:8px 16px 24px;overflow-y:auto;scroll-snap-type:y mandatory}
+  .network-app.shorts-mode .short-video-card{width:min(100%,520px);height:min(78dvh,900px);min-height:560px;flex:0 0 auto;scroll-snap-align:center}
+  .network-app.shorts-mode .short-video-overlay{bottom:26px}
+  .network-app.shorts-mode .short-actions{bottom:25px}
+}
