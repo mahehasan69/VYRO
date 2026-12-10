@@ -14,8 +14,8 @@ export const onRequest=async({request,env,next,params}:{request:Request;env:Page
     const data=await result.json() as {post?:{id:string;body:string;username:string;display_name:string;media?:string|SharedMedia[]}};
     const post=data.post;if(!post)return response;
     let media:SharedMedia[]=[];try{media=Array.isArray(post.media)?post.media:JSON.parse(post.media||"[]");}catch{}
-    const visual=media.find(item=>item.type==="image")||media.find(item=>item.type==="video");
-    const imagePath=visual?(visual.type==="video"&&visual.thumbnail_url?visual.thumbnail_url:"/v1/public/media/"+visual.id):"";
+    const visual=media.find(item=>item.type==="image")||media.find(item=>item.type==="video"&&item.thumbnail_url);
+    const imagePath=visual?(visual.type==="video"?visual.thumbnail_url!:"/v1/public/media/"+visual.id):"";
     const image=imagePath?new URL(imagePath,incoming.origin).toString():"";
     const title=escapeHtml((post.body||"A post by "+post.display_name).slice(0,110)+" · VYRO");
     const description=escapeHtml((post.body||"See this post by @"+post.username+" on VYRO.").slice(0,200));
