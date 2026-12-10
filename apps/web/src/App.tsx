@@ -136,7 +136,7 @@ async function uploadMediaFile(file:File,token:string|undefined,onProgress:(frac
   });
 }
 function ProtectedVideo({assetId,token,className,onPlay,autoPlay=false,muted=true,controls=true}:{assetId:string;token?:string;className?:string;onPlay?:()=>void;autoPlay?:boolean;muted?:boolean;controls?:boolean}) {
-  const [src,setSrc]=useState(""),[poster,setPoster]=useState(""),[error,setError]=useState("");
+  const [src,setSrc]=useState(""),[poster,setPoster]=useState(""),[error,setError]=useState(""),[playing,setPlaying]=useState(false);
   const videoRef=useRef<HTMLVideoElement|null>(null);
   useEffect(()=>{
     let active=true,posterUrl="";
@@ -154,7 +154,10 @@ function ProtectedVideo({assetId,token,className,onPlay,autoPlay=false,muted=tru
   useEffect(()=>{const video=videoRef.current;if(!video)return;if(autoPlay){video.muted=muted;void video.play().catch(()=>{if(!muted){video.muted=true;void video.play().catch(()=>{});}});}else{video.pause();}},[autoPlay,src,muted]);
   if(error)return <div className="video-load-error" role="status"><span>▶</span><b>Video unavailable</b><small>{error}</small></div>;
   if(!src)return <div className="video-loading-state" role="status">{poster?<img src={poster} alt="Video preview"/>:null}<span className="spinner"/><small>Loading video…</small></div>;
-  return <video ref={videoRef} className={className} src={src} poster={poster||undefined} controls={controls} controlsList="nodownload" disablePictureInPicture disableRemotePlayback onContextMenu={e=>e.preventDefault()} playsInline muted={muted} loop preload="metadata" onPlay={onPlay} onError={()=>setError("Playback failed. The video format or stream may be unavailable.")}/>;
+  return <div className="vyro-protected-player" style={{position:"relative",width:"100%",overflow:"hidden"}}>
+    <video ref={videoRef} className={className} src={src} poster={poster||undefined} controls={false} controlsList="nodownload" disablePictureInPicture disableRemotePlayback onContextMenu={e=>e.preventDefault()} onClick={()=>{const video=videoRef.current;if(!video)return;if(video.paused)void video.play();else video.pause();}} playsInline muted={muted} loop preload="metadata" onPlay={()=>{setPlaying(true);onPlay?.();}} onPause={()=>setPlaying(false)} onError={()=>setError("Playback failed. The video format or stream may be unavailable.")}/>
+    {!playing&&<button type="button" aria-label="Play video" onClick={()=>{const video=videoRef.current;if(video)void video.play();}} style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",width:58,height:58,borderRadius:"50%",border:"1px solid rgba(255,255,255,.7)",background:"rgba(0,0,0,.62)",color:"#fff",fontSize:25,display:"grid",placeItems:"center",zIndex:2}}>▶</button>}
+  </div>;
 }
 function ProtectedMedia({media,token,alt}:{media:PostMedia;token?:string;alt:string}) {
   return media.type==="video"
