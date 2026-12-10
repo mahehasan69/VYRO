@@ -396,7 +396,7 @@
 
 /* Shorts mobile polish: immersive viewport, safe controls and calmer overlays. */
 .shorts-tools{display:flex;align-items:center;gap:8px}
-.shorts-tools button{height:36px;border:1px solid #35384b;border-radius:999px;padding:0 13px;background:#141824;color:#d7d4e5;font-size:11px;font-weight:650}
+.shorts-tools button{height:36px;width:36px;min-width:36px;display:grid;place-items:center;border:1px solid #35384b;border-radius:50%;padding:0;background:#141824;color:#d7d4e5;font-size:16px;font-weight:650}
 .shorts-tools .sound-preference.enabled{border-color:#8f7ae0;background:#9c83ff20;color:#d4c8ff}
 .short-video-card{border-color:rgba(255,255,255,.12);box-shadow:0 14px 45px #0005}
 .short-actions{bottom:104px;gap:13px}
@@ -498,7 +498,7 @@ img,video{max-width:100%}
 .network-app.shorts-mode .shorts-heading .eyebrow{display:inline-flex;align-items:center;gap:8px;letter-spacing:.12em}
 .network-app.shorts-mode .shorts-heading .eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:#9bf3d0;box-shadow:0 0 14px #9bf3d0}
 .network-app.shorts-mode .shorts-tools{gap:7px}
-.network-app.shorts-mode .shorts-tools button{display:grid;place-items:center;min-width:38px;padding:0 12px;border-color:#ffffff30;background:rgba(13,18,25,.48);box-shadow:0 4px 18px #0002}
+.network-app.shorts-mode .shorts-tools button{display:grid;place-items:center;width:38px;min-width:38px;padding:0;border-color:#ffffff30;background:rgba(13,18,25,.48);box-shadow:0 4px 18px #0002}
 .network-app.shorts-mode .short-video-card{background:#080d12}
 .network-app.shorts-mode .short-video-stage{overflow:hidden}
 .network-app.shorts-mode .short-video-player{object-position:center center}
