@@ -316,7 +316,7 @@ function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onB
     </div>
     <div className="short-progress" aria-label="Video progress"><span style={{width:(progress*100)+"%"}}/></div>
     <div className="short-video-gradient"/>
-    <header className="short-topline"><button type="button" className="short-back-home" onClick={()=>{cardRef.current?.querySelector("video")?.pause();document.querySelectorAll<HTMLVideoElement>(".short-video-player").forEach(player=>player.pause());window.dispatchEvent(new CustomEvent("vyro-shorts-home"));}} aria-label="Back to home" title="Back to home"><span aria-hidden="true">←</span></button><span className="short-v-mark">V</span><span>SHORTS</span><small>{duration?timeLabel(Math.max(0,duration-(progress*duration))):" "}</small></header>
+    <header className="short-topline"><button type="button" className="short-back-home" onClick={()=>{cardRef.current?.querySelector("video")?.pause();document.querySelectorAll<HTMLVideoElement>(".short-video-player").forEach(player=>player.pause());window.dispatchEvent(new CustomEvent("vyro-shorts-home"));}} aria-label="Back to home" title="Back to home"><span aria-hidden="true">←</span></button></header>
     {paused&&visible&&<button type="button" className="short-play-indicator" onClick={togglePlayback} aria-label="Play video">▶</button>}
     <div className="short-video-overlay">
       <button type="button" className="short-creator" onClick={onCreator}><span className="short-avatar">{post.avatar_asset_id?<ProtectedImage assetId={post.avatar_asset_id} token={token} alt=""/>:post.display_name.slice(0,1).toUpperCase()}</span><span><b>{post.display_name}</b><small>@{post.username}</small></span><span className="short-creator-arrow">↗</span></button>
