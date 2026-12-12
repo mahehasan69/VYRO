@@ -653,3 +653,16 @@ img,video{max-width:100%}
  .public-profile-identity .profile-social-controls{grid-column:1/-1;display:flex;justify-content:flex-start;gap:9px;min-width:0;margin:0;padding-left:0}
  .public-profile-identity .profile-social-controls button{min-height:38px;padding:9px 13px;font-size:11px}
 }
+
+/* Public profile actions: clear primary message action and compact overflow menu. */
+.profile-social-controls{position:relative;align-items:center;gap:9px}
+.profile-social-controls .profile-message-button{min-height:40px;padding:10px 16px;border-radius:12px;font-weight:700}
+.profile-more-wrap{position:relative;display:flex;align-items:center}
+.profile-more-button{width:42px;height:40px;display:grid;place-items:center;border:1px solid rgba(166,190,187,.22);border-radius:12px;background:rgba(15,25,29,.72);color:#dce9e6;font-size:19px;font-weight:800;letter-spacing:2px;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+.profile-more-button:hover{background:rgba(43,208,181,.12);border-color:rgba(43,208,181,.48)}
+.profile-more-button:active{transform:scale(.96)}
+.profile-more-menu{position:absolute;z-index:30;top:calc(100% + 9px);right:0;width:205px;padding:6px;border:1px solid rgba(166,190,187,.2);border-radius:14px;background:#111b20;box-shadow:0 14px 38px rgba(0,0,0,.36)}
+.profile-more-menu button{display:block;width:100%;padding:11px 12px;border:0;border-radius:9px;background:transparent;color:#e5efec;text-align:left;font-size:13px;font-weight:600;cursor:pointer}
+.profile-more-menu button:hover{background:rgba(255,255,255,.07)}
+.profile-more-menu .profile-more-danger{color:#ff9b9b}
+@media(max-width:650px){.public-profile-identity .profile-social-controls{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0}.profile-social-controls .profile-message-button{min-height:40px;padding:9px 15px}.profile-more-button{width:40px;height:40px}}
