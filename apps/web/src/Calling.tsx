@@ -136,6 +136,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
           try { message = JSON.parse(String(event.data)); } catch { return; }
           const peerId = String(message.from || message.userId || "");
           if (message.type === "peer-joined" && isInitiator && peerId && peerId !== "undefined") {
+            remoteNamesRef.current[peerId] = String(message.username || "Participant");
             makePeer(peerId, true);
           } else if (message.type === "offer" && peerId && message.sdp) {
             const peer = makePeer(peerId, false);
