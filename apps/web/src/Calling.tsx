@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const CALLS_API = (import.meta.env.VITE_VYRO_CALLS_URL || "https://tiazentalk-calls.mahehassan69.workers.dev").replace(/\/$/, "");
+const CALLS_API = (import.meta.env.VITE_VYRO_CALLS_URL || "https://VYRO-calls.mahehassan69.workers.dev").replace(/\/$/, "");
 type CallKind = "voice" | "video";
 export type CallConfig = { kind: CallKind; participants: string[]; callId?: string; incoming?: boolean; callerName?: string };
 export type CallRecord = { id: string; kind: CallKind; status: string; caller_username: string; caller_display_name: string };
