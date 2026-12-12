@@ -55,6 +55,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
   const localRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<PeerMap>(new Map());
   const remoteNamesRef = useRef<Record<string, string>>({});
+  const selfIdRef = useRef("");
   const startedRef = useRef(false);
   const endingRef = useRef(false);
   const callIdRef = useRef(callId);
@@ -144,7 +145,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
           const peerId = String(message.from || message.userId || "");
           if (message.type === "peer-joined" && peerId && peerId !== "undefined") {
             remoteNamesRef.current[peerId] = String(message.username || "Participant");
-            if (isInitiator) makePeer(peerId, true);
+            if (selfIdRef.current && selfIdRef.current.localeCompare(peerId) < 0) makePeer(peerId, true);
           } else if (message.type === "offer" && peerId && message.sdp) {
             const peer = makePeer(peerId, false);
             await peer.setRemoteDescription(new RTCSessionDescription(message.sdp));
@@ -165,6 +166,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
             setStatus("The call has ended.");
             window.setTimeout(() => void finish(false), 500);
           } else if (message.type === "connected") {
+            selfIdRef.current = String(message.userId || "");
             setStatus(config.incoming ? "Connected to call room" : "Ringing…");
           }
         };
