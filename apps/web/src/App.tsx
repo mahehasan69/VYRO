@@ -222,10 +222,20 @@ function AuthScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState<"idle"|"checking"|"available"|"taken"|"invalid"|"error">("idle");
   const [displayName, setDisplayName] = useState("");
   const [code, setCode] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if(mode!=="register"){setUsernameStatus("idle");return;}
+    if(!/^[A-Za-z0-9_]{3,24}$/.test(username)){setUsernameStatus(username.length?"invalid":"idle");return;}
+    setUsernameStatus("checking");
+    const timer=window.setTimeout(()=>{void request("/v1/auth/username-availability?username="+encodeURIComponent(username))
+      .then(data=>setUsernameStatus(data.available?"available":"taken"))
+      .catch(()=>setUsernameStatus("error"));},350);
+    return()=>window.clearTimeout(timer);
+  },[mode,username]);
   const switchMode = (next: Mode) => { setNotice(null); setMode(next); };
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setNotice(null);
@@ -272,12 +282,12 @@ function AuthScreen() {
       <div className="auth-card tiazen-auth-card">
         <div className="auth-heading"><div className="tiazen-welcome">WELCOME TO TIAZENTALK</div><h2>{title}</h2><p>{subtitle}</p></div>
         <form onSubmit={submit}>
-          {mode === "register" && <><label>Display name<input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="How people will know you" maxLength={60} required/></label><label>Username<div className="input-prefix"><span>@</span><input value={username} onChange={e=>setUsername(e.target.value)} placeholder="yourname" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required/></div><small>3–24 letters, numbers or underscores</small></label></>}
+          {mode === "register" && <><label>Display name<input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="How people will know you" maxLength={60} required/></label><label>Choose your username<div className="input-prefix username-field"><span>@</span><input value={username} onChange={e=>setUsername(e.target.value.replace(/^@/,"").replace(/[^A-Za-z0-9_]/g,"").slice(0,24))} placeholder="yourname" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" autoCapitalize="none" autoCorrect="off" spellCheck={false} required/></div><small className={"username-feedback "+usernameStatus}>{usernameStatus==="checking"?"Checking username…":usernameStatus==="available"?"@"+username+" is available":usernameStatus==="taken"?"That username is already taken":usernameStatus==="invalid"?"Use 3–24 letters, numbers or underscores":usernameStatus==="error"?"Could not check right now. Try again.":"Your unique TiazenTalk address"}</small></label></>}
           <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
           {(mode === "login" || mode === "register" || mode === "reset") && <label>{mode === "reset" ? "New password" : "Password"}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 12 characters" minLength={12} maxLength={128} autoComplete={mode === "login" ? "current-password" : "new-password"} required/></label>}
           {(mode === "verify" || mode === "reset") && <label>Six-digit code<input className="code-input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000" pattern="[0-9]{6}" minLength={6} maxLength={6} required/></label>}
           {notice && <div className={"notice " + notice.kind} role="status">{notice.text}</div>}
-          <button className="primary-button" type="submit" disabled={busy}>{busy ? <span className="spinner"/> : null}{busy ? "Please wait…" : mode === "register" ? "Create account" : mode === "verify" ? "Verify email" : mode === "forgot" ? "Send reset code" : mode === "reset" ? "Update password" : "Log in"} <span>→</span></button>
+          <button className="primary-button" type="submit" disabled={busy||(mode==="register"&&usernameStatus!=="available")}>{busy ? <span className="spinner"/> : null}{busy ? "Please wait…" : mode === "register" ? "Create account" : mode === "verify" ? "Verify email" : mode === "forgot" ? "Send reset code" : mode === "reset" ? "Update password" : "Log in"} <span>→</span></button>
         </form>
         {mode === "verify" && <button className="text-button resend" onClick={async()=>{setBusy(true);setNotice(null);try{await request("/v1/auth/resend-verification",{email});setNotice({kind:"success",text:"If your account needs verification, a new code has been sent."});}catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Could not resend code."});}finally{setBusy(false);}}} disabled={busy}>Resend verification code</button>}
         {mode === "login" && <div className="auth-links tiazen-login-links"><button className="text-button" onClick={()=>switchMode("forgot")}>Forgot password?</button></div>}
