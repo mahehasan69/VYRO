@@ -445,3 +445,50 @@ button{cursor:pointer}
  .feed-toolbar>div{min-width:0}
  .feed-tabs{flex:none}
 }
+
+
+/* TiazenTalk authentication — official turquoise, white and orange identity */
+.brand-logo{display:block;width:min(100%,330px);height:auto;object-fit:contain;object-position:left center}
+.tiazen-auth{min-height:100svh;grid-template-columns:minmax(0,1.08fr) minmax(420px,.92fr);background:#0b1220;color:#f7f9fc}
+.tiazen-auth .auth-visual{min-height:100svh;padding:clamp(28px,5vw,72px);background:#0b1220;isolation:isolate}
+.tiazen-brand-lockup{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:28px}
+.tiazen-brand-lockup .brand-logo{width:min(52%,370px)}
+.tiazen-kicker,.tiazen-visual-footer{font-size:10px;letter-spacing:2px;color:#8d9aaa;font-weight:700}
+.tiazen-hero-copy{position:relative;z-index:2;max-width:610px;margin:auto 0;padding:56px 0}
+.tiazen-overline{display:inline-flex;align-items:center;gap:10px;color:#9eabb8;font-size:10px;font-weight:700;letter-spacing:2px}
+.tiazen-overline i{width:7px;height:7px;border-radius:50%;background:#ffad22;box-shadow:0 0 0 5px #ffad221c}
+.tiazen-hero-copy h1{margin:26px 0 22px;font:600 clamp(48px,6vw,82px)/1.04 "Space Grotesk",sans-serif;letter-spacing:-4px;color:#f8fafc}
+.tiazen-hero-copy h1 em{font-style:normal;color:#2bd0b5}
+.tiazen-hero-copy>p{max-width:440px;margin:0;color:#aab6c4;font-size:16px;line-height:1.8}
+.tiazen-proof{display:grid;gap:16px;margin-top:42px;color:#e1e7ee;font-size:13px}
+.tiazen-proof span{display:flex;align-items:center;gap:17px}
+.tiazen-proof b{color:#2bd0b5;font:600 11px "Space Grotesk";letter-spacing:1px}
+.tiazen-visual-footer{position:relative;z-index:2;display:flex;justify-content:space-between;gap:18px;padding-top:22px;border-top:1px solid #ffffff12}
+.tiazen-orb{position:absolute;z-index:-1;border:1px solid #2bd0b51c;border-radius:50%;pointer-events:none}
+.tiazen-orb-one{width:560px;height:560px;right:-260px;top:23%;box-shadow:0 0 0 70px #2bd0b508,0 0 0 140px #2bd0b505}
+.tiazen-orb-two{width:340px;height:340px;right:-145px;top:34%;border-color:#ffad2220}
+.tiazen-auth-panel{min-height:100svh;padding:clamp(30px,5vw,76px);background:#f3f6f8;color:#17212b;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.tiazen-auth-card{width:min(100%,410px);padding:34px 32px 28px;background:#fff;border:1px solid #e4e9ed;border-radius:13px;box-shadow:0 18px 55px #17212b12}
+.tiazen-auth-card .auth-heading{margin-bottom:25px}
+.tiazen-welcome{color:#159f8b;font-size:10px;font-weight:800;letter-spacing:1.8px}
+.tiazen-auth-card .auth-heading h2{margin:11px 0 8px;color:#18232e;font:700 30px/1.15 "Space Grotesk",sans-serif;letter-spacing:-1px}
+.tiazen-auth-card .auth-heading p{color:#687684;font-size:13px;line-height:1.6}
+.tiazen-auth-card form{gap:14px}
+.tiazen-auth-card label{gap:7px;color:#34414d;font-size:12px}
+.tiazen-auth-card input{height:49px;border:1px solid #dce3e8;border-radius:7px;background:#fbfcfd;color:#18232e;padding:0 13px}
+.tiazen-auth-card input:focus{border-color:#22bda6;box-shadow:0 0 0 3px #2bd0b51f}
+.tiazen-auth-card input::placeholder{color:#9aa6b1}
+.tiazen-auth-card .input-prefix>span{top:15px;color:#159f8b}
+.tiazen-auth-card .primary-button{height:49px;border-radius:7px;background:#20bfa8;color:#062d29;box-shadow:none;font-weight:800}
+.tiazen-auth-card .primary-button:hover{background:#2bd0b5;transform:translateY(-1px)}
+.tiazen-auth-card .text-button,.tiazen-auth-card .inline-link{color:#159f8b}
+.tiazen-login-links{justify-content:center;margin-top:16px}
+.tiazen-create-wrap{display:flex;justify-content:center;margin-top:22px;padding-top:22px;border-top:1px solid #e9eef1}
+.tiazen-create-button{min-height:45px;padding:0 22px;border:0;border-radius:7px;background:#263746;color:#fff;font-size:13px;font-weight:700}
+.tiazen-create-button:hover{background:#344b5e}
+.tiazen-auth-card .auth-legal{margin-top:22px;padding-top:16px;border-color:#e9eef1;color:#84919d;font-size:10px}
+.tiazen-auth-panel .panel-bottom{position:static;width:min(100%,410px);margin-top:22px;color:#87939e}
+.tiazen-auth-panel .diagnostics-panel{margin-top:15px}
+.tiazen-auth .mobile-brand{display:none}
+@media(max-width:850px){.tiazen-auth{grid-template-columns:minmax(0,1fr) minmax(390px,.95fr)}.tiazen-auth .auth-visual{padding:34px}.tiazen-hero-copy h1{font-size:clamp(44px,5.5vw,64px);letter-spacing:-2.8px}.tiazen-kicker{display:none}.tiazen-auth-panel{padding:30px}}
+@media(max-width:650px){.tiazen-auth{display:flex;flex-direction:column;min-height:100svh;background:#f3f6f8}.tiazen-auth .auth-visual{display:none}.tiazen-auth .auth-panel{min-height:100svh;padding:28px 18px 22px;justify-content:flex-start}.tiazen-auth .mobile-brand{display:block;width:min(100%,230px);margin:4px auto 26px}.tiazen-auth .mobile-brand .brand-logo{width:100%}.tiazen-auth-card{padding:26px 21px 22px;border-radius:11px;box-shadow:0 10px 35px #17212b0d}.tiazen-auth-card .auth-heading h2{font-size:28px}.tiazen-auth-panel .panel-bottom{margin-top:auto;padding-top:24px;font-size:9px}.tiazen-auth-panel .panel-bottom span:last-child{display:none}}
