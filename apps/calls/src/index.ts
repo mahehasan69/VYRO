@@ -106,8 +106,9 @@ export class CallRoom extends DurableObject<Env> {
     server.send(JSON.stringify({ type: "connected", userId: attachment.userId }));
     for (const peer of this.ctx.getWebSockets()) {
       if (peer === server) continue;
-      peer.send(JSON.stringify({ type: "peer-joined", userId: attachment.userId }));
-      server.send(JSON.stringify({ type: "peer-joined", userId: (peer.deserializeAttachment() as SignalAttachment | null)?.userId }));
+      peer.send(JSON.stringify({ type: "peer-joined", userId: attachment.userId, username: attachment.username }));
+      const peerInfo = peer.deserializeAttachment() as SignalAttachment | null;
+      server.send(JSON.stringify({ type: "peer-joined", userId: peerInfo?.userId, username: peerInfo?.username }));
     }
     return new Response(null, { status: 101, webSocket: client });
   }
