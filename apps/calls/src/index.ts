@@ -75,6 +75,13 @@ export class CallRoom extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/end" && request.method === "POST") {
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.send(JSON.stringify({ type: "call-ended" })); } catch { /* stale socket */ }
+        try { socket.close(1000, "Call ended"); } catch { /* stale socket */ }
+      }
+      return json({ ok: true });
+    }
     if (url.pathname === "/init" && request.method === "POST") {
       const callId = url.searchParams.get("callId") || "";
       if (!/^[0-9a-f-]{36}$/.test(callId)) return fail("INVALID_CALL", "Invalid call room.", 400);
@@ -130,7 +137,7 @@ export class CallRoom extends DurableObject<Env> {
     }
     let message: Record<string, unknown>;
     try { message = JSON.parse(raw); } catch { socket.close(4400, "Invalid signaling payload"); return; }
-    const allowed = new Set(["offer", "answer", "ice-candidate", "hangup", "media-state"]);
+    const allowed = new Set(["offer", "answer", "ice-candidate", "media-state"]);
     if (typeof message.type !== "string" || !allowed.has(message.type)) return;
     const payload = JSON.stringify({ ...message, from: attachment.userId });
     const targetId = typeof message.to === "string" ? message.to : "";
@@ -198,7 +205,7 @@ export default {
       const callId = crypto.randomUUID();
       await env.DB.batch([
         env.DB.prepare("INSERT INTO calls(id,initiator_id,kind,status) VALUES(?,?,?,'ringing')").bind(callId, user.id, kind),
-        env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status) VALUES(?,?,'ringing')").bind(callId, user.id),
+        env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status,joined_at) VALUES(?,?,'accepted',datetime('now'))").bind(callId, user.id),
         ...ids.map(id => env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status) VALUES(?,?,'invited')").bind(callId, id))
       ]);
       const room = env.CALL_ROOMS.getByName(callId);
@@ -229,10 +236,24 @@ export default {
       if (action === "status" && request.method === "POST") {
         const body = await parseBody(request), status = body?.status;
         if (!["accepted", "declined", "left", "ended"].includes(String(status))) return secure(fail("INVALID_STATUS", "Unsupported call status.", 400), headers);
+        const callOwner = await env.DB.prepare("SELECT initiator_id FROM calls WHERE id=?").bind(callId).first<{ initiator_id: string }>();
+        if (status === "ended" && callOwner?.initiator_id !== user.id) return secure(fail("FORBIDDEN", "Only the call initiator can end the call for everyone.", 403), headers);
         await env.DB.prepare("UPDATE call_participants SET status=?,joined_at=CASE WHEN ?='accepted' THEN COALESCE(joined_at,datetime('now')) ELSE joined_at END,left_at=CASE WHEN ? IN ('left','declined') THEN datetime('now') ELSE left_at END WHERE call_id=? AND user_id=?")
           .bind(status, status, status, callId, user.id).run();
         if (status === "accepted") await env.DB.prepare("UPDATE calls SET status='active',started_at=COALESCE(started_at,datetime('now')) WHERE id=? AND status='ringing'").bind(callId).run();
-        if (status === "ended") await env.DB.prepare("UPDATE calls SET status='ended',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=?").bind(callId).run();
+        if (status === "ended") {
+          await env.DB.prepare("UPDATE calls SET status='ended',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=?").bind(callId).run();
+          const room = env.CALL_ROOMS.getByName(callId);
+          await room.fetch("https://call-room.internal/end", { method: "POST" });
+        }
+        if (status === "left") {
+          const active = await env.DB.prepare("SELECT COUNT(*) AS n FROM call_participants WHERE call_id=? AND status='accepted'").bind(callId).first<{ n: number }>();
+          if ((active?.n || 0) <= 1) {
+            await env.DB.prepare("UPDATE calls SET status='ended',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='active'").bind(callId).run();
+            const room = env.CALL_ROOMS.getByName(callId);
+            await room.fetch("https://call-room.internal/end", { method: "POST" });
+          }
+        }
         if (status === "declined") {
           const remaining = await env.DB.prepare("SELECT COUNT(*) AS n FROM call_participants WHERE call_id=? AND user_id<>? AND status IN ('invited','ringing')").bind(callId, user.id).first<{ n: number }>();
           if ((remaining?.n || 0) === 0) await env.DB.prepare("UPDATE calls SET status='declined',ended_at=datetime('now') WHERE id=? AND status='ringing'").bind(callId).run();
