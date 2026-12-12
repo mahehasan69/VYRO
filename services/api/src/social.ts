@@ -80,7 +80,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if(asset.media_type!=="video"||!env.AUTH_PEPPER)return fail("INVALID_MEDIA","Video streaming is unavailable.",404);
       const payload=b64url(enc.encode(JSON.stringify({id:assetId,public:true,exp:Math.floor(Date.now()/1000)+300})));
       const token=payload+"."+await mediaSig(payload,env.AUTH_PEPPER);
-      return json({ok:true,url:"/v1/public/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:3600});
+      return json({ok:true,url:"/v1/public/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:300});
     }
     if(kind==="thumbnail"){
       if(!asset.thumbnail_object_key||!asset.thumbnail_mime_type)return fail("NOT_FOUND","Video thumbnail not found.",404);
@@ -119,7 +119,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       if(!env.AUTH_PEPPER)return fail("MEDIA_UNAVAILABLE","Secure video streaming is not configured.",503);
       const payload=b64url(enc.encode(JSON.stringify({id:assetId,viewer:me.id,reviewer,exp:Math.floor(Date.now()/1000)+300})));
       const token=payload+"."+await mediaSig(payload,env.AUTH_PEPPER);
-      return json({ok:true,url:"/v1/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:3600});
+      return json({ok:true,url:"/v1/media/"+assetId+"/stream?token="+encodeURIComponent(token),expires_in:300});
     }
     if(thumbnailMatch){
       if(!asset.thumbnail_object_key||!asset.thumbnail_mime_type)return fail("NOT_FOUND","Video thumbnail not found.",404);
