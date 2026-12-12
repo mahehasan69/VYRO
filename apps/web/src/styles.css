@@ -726,3 +726,27 @@ img,video{max-width:100%}
  .messages-page>.conversation-search{padding:0 14px}
  .messages-page>.conversation-inbox{padding:0 14px max(16px,env(safe-area-inset-bottom))}
 }
+
+
+/* Messages is a dedicated workspace: no site footer or global mobile tabs. */
+.network-app.messages-mode{position:fixed;inset:0;width:100%;height:100dvh;min-height:100dvh;padding:0;margin:0;overflow:hidden;grid-template-columns:minmax(0,1fr)}
+.network-app.messages-mode .network-main{width:100%;height:100dvh;min-height:0;max-height:100dvh;padding:0;margin:0;overflow:hidden}
+.network-app.messages-mode .network-footer,
+.network-app.messages-mode .mobile-nav{display:none!important}
+.network-app.messages-mode .messages-page{width:100%;height:100dvh;max-height:100dvh;min-height:0;padding:0;margin:0;overflow:hidden}
+.network-app.messages-mode .messages-toolbar{min-height:58px}
+.network-app.messages-mode .direct-chat{height:auto;min-height:0;max-height:none;flex:1 1 0}
+.network-app.messages-mode .direct-message-list{min-height:0;max-height:none;flex:1 1 0;overscroll-behavior:contain}
+.network-app.messages-mode .direct-message-compose{flex:0 0 auto;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.network-app.messages-mode .new-message-form{flex:0 0 auto}
+.network-app.messages-mode .conversation-inbox{min-height:0;flex:1 1 0;overflow-y:auto}
+.network-app.messages-mode .app-notice{top:max(8px,env(safe-area-inset-top))}
+@media(max-width:650px){
+ .network-app.messages-mode .messages-toolbar{gap:8px;padding:8px 12px;min-height:50px}
+ .network-app.messages-mode .messages-toolbar h2{font-size:17px}
+ .network-app.messages-mode .messages-toolbar .eyebrow{font-size:8px}
+ .network-app.messages-mode .messages-toolbar .outline-button{min-height:36px;padding:7px 9px;font-size:10px}
+ .network-app.messages-mode .direct-chat-header{min-height:58px;padding:8px 10px}
+ .network-app.messages-mode .direct-message-list{padding:12px 10px}
+ .network-app.messages-mode .direct-message-compose{padding:8px 10px max(10px,env(safe-area-inset-bottom))}
+}
