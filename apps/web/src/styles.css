@@ -862,3 +862,9 @@ img,video{max-width:100%}
     flex:0 0 auto!important;padding-bottom:max(12px,env(safe-area-inset-bottom))!important;
   }
 }
+
+
+/* Keep feed video frames visible on mobile without cropping the decoded frame. */
+.vyro-protected-player{position:relative;width:100%;min-width:0;overflow:hidden;background:#05060b}
+.vyro-protected-player video.post-media-image{display:block;width:100%;height:auto;min-height:180px;max-height:560px;aspect-ratio:16/9;object-fit:contain;background:#05060b}
+@media(max-width:600px){.vyro-protected-player video.post-media-image{max-height:70vh;min-height:160px}}
