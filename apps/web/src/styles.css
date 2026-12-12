@@ -820,3 +820,45 @@ img,video{max-width:100%}
     padding:6px!important;justify-content:space-around!important;
   }
 }
+
+/* Defensive chat fullscreen rule: also applies if a chat is opened from a
+   nested route that did not set the Messages page flag. */
+@media(max-width:650px){
+  html:has(.network-app .direct-chat),
+  body:has(.network-app .direct-chat){height:100%;min-height:100%;overflow:hidden;overscroll-behavior:none}
+  .network-app:has(.direct-chat){
+    position:fixed!important;inset:0!important;z-index:100!important;
+    display:block!important;width:100vw!important;height:100dvh!important;
+    min-height:0!important;max-height:100dvh!important;margin:0!important;
+    padding:0!important;overflow:hidden!important;
+  }
+  .network-app:has(.direct-chat) .sidebar,
+  .network-app:has(.direct-chat) .network-header,
+  .network-app:has(.direct-chat) .network-footer,
+  .network-app:has(.direct-chat) .mobile-nav{display:none!important}
+  .network-app:has(.direct-chat) .network-main{
+    position:absolute!important;inset:0!important;display:block!important;
+    width:100%!important;height:100%!important;min-height:0!important;
+    max-height:100%!important;margin:0!important;padding:0!important;
+    overflow:hidden!important;
+  }
+  .network-app:has(.direct-chat) .messages-page{
+    position:absolute!important;inset:0!important;display:flex!important;
+    flex-direction:column!important;width:100%!important;height:100%!important;
+    min-height:0!important;max-height:100%!important;margin:0!important;
+    padding:0!important;overflow:hidden!important;
+  }
+  .network-app:has(.direct-chat) .direct-chat{
+    display:flex!important;flex:1 1 0!important;flex-direction:column!important;
+    width:100%!important;height:auto!important;min-height:0!important;
+    max-height:none!important;margin:0!important;border:0!important;
+    border-radius:0!important;overflow:hidden!important;
+  }
+  .network-app:has(.direct-chat) .direct-message-list{
+    flex:1 1 0!important;min-height:0!important;max-height:none!important;
+    overflow-y:auto!important;overscroll-behavior:contain;
+  }
+  .network-app:has(.direct-chat) .direct-message-compose{
+    flex:0 0 auto!important;padding-bottom:max(12px,env(safe-area-inset-bottom))!important;
+  }
+}
