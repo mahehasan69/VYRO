@@ -25,14 +25,14 @@ function base64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function probability(result: unknown): number {
-  if (!result || typeof result !== "object") return 0;
+function probability(result: unknown): number | null {
+  if (!result || typeof result !== "object") return null;
   const answers = (result as Record<string, unknown>).answers;
-  if (!answers || typeof answers !== "object") return 0;
+  if (!answers || typeof answers !== "object") return null;
   const answer = (answers as Record<string, unknown>).sexual_content;
-  if (!answer || typeof answer !== "object") return 0;
+  if (!answer || typeof answer !== "object") return null;
   const value = (answer as Record<string, unknown>).noul;
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
 }
 
 async function runDecision(
@@ -54,7 +54,9 @@ async function runDecision(
       }
     }
   } as never);
-  return probability(result);
+  const score = probability(result);
+  if (score === null) throw new Error("INVALID_CISS_MODEL_RESPONSE");
+  return score;
 }
 
 async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; reason: string; confidence: number; reviewRequired: boolean }> {
@@ -88,6 +90,8 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
           continue;
         }
       }
+      // A thumbnail is only a partial inspection of a video; keep it in the review queue.
+      skippedLargeImage = true;
       if (item.thumbnail_object_key && item.thumbnail_mime_type) {
         const thumb = await env.MEDIA.get(item.thumbnail_object_key);
         if (thumb) {
@@ -102,7 +106,10 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
       continue;
     }
     const object = await env.MEDIA.get(item.object_key);
-    if (!object) continue;
+    if (!object) {
+      skippedLargeImage = true;
+      continue;
+    }
     const bytes = new Uint8Array(await object.arrayBuffer());
     if (bytes.length > IMAGE_LIMIT) {
       skippedLargeImage = true;
@@ -178,8 +185,25 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
       }
       await env.DB.prepare("UPDATE moderation_bot_queue SET status='done',last_error=NULL,updated_at=datetime('now') WHERE id=?").bind(item.id).run();
     } catch (error) {
-      const delayMinutes = Math.min(60, Math.max(1, item.attempts * 5));
       const message = error instanceof Error ? error.message.slice(0, 180) : "MODERATION_PROCESSING_FAILED";
+      if (item.attempts >= 3) {
+        try {
+          const post = await env.DB.prepare("SELECT id,author_id,body,NULL AS case_id FROM posts WHERE id=? AND status='published'").bind(item.post_id).first<PostRow>();
+          if (post) {
+            const reason = "Automated CISS analysis failed after repeated attempts. Human review is required.";
+            await createHumanReviewCase(env, post, reason, "normal");
+            await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
+              VALUES(?,?,'unavailable',NULL,'analysis_unavailable','medium',0,'unknown','none','review',?)`)
+              .bind(uid(), post.id, reason).run();
+          }
+          await env.DB.prepare("UPDATE moderation_bot_queue SET status='done',last_error=?,updated_at=datetime('now') WHERE id=?")
+            .bind(message, item.id).run();
+          continue;
+        } catch {
+          // If even the human-review fallback cannot be recorded, keep retrying safely.
+        }
+      }
+      const delayMinutes = Math.min(60, Math.max(1, item.attempts * 5));
       await env.DB.prepare("UPDATE moderation_bot_queue SET status='retry',next_attempt_at=datetime('now',?),last_error=?,updated_at=datetime('now') WHERE id=?")
         .bind("+" + delayMinutes + " minutes", message, item.id).run();
     }
