@@ -637,3 +637,44 @@ describe("VYRO publication safety configuration", () => {
     expect(postWrites).toBe(0);
   });
 });
+
+
+describe("VYRO CISS model failure handling", () => {
+  it("moves repeated invalid model responses into human review instead of marking them safe", async () => {
+    const writes: Array<{ sql: string; values: unknown[] }> = [];
+    let claimCount = 0;
+    const db = {
+      prepare(sql: string) {
+        let values: unknown[] = [];
+        return {
+          bind(...args: unknown[]) { values = args; return this; },
+          async first() {
+            if (sql.startsWith("UPDATE moderation_bot_queue SET status='processing'")) {
+              claimCount += 1;
+              return claimCount === 1 ? { id: "queue-3", post_id: "post-3", attempts: 3 } : null;
+            }
+            if (sql.startsWith("SELECT id,author_id,body,NULL AS case_id FROM posts")) {
+              return { id: "post-3", author_id: "creator-3", body: "Needs a human check", case_id: null };
+            }
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { writes.push({ sql, values }); return { meta: { changes: 1 } }; },
+        };
+      },
+    };
+    const env = {
+      DB: db as unknown as D1Database,
+      APP_ENV: "test",
+      ALLOWED_ORIGINS: "",
+      AI: { async run() { return { unexpected: "shape" }; } },
+    } as unknown as Env;
+    const { runModerationBatch } = await import("../src/moderation-bot");
+    await runModerationBatch(env, 1);
+
+    expect(writes.some(item => item.sql.includes("INSERT INTO moderation_cases"))).toBe(true);
+    expect(writes.some(item => item.sql.includes("'analysis_unavailable'") && item.sql.includes("'review'"))).toBe(true);
+    expect(writes.some(item => item.sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
+    expect(writes.some(item => item.sql.includes("policy_status") && item.values.includes("allowed"))).toBe(false);
+  });
+});
