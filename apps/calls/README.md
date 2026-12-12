@@ -16,15 +16,16 @@ This is the isolated signaling service for TiazenTalk voice/video calls. It does
 ## Deploy sequence
 
 1. Apply `migrations/0001_calls.sql` to the staging `vyro-staging-db` database.
-2. Deploy this Worker from the `apps/calls` directory with Wrangler.
-3. Confirm `GET /health` returns `ok: true`.
-4. Set the Pages build variable `VITE_TIAZENTALK_CALLS_URL` to the deployed Calls Worker URL.
-5. Configure an approved STUN/TURN provider before public rollout. TURN relay traffic can incur costs; do not assume Cloudflare Workers relay media.
+2. Set the same random `CALLS_AUTH_SECRET` (at least 32 characters) on `vyro-api-staging` and `tiazentalk-calls` as a Worker secret. Never commit it or expose it to the browser.
+3. Deploy this Worker from the `apps/calls` directory with Wrangler.
+4. Confirm `GET /health` returns `ok: true`.
+5. Set the Pages build variable `VITE_TIAZENTALK_CALLS_URL` to the deployed Calls Worker URL.
+6. Configure an approved STUN/TURN provider before public rollout. TURN relay traffic can incur costs; do not assume Cloudflare Workers relay media.
 
 ## Security and rollout notes
 
 - The current migration deliberately stores call metadata only; it does not store audio/video.
 - Signaling tickets expire after 60 seconds and can be consumed once.
 - A call is not end-to-end encrypted by this signaling service. WebRTC DTLS-SRTP encrypts media in transit between peers, but this is not a claim of independently audited end-to-end encryption.
-- The web client stores the bearer session in sessionStorage so authenticated call routes can validate the same account session. Existing sessions created before this change may need one fresh sign-in.
+- The app exchanges its HttpOnly cookie session for a five-minute, call-only signed token. The Calls Worker checks that the backing session remains active, so logout/revocation takes effect for new call requests. The long-lived login cookie is never exposed to JavaScript.
 - The first rollout should be staging-only with two or more test accounts, blocked-user checks, permission-denial checks, reconnect tests, and group-size limits.
