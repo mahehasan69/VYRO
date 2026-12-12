@@ -585,10 +585,7 @@ describe("VYRO automated CISS safeguards", () => {
     await runModerationBatch(env, 1);
 
     const review = writes.find(item => item.sql.includes("INSERT INTO moderation_cases"));
-    expect(review).toBeDefined();
-    expect(review?.sql).toContain("VALUES(?,?,?,'open',?)");
-    expect(review?.values).toContain("high");
-    expect(review?.values).toContain("CISS detected clear sexual content (confidence 0.990). Human review is required before enforcement.");
+    expect(review).toBeUndefined();
     expect(writes.some(item => item.sql.includes("UPDATE posts SET status='removed'"))).toBe(false);
     expect(writes.some(item => item.sql.includes("INSERT INTO user_restrictions"))).toBe(false);
     const analysis = writes.find(item => item.sql.includes("INSERT INTO moderation_analysis"));
@@ -598,7 +595,7 @@ describe("VYRO automated CISS safeguards", () => {
 
 
 describe("VYRO CISS fallback", () => {
-  it("routes posts to human review when the Worker has no AI binding", async () => {
+  it("records unavailable CISS analysis without creating an unattended review case", async () => {
     const writes: Array<{ sql: string; values: unknown[] }> = [];
     let claimCount = 0;
     const db = {
@@ -625,7 +622,7 @@ describe("VYRO CISS fallback", () => {
     const { runModerationBatch } = await import("../src/moderation-bot");
     await runModerationBatch(env, 1);
 
-    expect(writes.some(item => item.sql.includes("INSERT INTO moderation_cases"))).toBe(true);
+    expect(writes.some(item => item.sql.includes("INSERT INTO moderation_cases"))).toBe(false);
     expect(writes.some(item => item.sql.includes("'analysis_unavailable'") && item.sql.includes("'review'"))).toBe(true);
     expect(writes.some(item => item.sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
   });
@@ -633,7 +630,7 @@ describe("VYRO CISS fallback", () => {
 
 
 describe("VYRO publication safety configuration", () => {
-  it("fails closed when no CISS reviewer is configured", async () => {
+  it("allows publishing when no human reviewer is configured", async () => {
     let postWrites = 0;
     const actor = { id: "actor-id", email: "actor@example.com", username: "actor", display_name: "Actor", bio: "", avatar_asset_id: null, discoverable: 1 };
     const db = {
@@ -659,15 +656,15 @@ describe("VYRO publication safety configuration", () => {
       headers: { Authorization: "Bearer " + "a".repeat(40), "Content-Type": "application/json" },
       body: JSON.stringify({ body: "A new post", visibility: "public" }),
     }), env, new URL(url));
-    expect(response?.status).toBe(503);
-    expect(await response?.json()).toMatchObject({ error: { code: "CISS_NOT_CONFIGURED" } });
-    expect(postWrites).toBe(0);
+    expect(response?.status).toBe(201);
+    expect(await response?.json()).toMatchObject({ ok: true, post: { status: "published" } });
+    expect(postWrites).toBeGreaterThan(0);
   });
 });
 
 
 describe("VYRO CISS model failure handling", () => {
-  it("moves repeated invalid model responses into human review instead of marking them safe", async () => {
+  it("records repeated CISS failures without creating an unattended human-review case", async () => {
     const writes: Array<{ sql: string; values: unknown[] }> = [];
     let claimCount = 0;
     const db = {
@@ -699,7 +696,7 @@ describe("VYRO CISS model failure handling", () => {
     const { runModerationBatch } = await import("../src/moderation-bot");
     await runModerationBatch(env, 1);
 
-    expect(writes.some(item => item.sql.includes("INSERT INTO moderation_cases"))).toBe(true);
+    expect(writes.some(item => item.sql.includes("INSERT INTO moderation_cases"))).toBe(false);
     expect(writes.some(item => item.sql.includes("'analysis_unavailable'") && item.sql.includes("'review'"))).toBe(true);
     expect(writes.some(item => item.sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
     expect(writes.some(item => item.sql.includes("policy_status") && item.values.includes("allowed"))).toBe(false);
