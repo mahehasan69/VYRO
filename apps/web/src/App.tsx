@@ -3,8 +3,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import { CallingPanel, IncomingCallBanner, fetchIncomingCalls } from "./Calling";
 import type { CallConfig, CallRecord } from "./Calling";
 
-const IS_CLOUDFLARE_PAGES = window.location.hostname === "pages.dev" || window.location.hostname.endsWith(".pages.dev");
-const API = IS_CLOUDFLARE_PAGES ? "" : (import.meta.env.VITE_TiazenTalk_API_URL || "https://vyro-api.mahehassan69.workers.dev");
+const API = import.meta.env.VITE_TiazenTalk_API_URL || (window.location.hostname.endsWith(".pages.dev") ? "https://vyro-api-staging.mahehassan69.workers.dev" : "https://vyro-api.mahehassan69.workers.dev");
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 type User = { id?: string; email: string; username?: string; display_name?: string };
 type Notice = { kind: "error" | "success"; text: string } | null;
