@@ -6,7 +6,7 @@ const b64 = (v: Uint8Array) => btoa(String.fromCharCode(...v)).replace(/=/g, "")
 const unb64 = (v: string) => Uint8Array.from(atob(v.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4-v.length%4)%4)), c => c.charCodeAt(0));
 const token = () => { const v = new Uint8Array(32); crypto.getRandomValues(v); return b64(v); };
 const SESSION_COOKIE = "__Host-vyro_session";
-const cookieHeader = (value: string, maxAge: number) => `${SESSION_COOKIE}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+const cookieHeader = (value: string, maxAge: number) => `${SESSION_COOKIE}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=None`;
 function sessionFromRequest(req: Request) {
   const bearer = /^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization") ?? "");
   if (bearer) return bearer[1];
