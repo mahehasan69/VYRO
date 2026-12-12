@@ -34,9 +34,9 @@ Passwords use PBKDF2-HMAC-SHA-256 (100,000 iterations (the Workers Web Crypto pe
 
 ### Required auth configuration
 
-Set `AUTH_PEPPER` and `MAIL_API_TOKEN` as Cloudflare secrets. Set `GOOGLE_CLIENT_ID` to the Google OAuth Web client ID and `MAIL_API_URL` to your confirmed HTTPS mail API endpoint.
+Set `AUTH_PEPPER` and `RESEND_API_KEY` as Cloudflare secrets. Set `GOOGLE_CLIENT_ID` to the Google OAuth Web client ID. Set `RESEND_FROM` as a Worker variable if you want to override the default sender (`VYRO <no-reply@mail.wonderlin.online>`).
 
-The mail adapter expects a POST to `MAIL_API_URL` with Bearer auth and JSON fields `to`, `subject`, `text`, and `html`. This is an integration contract only; it does not assume `mail.wonderlin.online` already exposes this API. Registration fails closed until mail delivery is configured and verified.
+The current mail adapter sends directly to Resend's HTTPS email API using `RESEND_API_KEY` and the `from`, `to`, `subject`, `text`, and `html` fields. It does not call a custom `MAIL_API_URL` endpoint. Registration fails closed until Resend delivery is configured and verified.
 
 OTP codes are six digits, expire after five minutes, allow at most five guesses, are stored as peppered HMAC hashes, and are purpose-separated. Resend requests have a 60-second cooldown. The previous active code is invalidated when a new one is issued.
 
