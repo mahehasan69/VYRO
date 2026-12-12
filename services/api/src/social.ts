@@ -337,6 +337,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/posts" && method === "POST") {
+    if (!reviewerEmails.length) return fail("CISS_NOT_CONFIGURED","Publishing is paused until at least one content reviewer is configured.",503);
     if (await overSocialLimit(env,me.id,"post-create",5,60)) return fail("RATE_LIMITED","You are posting too quickly. Try again in a minute.",429);
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
     const content = text(b.body, 5000), visibility = text(b.visibility, 12) || "public";
@@ -497,6 +498,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (action === "media" && method === "PUT") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only change media on your own posts.", 403);
+      if (!reviewerEmails.length) return fail("CISS_NOT_CONFIGURED","Post updates are paused until at least one content reviewer is configured.",503);
       if (post.status !== "published" && post.status !== "limited") return fail("NOT_FOUND", "Post not found.", 404);
       const b = await body(req);
       if (!b || !Array.isArray(b.media_ids)) return fail("INVALID_BODY", "media_ids must be an array.", 400);
@@ -535,6 +537,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (!action && method === "PATCH") {
       if (post.author_id !== me.id) return fail("FORBIDDEN", "You can only edit your own posts.", 403);
+      if (!reviewerEmails.length) return fail("CISS_NOT_CONFIGURED","Post updates are paused until at least one content reviewer is configured.",503);
       const b = await body(req), content = text(b?.body, 5000);
       if (!content) return fail("INVALID_INPUT", "Post text cannot be empty.", 400);
       await env.DB.batch([
