@@ -135,9 +135,9 @@ export function CallingPanel({ config, token, onClose, onError }: {
           let message: Record<string, any>;
           try { message = JSON.parse(String(event.data)); } catch { return; }
           const peerId = String(message.from || message.userId || "");
-          if (message.type === "peer-joined" && isInitiator && peerId && peerId !== "undefined") {
+          if (message.type === "peer-joined" && peerId && peerId !== "undefined") {
             remoteNamesRef.current[peerId] = String(message.username || "Participant");
-            makePeer(peerId, true);
+            if (isInitiator) makePeer(peerId, true);
           } else if (message.type === "offer" && peerId && message.sdp) {
             const peer = makePeer(peerId, false);
             await peer.setRemoteDescription(new RTCSessionDescription(message.sdp));
