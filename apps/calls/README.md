@@ -7,7 +7,7 @@ This is the isolated signaling service for TiazenTalk voice/video calls. It does
 - Web UI controls for private voice/video calls and small group calls (up to 8 participants total).
 - Incoming-call banner with accept/decline actions and polling.
 - Browser media permission flow, mute/camera/speaker controls, remote audio/video rendering, and WebRTC offer/answer/ICE exchange.
-- Session validation against the staging `vyro-staging-db` D1 `sessions` table.
+- Five-minute, call-scoped JWT credentials issued only to an authenticated app session; the Calls Worker checks the original session is still active in staging D1.
 - Existing block relationships are enforced before a call is created.
 - Single-use, 60-second WebSocket tickets; reusable account tokens are never put in WebSocket URLs.
 - A Durable Object per call room coordinates signaling messages and uses the WebSocket Hibernation API.
@@ -15,9 +15,9 @@ This is the isolated signaling service for TiazenTalk voice/video calls. It does
 
 ## Deploy sequence
 
-1. Apply `migrations/0001_calls.sql` to the staging `vyro-staging-db` database.
+1. Apply `database/migrations/0014_calls.sql` to the staging `vyro-staging-db` database as part of the full-platform staging deployment.
 2. Set the same random `CALLS_AUTH_SECRET` (at least 32 characters) on `vyro-api-staging` and `tiazentalk-calls` as a Worker secret. Never commit it or expose it to the browser.
-3. Deploy this Worker from the `apps/calls` directory with Wrangler.
+3. Deploy this Worker after the staging API and migration are ready.
 4. Confirm `GET /health` returns `ok: true`.
 5. Set the Pages build variable `VITE_TIAZENTALK_CALLS_URL` to the deployed Calls Worker URL.
 6. Configure an approved STUN/TURN provider before public rollout. TURN relay traffic can incur costs; do not assume Cloudflare Workers relay media.
