@@ -233,6 +233,21 @@ export default {
         return secure(json({ ok: true }), headers);
       }
     }
+    if (url.pathname === "/v1/calls/incoming" && request.method === "GET") {
+      const rows = await env.DB.prepare(`
+        SELECT c.id,c.kind,c.status,c.created_at,
+          initiator.username AS caller_username,
+          initiator.display_name AS caller_display_name
+        FROM calls c
+        JOIN call_participants mine ON mine.call_id=c.id AND mine.user_id=?
+        JOIN profiles initiator ON initiator.user_id=c.initiator_id
+        WHERE mine.status='invited' AND c.status='ringing'
+          AND c.created_at>datetime('now','-45 seconds')
+        ORDER BY c.created_at DESC LIMIT 10
+      `).bind(user.id).all();
+      return secure(json({ ok: true, calls: rows.results }), headers);
+    }
+
     if (url.pathname === "/v1/calls/history" && request.method === "GET") {
       const rows = await env.DB.prepare(`
         SELECT c.id,c.kind,c.status,c.created_at,c.started_at,c.ended_at,
