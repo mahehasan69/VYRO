@@ -603,3 +603,37 @@ describe("VYRO CISS fallback", () => {
     expect(writes.some(item => item.sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
   });
 });
+
+
+describe("VYRO publication safety configuration", () => {
+  it("fails closed when no CISS reviewer is configured", async () => {
+    let postWrites = 0;
+    const actor = { id: "actor-id", email: "actor@example.com", username: "actor", display_name: "Actor", bio: "", avatar_asset_id: null, discoverable: 1 };
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind() { return this; },
+          async first() {
+            if (sql.includes("FROM sessions s JOIN users")) return actor;
+            if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { if (sql.includes("INSERT INTO posts")) postWrites += 1; return { meta: { changes: 1 } }; },
+        };
+      },
+      async batch() { postWrites += 1; return []; },
+    };
+    const env = { DB: db as unknown as D1Database, APP_ENV: "test", ALLOWED_ORIGINS: "" } as Env;
+    const url = "https://api.vyro.test/v1/posts";
+    const { handleSocial } = await import("../src/social");
+    const response = await handleSocial(new Request(url, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + "a".repeat(40), "Content-Type": "application/json" },
+      body: JSON.stringify({ body: "A new post", visibility: "public" }),
+    }), env, new URL(url));
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toMatchObject({ error: { code: "CISS_NOT_CONFIGURED" } });
+    expect(postWrites).toBe(0);
+  });
+});
