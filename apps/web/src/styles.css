@@ -605,3 +605,13 @@ img,video{max-width:100%}
 .shared-post-state p{max-width:440px;margin:0 0 10px;line-height:1.6}
 .shared-post-state .spinner{width:28px;height:28px}
 @media(max-width:600px){.shared-post-page{padding:16px 12px 40px}.shared-post-header{margin-bottom:22px}.shared-post-card{border-radius:18px;padding:16px}.shared-post-footer{align-items:flex-start;flex-direction:column}}
+
+
+/* TiazenTalk identity across the signed-in product shell */
+.sidebar>.brand-logo{display:block;width:100%;max-width:205px;height:auto;object-fit:contain;object-position:left center}
+.sidebar-label{margin-top:30px}
+.shared-brand{display:inline-flex;align-items:center;width:min(250px,60vw);text-decoration:none}
+.shared-brand .brand-logo{display:block;width:100%;height:auto;object-fit:contain}
+.network-footer{color:#7c9994}
+.network-footer span{color:#2bd0b5}
+.nav-item.active,.nav-item:hover{background:#2bd0b514;color:#42d9c0}
