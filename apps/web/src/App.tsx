@@ -529,9 +529,6 @@ export default function App() {
     return()=>{window.removeEventListener("vyro-auth",sync);window.removeEventListener("storage",storage);};
   },[]);
   useEffect(()=>{if(!session){setChecking(false);setUser(null);setCallToken(null);return;}let alive=true;setChecking(true);request("/v1/auth/me",undefined).then(data=>{if(alive){setUser(data.user as User);}}).catch(()=>{if(alive){setSession(null);setUser(null);setCallToken(null);}}).finally(()=>{if(alive)setChecking(false);});return()=>{alive=false;};},[session]);
-  const sharedPostMatch=/^\/post\/([0-9a-f-]{36})\/?$/.exec(window.location.pathname);
-  if(sharedPostMatch)return <SharedPostPage postId={sharedPostMatch[1]}/>;
-  if(checking)return <div className="loading-screen"><Brand/><div className="spinner large-spinner"/></div>;
   useEffect(()=>{
     if(!user){setCallToken(null);return;}
     let alive=true;
@@ -540,5 +537,8 @@ export default function App() {
     const timer=window.setInterval(()=>void refresh(),4*60*1000);
     return()=>{alive=false;window.clearInterval(timer);};
   },[user?.id]);
+  const sharedPostMatch=/^\/post\/([0-9a-f-]{36})\/?$/.exec(window.location.pathname);
+  if(sharedPostMatch)return <SharedPostPage postId={sharedPostMatch[1]}/>;
+  if(checking)return <div className="loading-screen"><Brand/><div className="spinner large-spinner"/></div>;
   return user?<NetworkShell user={user} onLogout={logout} callToken={callToken}/>:<AuthScreen/>;
 }
