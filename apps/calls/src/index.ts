@@ -125,7 +125,7 @@ export class CallRoom extends DurableObject<Env> {
     if (!callId) return;
     await this.env.DB.batch([
       this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing' AND created_at<=datetime('now','-45 seconds')").bind(callId),
-      this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing') AND EXISTS(SELECT 1 FROM calls WHERE id=? AND status='missed')").bind(callId, callId)
+      this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing') AND EXISTS(SELECT 1 FROM calls WHERE id=? AND status IN ('ringing','active') AND created_at<=datetime('now','-45 seconds'))").bind(callId, callId)
     ]);
   }
 
@@ -270,7 +270,7 @@ export default {
         FROM calls c
         JOIN call_participants mine ON mine.call_id=c.id AND mine.user_id=?
         JOIN profiles initiator ON initiator.user_id=c.initiator_id
-        WHERE mine.status='invited' AND c.status='ringing'
+        WHERE mine.status='invited' AND c.status IN ('ringing','active')
           AND c.created_at>datetime('now','-45 seconds')
         ORDER BY c.created_at DESC LIMIT 10
       `).bind(user.id).all();
