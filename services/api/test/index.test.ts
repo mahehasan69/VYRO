@@ -120,6 +120,7 @@ describe("VYRO report moderation pipeline", () => {
           async first() {
             if (sql.includes("FROM sessions s JOIN users")) return { id: "reporter-id", email: "reporter@example.com", username: "reporter", display_name: "Reporter", bio: "", avatar_asset_id: null, discoverable: 1 };
             if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: rateCount };
+            if (sql.startsWith("SELECT user_id FROM profiles")) return { user_id: "reported-user-id" };
             if ((sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status,p.community_id FROM posts") || sql.startsWith("SELECT p.id,p.author_id,p.visibility,p.status FROM posts"))) return { id: "00000000-0000-4000-8000-000000000001", author_id: "author-id", visibility: "public", status: "published" };
             if (sql.startsWith("SELECT EXISTS(SELECT 1 FROM blocks")) return { blocked: 0, follows: 0 };
             return null;
@@ -147,6 +148,21 @@ describe("VYRO report moderation pipeline", () => {
     expect(batched).toHaveLength(1);
     expect(batched[0]).toHaveLength(2);
     expect(batched[0].some(statement => statement.sql.includes("INSERT INTO reports"))).toBe(true);
+    expect(batched[0].some(statement => statement.sql.includes("INSERT INTO moderation_cases"))).toBe(true);
+  });
+
+  it("creates a moderation case for a reported profile", async () => {
+    const { env, batched } = makeSocialEnv();
+    const { handleSocial } = await import("../src/social");
+    const url = new URL("https://api.vyro.test/v1/profiles/target/report");
+    const response = await handleSocial(new Request(url, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + "a".repeat(40), "Content-Type": "application/json" },
+      body: JSON.stringify({ category: "harassment", details: "Abusive profile content" })
+    }), env, url);
+    expect(response?.status).toBe(201);
+    expect(batched).toHaveLength(1);
+    expect(batched[0].some(statement => statement.sql.includes("INSERT INTO reports") && statement.values.includes("reported-user-id"))).toBe(true);
     expect(batched[0].some(statement => statement.sql.includes("INSERT INTO moderation_cases"))).toBe(true);
   });
 
