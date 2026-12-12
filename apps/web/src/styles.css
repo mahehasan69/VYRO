@@ -625,3 +625,22 @@ img,video{max-width:100%}
 .network-app.shorts-mode .short-back-home:active,.network-app.shorts-mode .short-play-toggle:active{transform:scale(.94)}
 .network-app.shorts-mode .short-back-home:focus-visible,.network-app.shorts-mode .short-play-toggle:focus-visible{outline:2px solid #a4f1d5;outline-offset:3px}
 @media(max-width:650px){.network-app.shorts-mode .short-back-home,.network-app.shorts-mode .short-play-toggle{width:38px;height:38px;border-radius:12px}}
+
+
+/* Public creator profile identity: keep avatar, name and follow actions in separate lanes. */
+.public-profile-identity{display:flex;align-items:center;gap:14px;min-width:0}
+.public-profile-identity .public-profile-avatar{width:76px;height:76px;flex:0 0 76px;overflow:hidden}
+.public-profile-avatar .avatar-image{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.public-profile-identity .profile-identity-copy{min-width:0;flex:1;overflow:hidden}
+.public-profile-identity .profile-identity-copy h2{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.profile-social-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;min-width:max-content;margin-top:34px}
+.profile-social-controls button{white-space:nowrap}
+@media(max-width:650px){
+ .public-profile-identity{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:11px;row-gap:12px;align-items:center;padding:0 14px}
+ .public-profile-identity .public-profile-avatar{width:64px;height:64px;flex-basis:64px}
+ .public-profile-identity .profile-identity-copy{padding-top:28px}
+ .public-profile-identity .profile-identity-copy h2{font-size:18px;line-height:1.2}
+ .public-profile-identity .profile-identity-copy p{overflow-wrap:anywhere}
+ .public-profile-identity .profile-social-controls{grid-column:1/-1;display:flex;justify-content:flex-start;gap:9px;min-width:0;margin:0;padding-left:0}
+ .public-profile-identity .profile-social-controls button{min-height:38px;padding:9px 13px;font-size:11px}
+}
