@@ -385,3 +385,63 @@ button{cursor:pointer}
  .messages-page .direct-message-compose .primary-button{height:40px;min-width:58px;padding:0 11px}
  .network-main:has(.messages-page){padding-top:12px}
 }
+
+
+/* Mobile home correction — stack the intro and make the composer compact. */
+@media(max-width:650px){
+ .network-main{min-width:0;overflow-x:hidden}
+ .home-intro{
+   display:block!important;width:100%;min-width:0;
+   padding:18px 0 15px;margin:0;
+   border-bottom:1px solid var(--vyro-line-soft)
+ }
+ .home-intro>div{min-width:0;width:100%}
+ .home-intro h2{max-width:100%;width:100%;font-size:24px;line-height:1.16;letter-spacing:-.65px;overflow-wrap:normal}
+ .home-intro p{max-width:100%;width:100%;font-size:12px;line-height:1.5}
+ .home-compose-link{
+   display:inline-flex!important;width:auto;min-height:34px;
+   align-items:center;gap:9px;margin:11px 0 0;padding:0 0 5px;
+   border:0;border-bottom:1px solid #829b86;border-radius:0;
+   background:transparent;font-size:12px
+ }
+ .composer{
+   display:block!important;width:100%;min-width:0;
+   padding:13px 0 12px;margin:0 0 17px;
+   border:0;border-bottom:1px solid var(--vyro-line);
+   border-radius:0;background:transparent
+ }
+ .composer>.avatar-button{display:none!important}
+ .composer-main{display:block;width:100%;min-width:0}
+ .composer textarea{
+   display:block;width:100%;min-width:0;height:48px;min-height:48px;
+   max-height:120px;margin:0;padding:5px 0 9px;
+   border:0;border-radius:0;background:transparent;
+   font-size:13px;line-height:1.5
+ }
+ .composer-media-tools{
+   display:flex!important;flex-direction:row!important;
+   align-items:center!important;justify-content:flex-start;
+   flex-wrap:wrap;gap:8px;width:100%;margin:7px 0 10px
+ }
+ .composer-media-tools .media-picker{
+   flex:none;min-height:34px;padding:0 11px;
+   border:1px solid var(--vyro-line);border-radius:6px
+ }
+ .composer-media-tools>span{
+   flex:1 1 150px;min-width:0;font-size:9px;line-height:1.35;
+   overflow-wrap:anywhere;color:var(--vyro-subtle)
+ }
+ .composer-bottom{
+   display:flex;align-items:center;justify-content:space-between;
+   gap:10px;width:100%;padding-top:9px;border-top:1px solid var(--vyro-line-soft)
+ }
+ .composer-bottom>span{font-size:10px;white-space:nowrap}
+ .composer-bottom .primary-button{
+   flex:none;width:auto;min-width:0;height:36px;padding:0 13px;
+   border-radius:6px;font-size:11px
+ }
+ .composer-image-previews{margin-top:9px}
+ .feed-toolbar{min-width:0}
+ .feed-toolbar>div{min-width:0}
+ .feed-tabs{flex:none}
+}
