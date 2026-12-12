@@ -249,7 +249,7 @@ function AuthScreen() {
         await request("/v1/auth/verify-email", { email, code });
         setMode("login"); setCode(""); setNotice({ kind: "success", text: "Email verified. You can now sign in." });
       } else if (mode === "login") {
-        const login = await request("/v1/auth/login", { email, password });
+        await request("/v1/auth/login", { email, password });
         window.dispatchEvent(new CustomEvent("vyro-auth",{detail:"login"}));
         try { localStorage.setItem("vyro_auth_sync","login:"+Date.now()); } catch {}
       } else if (mode === "forgot") {
