@@ -259,9 +259,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
         WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       r.category AS report_category,r.details AS report_details,
       (SELECT COUNT(*) FROM reports r2 WHERE r2.post_id=p.id AND r2.status IN ('submitted','triaged','in_review')) AS open_report_count
-      FROM moderation_cases c JOIN posts p ON p.id=c.post_id JOIN profiles pr ON pr.user_id=p.author_id
+      FROM moderation_cases c LEFT JOIN posts p ON p.id=c.post_id
       LEFT JOIN reports r ON r.id=c.report_id
-      WHERE c.status IN ('open','reviewing') AND p.status NOT IN ('removed','deleted') ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
+      LEFT JOIN profiles pr ON pr.user_id=COALESCE(p.author_id,r.reported_user_id)
+      WHERE c.status IN ('open','reviewing') AND (p.id IS NULL OR p.status NOT IN ('removed','deleted')) ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,c.created_at ASC LIMIT 100`).all();
     return json({ok:true,cases:rows.results});
   }
   if (url.pathname === "/v1/moderation/my-cases" && method === "GET") {
@@ -647,6 +648,22 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
   }
 
+  const profileReportMatch=/^\/v1\/profiles\/([a-z0-9_]{3,24})\/report$/i.exec(url.pathname);
+  if(profileReportMatch&&method==="POST"){
+    if(await overSocialLimit(env,me.id,"report-create",5,3600))return fail("RATE_LIMITED","You have reached the report limit. Try again later.",429);
+    const username=profileReportMatch[1].toLowerCase();
+    const target=await env.DB.prepare("SELECT user_id FROM profiles WHERE username=? COLLATE NOCASE").bind(username).first();
+    if(!target)return fail("NOT_FOUND","Account not found.",404);
+    if(target.user_id===me.id)return fail("INVALID_INPUT","You cannot report your own profile.",400);
+    const b=await body(req),category=text(b?.category,40),details=text(b?.details,1000);
+    if(!["spam","harassment","hate","violence","sexual_content","self_harm","misinformation","copyright","other"].includes(category))return fail("INVALID_INPUT","Choose a valid report category.",400);
+    const reportId=id(),caseId=id();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,NULL,?,?,?)").bind(reportId,me.id,target.user_id,category,details),
+      env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,priority,status) VALUES(?,?,NULL,?,?)").bind(caseId,reportId,"normal","open")
+    ]);
+    return json({ok:true,reportId,caseId,message:"Profile report submitted for review."},201);
+  }
   if(url.pathname==="/v1/blocks"&&method==="GET"){
     const rows=await env.DB.prepare("SELECT b.blocked_id,p.username,p.display_name,b.created_at FROM blocks b JOIN profiles p ON p.user_id=b.blocked_id WHERE b.blocker_id=? ORDER BY b.created_at DESC").bind(me.id).all();
     return json({ok:true,blocked_accounts:rows.results});
