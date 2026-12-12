@@ -868,3 +868,17 @@ img,video{max-width:100%}
 .vyro-protected-player{position:relative;width:100%;min-width:0;overflow:hidden;background:#05060b}
 .vyro-protected-player video.post-media-image{display:block;width:100%;height:auto;min-height:180px;max-height:560px;aspect-ratio:16/9;object-fit:contain;background:#05060b}
 @media(max-width:600px){.vyro-protected-player video.post-media-image{max-height:70vh;min-height:160px}}
+
+/* Chat profile, presence and message overflow menu */
+.direct-chat-profile-link{border:0;background:transparent;color:inherit;padding:0;text-align:left;cursor:pointer;min-width:0}
+.direct-chat-person-copy{display:grid;gap:2px;min-width:0}
+.direct-chat-person-copy b{font-size:14px}
+.direct-chat-person-copy small{font-size:11px}
+.chat-presence-line{display:flex;align-items:center;gap:6px;color:#a9adbd!important}
+.online-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#35d58a;box-shadow:0 0 0 3px #35d58a22}
+.message-more-wrap{position:relative}
+.direct-message-actions .message-more-trigger{font-size:15px;letter-spacing:1px;min-width:32px;padding:4px 8px}
+.message-more-menu{position:absolute;z-index:20;right:0;top:calc(100% + 5px);display:grid;min-width:148px;padding:5px;border:1px solid #3a3e50;border-radius:12px;background:#171a26;box-shadow:0 12px 30px #0008}
+.message-more-menu button{border:0!important;background:transparent!important;border-radius:8px!important;text-align:left;padding:9px 11px!important;font-size:12px!important;white-space:nowrap}
+.message-more-menu button:hover{background:#292d3d!important}
+.message-more-menu .message-delete-action{color:#ff8585!important}
