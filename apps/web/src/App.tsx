@@ -215,7 +215,7 @@ function ProtectedImage({assetId,token,alt,className}:{assetId:string;token?:str
   return src?<img className={className} src={src} alt={alt}/>:<span className={className||""} aria-hidden="true"/>;
 }
 
-function Brand() { return <div className="brand"><span className="brand-mark">V</span><span>VYRO</span></div>; }
+function Brand() { return <img className="brand-logo" src="/tiazentalk-logo.svg" alt="TiazenTalk" />; }
 
 function AuthScreen() {
   const [mode, setMode] = useState<Mode>("login");
@@ -253,31 +253,42 @@ function AuthScreen() {
       if (message.toLowerCase().includes("verify your email")) setMode("verify");
     } finally { setBusy(false); }
   };
-  const title = mode === "register" ? "Create your space." : mode === "verify" ? "One last step." : mode === "forgot" ? "Get back in." : mode === "reset" ? "Set a new password." : "Your world, in motion.";
-  const subtitle = mode === "register" ? "Join a network built for discovery, not popularity contests." : mode === "verify" ? "Check your inbox for your six-digit verification code." : mode === "forgot" ? "We'll send a reset code if an eligible account exists." : mode === "reset" ? "Enter the code from your email and choose a new password." : "A more thoughtful place to discover people, ideas and moments.";
-  return <main className="auth-layout">
-    <section className="auth-visual"><div className="visual-orbit orbit-one"/><div className="visual-orbit orbit-two"/><div className="visual-glow"/>
-      <div className="visual-top"><Brand/><span className="beta-label">A NEW SOCIAL SPACE</span></div>
-      <div className="visual-copy"><div className="eyebrow"><span className="eyebrow-dot"/> BUILT FOR REAL DISCOVERY</div><h1>Find your<br/><em>own signal.</em></h1><p>Less noise. More perspective. A network where good ideas can travel further — whoever shares them.</p><div className="visual-points"><span><b>01</b> Organic discovery</span><span><b>02</b> Fair creator reach</span><span><b>03</b> Your interests, your feed</span></div></div>
-      <div className="visual-footer"><span>VYRO / SOCIAL, REIMAGINED</span><span>01 — 03</span></div>
+  const title = mode === "register" ? "Create your account" : mode === "verify" ? "Verify your email" : mode === "forgot" ? "Reset your password" : mode === "reset" ? "Choose a new password" : "Welcome back";
+  const subtitle = mode === "register" ? "Join TiazenTalk and start sharing what matters." : mode === "verify" ? "Enter the six-digit code we sent to your inbox." : mode === "forgot" ? "We'll send a reset code if your account is eligible." : mode === "reset" ? "Enter your email code and choose a new password." : "Sign in to see what's happening in your community.";
+  return <main className="auth-layout tiazen-auth">
+    <section className="auth-visual">
+      <div className="tiazen-brand-lockup"><Brand/><span className="tiazen-kicker">A PLACE TO CONNECT</span></div>
+      <div className="tiazen-hero-copy">
+        <span className="tiazen-overline"><i/> YOUR PEOPLE. YOUR PERSPECTIVE.</span>
+        <h1>Good things<br/>happen when<br/><em>we connect.</em></h1>
+        <p>Share your moments, discover new perspectives, and find the people who make your world bigger.</p>
+        <div className="tiazen-proof"><span><b>01</b> Discover beyond your circle</span><span><b>02</b> Give every voice room</span><span><b>03</b> Keep the conversation moving</span></div>
+      </div>
+      <div className="tiazen-visual-footer"><span>TIAZENTALK</span><span>CONNECT · SHARE · DISCOVER</span></div>
+      <div className="tiazen-orb tiazen-orb-one"/><div className="tiazen-orb tiazen-orb-two"/>
     </section>
-    <section className="auth-panel"><div className="mobile-brand"><Brand/></div><div className="auth-card">
-      <div className="auth-heading"><div className="eyebrow">WELCOME TO VYRO</div><h2>{title}</h2><p>{subtitle}</p></div>
-      <form onSubmit={submit}>
-        {mode === "register" && <><label>Display name<input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="How people will know you" maxLength={60} required/></label><label>Username<div className="input-prefix"><span>@</span><input value={username} onChange={e=>setUsername(e.target.value)} placeholder="yourname" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required/></div><small>3–24 letters, numbers or underscores</small></label></>}
-        <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
-        {(mode === "login" || mode === "register" || mode === "reset") && <label>{mode === "reset" ? "New password" : "Password"}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 12 characters" minLength={12} maxLength={128} autoComplete={mode === "login" ? "current-password" : "new-password"} required/></label>}
-        {(mode === "verify" || mode === "reset") && <label>Six-digit code<input className="code-input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000" pattern="[0-9]{6}" minLength={6} maxLength={6} required/></label>}
-        {notice && <div className={"notice " + notice.kind} role="status">{notice.text}</div>}
-        <button className="primary-button" type="submit" disabled={busy}>{busy ? <span className="spinner"/> : null}{busy ? "Please wait…" : mode === "register" ? "Create account" : mode === "verify" ? "Verify email" : mode === "forgot" ? "Send reset code" : mode === "reset" ? "Update password" : "Sign in"} <span>↗</span></button>
-      </form>
-      {mode === "verify" && <button className="text-button resend" onClick={async()=>{setBusy(true);setNotice(null);try{await request("/v1/auth/resend-verification",{email});setNotice({kind:"success",text:"If your account needs verification, a new code has been sent."});}catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Could not resend code."});}finally{setBusy(false);}}} disabled={busy}>Resend verification code</button>}
-      {mode === "login" && <div className="auth-links"><button className="text-button" onClick={()=>switchMode("forgot")}>Forgot password?</button><span>New to VYRO? <button className="inline-link" onClick={()=>switchMode("register")}>Create account</button></span></div>}
-      {mode === "register" && <div className="auth-links centered">Already have an account? <button className="inline-link" onClick={()=>switchMode("login")}>Sign in</button></div>}
-      {(mode === "verify" || mode === "forgot" || mode === "reset") && <div className="auth-links centered"><button className="inline-link" onClick={()=>switchMode("login")}>← Back to sign in</button></div>}
-      <div className="auth-legal">By continuing, you agree to use VYRO responsibly and respect the people in your network.</div>
-      <DiagnosticsPanel/>
-    </div><div className="panel-bottom"><span>© 2026 VYRO</span><span>MADE FOR CONNECTION</span></div></section>
+    <section className="auth-panel tiazen-auth-panel">
+      <div className="mobile-brand"><Brand/></div>
+      <div className="auth-card tiazen-auth-card">
+        <div className="auth-heading"><div className="tiazen-welcome">WELCOME TO TIAZENTALK</div><h2>{title}</h2><p>{subtitle}</p></div>
+        <form onSubmit={submit}>
+          {mode === "register" && <><label>Display name<input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="How people will know you" maxLength={60} required/></label><label>Username<div className="input-prefix"><span>@</span><input value={username} onChange={e=>setUsername(e.target.value)} placeholder="yourname" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required/></div><small>3–24 letters, numbers or underscores</small></label></>}
+          <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
+          {(mode === "login" || mode === "register" || mode === "reset") && <label>{mode === "reset" ? "New password" : "Password"}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 12 characters" minLength={12} maxLength={128} autoComplete={mode === "login" ? "current-password" : "new-password"} required/></label>}
+          {(mode === "verify" || mode === "reset") && <label>Six-digit code<input className="code-input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000" pattern="[0-9]{6}" minLength={6} maxLength={6} required/></label>}
+          {notice && <div className={"notice " + notice.kind} role="status">{notice.text}</div>}
+          <button className="primary-button" type="submit" disabled={busy}>{busy ? <span className="spinner"/> : null}{busy ? "Please wait…" : mode === "register" ? "Create account" : mode === "verify" ? "Verify email" : mode === "forgot" ? "Send reset code" : mode === "reset" ? "Update password" : "Log in"} <span>→</span></button>
+        </form>
+        {mode === "verify" && <button className="text-button resend" onClick={async()=>{setBusy(true);setNotice(null);try{await request("/v1/auth/resend-verification",{email});setNotice({kind:"success",text:"If your account needs verification, a new code has been sent."});}catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Could not resend code."});}finally{setBusy(false);}}} disabled={busy}>Resend verification code</button>}
+        {mode === "login" && <div className="auth-links tiazen-login-links"><button className="text-button" onClick={()=>switchMode("forgot")}>Forgot password?</button></div>}
+        {mode === "login" && <div className="tiazen-create-wrap"><button className="tiazen-create-button" onClick={()=>switchMode("register")}>Create new account</button></div>}
+        {mode === "register" && <div className="auth-links centered">Already have an account? <button className="inline-link" onClick={()=>switchMode("login")}>Log in</button></div>}
+        {(mode === "verify" || mode === "forgot" || mode === "reset") && <div className="auth-links centered"><button className="inline-link" onClick={()=>switchMode("login")}>← Back to log in</button></div>}
+        <div className="auth-legal">By continuing, you agree to use TiazenTalk responsibly and respect the people in your network.</div>
+        <DiagnosticsPanel/>
+      </div>
+      <div className="panel-bottom"><span>© 2026 TiazenTalk</span><span>CONNECT · SHARE · DISCOVER</span></div>
+    </section>
   </main>;
 }
 
