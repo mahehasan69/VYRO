@@ -23,6 +23,9 @@ describe("VYRO API foundation", () => {
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, user: { id: "user-1" } });
+    expect(response.headers.get("Set-Cookie")).toContain("SameSite=None");
+    expect(response.headers.get("Set-Cookie")).toContain("Secure");
+    expect(response.headers.get("Set-Cookie")).toContain("HttpOnly");
   });
 
   it("clears the browser session cookie when logging out", async () => {
