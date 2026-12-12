@@ -753,3 +753,73 @@ describe("TiazenTalk direct message controls", () => {
     expect(writes).toHaveLength(0);
   });
 });
+
+
+describe("temporary human-review bypass", () => {
+  it("allows publishing when no human reviewer is configured", async () => {
+    const actor = { id: "creator-id", email: "creator@example.com", username: "creator", display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1 };
+    const batches: Array<Array<{sql:string;values:unknown[]}>> = [];
+    const db = {
+      prepare(sql: string) {
+        let values: unknown[] = [];
+        return {
+          bind(...args: unknown[]) { values = args; return this; },
+          async first() {
+            if (sql.includes("FROM sessions s JOIN users")) return actor;
+            if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
+            if (sql.includes("FROM user_restrictions")) return null;
+            return null;
+          },
+          async run() { return { meta: { changes: 1 } }; },
+          async all() { return { results: [] }; },
+          get sql() { return sql; },
+          get values() { return values; },
+        };
+      },
+      async batch(statements: Array<{sql:string;values?:unknown[]}>) {
+        batches.push(statements as Array<{sql:string;values:unknown[]}>);
+        return [];
+      },
+    };
+    const { handleSocial } = await import("../src/social");
+    const url = new URL("https://api.vyro.test/v1/posts");
+    const response = await handleSocial(new Request(url, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + "a".repeat(40), "Content-Type": "application/json" },
+      body: JSON.stringify({ body: "A normal creator post", visibility: "public" }),
+    }), { DB: db as unknown as D1Database, APP_ENV: "test", ALLOWED_ORIGINS: "" }, url);
+    expect(response?.status).toBe(201);
+    expect(await response?.json()).toMatchObject({ ok: true, moderation_status: "published_scanning", post: { status: "published" } });
+    expect(batches).toHaveLength(1);
+    expect(batches[0].some(statement => statement.sql.includes("INSERT INTO posts"))).toBe(true);
+  });
+
+  it("does not create unattended human-review cases when CISS is unavailable", async () => {
+    let claimed = false;
+    const statements: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind() { return this; },
+          async first() {
+            if (sql.startsWith("UPDATE moderation_bot_queue")) {
+              if (claimed) return null;
+              claimed = true;
+              return { id: "queue-id", post_id: "post-id", attempts: 1 };
+            }
+            if (sql.startsWith("SELECT id,author_id,body,NULL AS case_id FROM posts")) {
+              return { id: "post-id", author_id: "creator-id", body: "Hello", case_id: null };
+            }
+            return null;
+          },
+          async run() { statements.push(sql); return { meta: { changes: 1 } }; },
+        };
+      },
+    };
+    const { runModerationBatch } = await import("../src/moderation-bot");
+    await runModerationBatch({ DB: db as unknown as D1Database, APP_ENV: "test", ALLOWED_ORIGINS: "" }, 1);
+    expect(statements.some(sql => sql.includes("INSERT INTO moderation_cases"))).toBe(false);
+    expect(statements.some(sql => sql.includes("INSERT INTO moderation_analysis"))).toBe(true);
+    expect(statements.some(sql => sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
+  });
+});
