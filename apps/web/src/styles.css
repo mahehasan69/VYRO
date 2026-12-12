@@ -683,3 +683,46 @@ img,video{max-width:100%}
 .direct-message-compose{flex-wrap:wrap}
 .direct-message-compose textarea{width:100%}
 @media(max-width:600px){.direct-message-actions{opacity:1}.direct-message{max-width:90%}.direct-message-compose{flex-direction:row;flex-wrap:wrap}.direct-message-compose textarea{width:100%}.direct-message-compose .primary-button{width:auto;margin-left:auto}}
+
+
+/* Full-screen messaging workspace */
+.network-app.messages-mode{display:block;height:100dvh;min-height:100dvh;overflow:hidden}
+.messages-mode .sidebar,.messages-mode .network-header{display:none}
+.messages-mode .network-main{grid-column:1;display:block;width:100%;max-width:none;height:100dvh;min-height:0;margin:0;padding:0;overflow:hidden}
+.messages-mode .app-notice{position:absolute;z-index:20;top:8px;left:50%;transform:translateX(-50%);width:min(92vw,520px)}
+.messages-page{box-sizing:border-box;width:100%;max-width:none!important;height:100dvh;min-height:0;margin:0;padding:0;display:flex;flex-direction:column;overflow:hidden;background:#090b12}
+.messages-page .messages-toolbar{box-sizing:border-box;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0;padding:15px clamp(16px,3vw,38px);border-bottom:1px solid #282b3a;background:#0d1019}
+.messages-page .messages-toolbar h2{font:600 22px "Space Grotesk";letter-spacing:-.5px;margin:3px 0}
+.messages-page .messages-toolbar p{font-size:11px;margin:0;color:#8f96a9}
+.messages-page .messages-toolbar .eyebrow{font-size:9px}
+.messages-page .messages-exit{white-space:nowrap}
+.messages-page>.direct-chat{flex:1 1 auto;min-height:0;height:calc(100dvh - 78px);border:0;border-radius:0;overflow:hidden}
+.messages-page .direct-chat-header{flex:0 0 auto;min-height:66px;padding:12px clamp(14px,2.4vw,30px);background:#0d1019}
+.messages-page .direct-message-list{flex:1 1 auto;min-height:0;max-height:none;padding:22px clamp(16px,5vw,72px);gap:16px;overflow-y:auto;overscroll-behavior:contain}
+.messages-page .direct-message{max-width:min(72%,760px);padding:13px 17px;font-size:14px;line-height:1.55}
+.messages-page .direct-message-actions{opacity:1}
+.messages-page .direct-message-compose{flex:0 0 auto;position:relative;padding:14px clamp(14px,5vw,72px) max(14px,env(safe-area-inset-bottom));background:#0d1019;border-top:1px solid #292c3a}
+.messages-page .direct-message-compose textarea{min-height:48px;max-height:150px;resize:vertical;font-size:14px}
+.messages-page .direct-message-compose .primary-button{min-height:48px;padding-inline:24px}
+.messages-page .new-message-form,.messages-page .conversation-search,.messages-page .conversation-inbox{width:min(100%,1120px);margin-left:auto;margin-right:auto}
+.messages-page>.new-message-form{flex:0 0 auto;margin-top:24px;padding:0 clamp(16px,3vw,38px)}
+.messages-page>.conversation-search{flex:0 0 auto;margin-top:0;margin-bottom:16px;padding:0 clamp(16px,3vw,38px);box-sizing:border-box}
+.messages-page>.conversation-inbox{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 clamp(16px,3vw,38px) max(20px,env(safe-area-inset-bottom));box-sizing:border-box}
+.messages-page>.profile-content-section{flex:1 1 auto;overflow-y:auto;padding:20px clamp(16px,3vw,38px)}
+@media(max-width:650px){
+ .messages-page .messages-toolbar{padding:12px 14px}
+ .messages-page .messages-toolbar h2{font-size:19px}
+ .messages-page .messages-toolbar p{display:none}
+ .messages-page .messages-exit{padding:9px 10px;font-size:10px}
+ .messages-page>.direct-chat{height:calc(100dvh - 58px)}
+ .messages-page .direct-chat-header{padding:10px 12px;gap:9px}
+ .messages-page .direct-chat-header>.outline-button{padding:9px 10px}
+ .messages-page .direct-message-list{padding:15px 12px}
+ .messages-page .direct-message{max-width:88%;font-size:14px}
+ .messages-page .direct-message-compose{padding:10px 12px max(12px,env(safe-area-inset-bottom));align-items:stretch;flex-direction:row}
+ .messages-page .direct-message-compose textarea{width:100%;min-height:46px}
+ .messages-page .direct-message-compose .primary-button{width:auto;min-width:74px;padding-inline:14px}
+ .messages-page>.new-message-form{padding:0 14px;margin-top:16px}
+ .messages-page>.conversation-search{padding:0 14px}
+ .messages-page>.conversation-inbox{padding:0 14px max(16px,env(safe-area-inset-bottom))}
+}
