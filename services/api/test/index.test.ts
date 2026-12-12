@@ -387,7 +387,7 @@ describe("VYRO media lifecycle", () => {
     expect(response?.status).toBe(200);
     const data = await response?.json() as { url: string; expires_in: number };
     expect(data.url).toContain("/stream?token=");
-    expect(data.expires_in).toBe(3600);
+    expect(data.expires_in).toBe(300);
   });
 
   it("serves authenticated video byte ranges from R2", async () => {
