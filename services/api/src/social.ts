@@ -706,6 +706,11 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, following: false });
   }
 
+  if (url.pathname === "/v1/presence" && method === "POST") {
+    await env.DB.prepare("INSERT INTO user_presence(user_id,last_seen_at) VALUES(?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(user_id) DO UPDATE SET last_seen_at=excluded.last_seen_at").bind(me.id).run();
+    return json({ok:true});
+  }
+
   if (url.pathname === "/v1/conversations" && method === "GET") {
     const rows = await env.DB.prepare(`SELECT c.id,c.updated_at,
       CASE WHEN c.user_a=? THEN pb.username ELSE pa.username END AS username,
@@ -731,7 +736,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE user_a=? AND user_b=?").bind(userA,userB).first<{id:string}>();
     return json({ok:true,conversation_id:conversation?.id},201);
   }
-  const conversationMatch = /^\/v1\/conversations\/([0-9a-f-]{36})(?:\/(messages|read))?$/.exec(url.pathname);
+  const conversationMatch = /^\/v1\/conversations\/([0-9a-f-]{36})(?:\/(messages|read|presence|typing))?$/.exec(url.pathname);
   if (conversationMatch) {
     const conversationId = conversationMatch[1], action = conversationMatch[2] || "";
     const conversation = await env.DB.prepare("SELECT id,user_a,user_b FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(conversationId,me.id,me.id).first<{id:string;user_a:string;user_b:string}>();
@@ -739,6 +744,19 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const otherId = conversation.user_a===me.id ? conversation.user_b : conversation.user_a;
     const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,otherId,otherId,me.id).first();
     if (blocked) return fail("NOT_FOUND","Conversation not found.",404);
+    if (action==="presence" && method==="GET") {
+      const [presence,typing] = await Promise.all([
+        env.DB.prepare("SELECT last_seen_at FROM user_presence WHERE user_id=?").bind(otherId).first<{last_seen_at:string}>(),
+        env.DB.prepare("SELECT 1 AS typing FROM direct_message_typing WHERE conversation_id=? AND user_id=? AND julianday(updated_at)>julianday('now','-8 seconds')").bind(conversationId,otherId).first<{typing:number}>()
+      ]);
+      const isOnline=!!presence?.last_seen_at && Date.now()-new Date(presence.last_seen_at).getTime()<75000;
+      return json({ok:true,is_online:isOnline?1:0,last_seen_at:presence?.last_seen_at||null,typing:typing?1:0});
+    }
+    if (action==="typing" && (method==="POST" || method==="DELETE")) {
+      if(method==="POST") await env.DB.prepare("INSERT INTO direct_message_typing(conversation_id,user_id,updated_at) VALUES(?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(conversation_id,user_id) DO UPDATE SET updated_at=excluded.updated_at").bind(conversationId,me.id).run();
+      else await env.DB.prepare("DELETE FROM direct_message_typing WHERE conversation_id=? AND user_id=?").bind(conversationId,me.id).run();
+      return json({ok:true});
+    }
     if (action==="messages" && method==="GET") {
       const rows = await env.DB.prepare(`SELECT dm.id,dm.sender_id,dm.body,dm.created_at,dm.read_at,dm.reply_to_id,dm.edited_at,dm.deleted_at,p.username,p.display_name,
         parent.body AS reply_body,reply_profile.username AS reply_username,
