@@ -1,4 +1,4 @@
-name: TiazenTalk Calling Build Checks
+name: VYRO Calling Build Checks
 
 on:
   pull_request:
