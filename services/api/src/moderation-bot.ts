@@ -138,19 +138,11 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
   };
 }
 
-async function applyViolation(env: Env, post: PostRow, reason: string) {
+async function createHumanReviewCase(env: Env, post: PostRow, reason: string, priority: "normal" | "high") {
   const caseId = uid();
-  const prior = await env.DB.prepare("SELECT COUNT(*) AS total FROM user_restrictions WHERE user_id=?").bind(post.author_id).first<{ total: number }>();
-  const count = prior?.total ?? 0;
-  const hours = count === 0 ? 24 : count === 1 ? 24 * 7 : 24 * 30;
-  const restrictionId = uid();
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status,decision,decision_reason) VALUES(?,?,'high','closed','remove',?)").bind(caseId, post.id, reason),
-    env.DB.prepare("UPDATE posts SET status='removed',updated_at=datetime('now') WHERE id=?").bind(post.id),
-    env.DB.prepare("INSERT INTO user_restrictions(id,user_id,case_id,reason,expires_at) VALUES(?,?,?,?,datetime('now',?))").bind(restrictionId, post.author_id, caseId, reason, "+" + hours + " hours"),
-    env.DB.prepare("INSERT INTO moderation_actions(id,case_id,action,reason) VALUES(?,?,'remove_content',?)").bind(uid(), caseId, reason),
-    env.DB.prepare("INSERT INTO moderation_actions(id,case_id,action,reason) VALUES(?,?,'suspend_account',?)").bind(uid(), caseId, "Temporary posting restriction for " + hours + " hours. " + reason)
-  ]);
+  await env.DB.prepare(
+    "INSERT INTO moderation_cases(id,post_id,priority,status,decision_reason) VALUES(?,?,?,'open',?)"
+  ).bind(caseId, post.id, priority, reason).run();
 }
 
 export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
@@ -164,15 +156,17 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
       const post = await env.DB.prepare("SELECT id,author_id,body,NULL AS case_id FROM posts WHERE id=? AND status='published'").bind(item.post_id).first<PostRow>();
       if (post) {
         const result = await inspectPost(env, post);
-        if (result.sexual) {
-          await applyViolation(env, post, result.reason);
-        } else if (result.reviewRequired) {
-          const reviewCaseId = uid();
-          await env.DB.prepare("INSERT INTO moderation_cases(id,post_id,priority,status,decision_reason) VALUES(?,?,'normal','open',?)").bind(reviewCaseId,post.id,result.reason).run();
+        // Model output is a review signal, never an enforcement decision.
+        // Content removal and account restrictions must be decided by a human reviewer.
+        if (result.sexual || result.reviewRequired) {
+          const reviewReason = result.sexual
+            ? result.reason + " Human review is required before enforcement."
+            : result.reason;
+          await createHumanReviewCase(env, post, reviewReason, result.sexual ? "high" : "normal");
         }
         await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
           VALUES(?,?,'@cf/cloudflare/clef-omni','clef-omni','sexual_content',? ,?,'unknown','none',?,?)`)
-          .bind(uid(),post.id,result.sexual?'high':'low',result.confidence,result.reviewRequired?'review':result.sexual?'restricted':'allowed',result.reason).run();
+          .bind(uid(),post.id,result.sexual?'high':'low',result.confidence,(result.sexual || result.reviewRequired)?'review':'allowed',result.reason).run();
       }
       await env.DB.prepare("UPDATE moderation_bot_queue SET status='done',last_error=NULL,updated_at=datetime('now') WHERE id=?").bind(item.id).run();
     } catch (error) {
