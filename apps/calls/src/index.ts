@@ -76,6 +76,9 @@ export class CallRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/init" && request.method === "POST") {
+      const callId = url.searchParams.get("callId") || "";
+      if (!/^[0-9a-f-]{36}$/.test(callId)) return fail("INVALID_CALL", "Invalid call room.", 400);
+      await this.ctx.storage.put("callId", callId);
       await this.ctx.storage.setAlarm(Date.now() + 45_000);
       return json({ ok: true });
     }
@@ -110,13 +113,12 @@ export class CallRoom extends DurableObject<Env> {
   }
 
   async alarm() {
-    const pending = await this.env.DB.prepare("SELECT id FROM calls WHERE status='ringing' AND created_at<=datetime('now','-45 seconds')").all<{ id: string }>();
-    for (const call of pending.results) {
-      await this.env.DB.batch([
-        this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing'").bind(call.id),
-        this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing')").bind(call.id)
-      ]);
-    }
+    const callId = await this.ctx.storage.get<string>("callId");
+    if (!callId) return;
+    await this.env.DB.batch([
+      this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing' AND created_at<=datetime('now','-45 seconds')").bind(callId),
+      this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing') AND EXISTS(SELECT 1 FROM calls WHERE id=? AND status='missed')").bind(callId, callId)
+    ]);
   }
 
   async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer) {
@@ -199,7 +201,9 @@ export default {
         ...ids.map(id => env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status) VALUES(?,?,'invited')").bind(callId, id))
       ]);
       const room = env.CALL_ROOMS.getByName(callId);
-      await room.fetch("https://call-room.internal/init", { method: "POST" });
+      const initUrl = new URL("https://call-room.internal/init");
+      initUrl.searchParams.set("callId", callId);
+      await room.fetch(initUrl, { method: "POST" });
       return secure(json({ ok: true, call: { id: callId, kind, status: "ringing", participants: [user, ...targets.results.map(x => ({ id: x.user_id, username: x.username }))] } }, 201), headers);
     }
 
