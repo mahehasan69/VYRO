@@ -88,9 +88,10 @@ export function CallingPanel({ config, token, onClose, onError }: {
   const finish = useCallback(async (notify = true) => {
     if (endingRef.current) return;
     endingRef.current = true;
-    if (notify && callId) {
+    const currentCallId = callIdRef.current;
+    if (notify && currentCallId) {
       send({ type: "hangup" });
-      void callRequest("/v1/calls/" + callId + "/status", token, { status: "ended" }).catch(() => {});
+      void callRequest("/v1/calls/" + currentCallId + "/status", tokenRef.current, { status: "ended" }).catch(() => {});
     }
     socketRef.current?.close();
     socketRef.current = null;
@@ -99,8 +100,8 @@ export function CallingPanel({ config, token, onClose, onError }: {
     localRef.current?.getTracks().forEach(track => track.stop());
     localRef.current = null;
     setLocalStream(null);
-    onClose();
-  }, [callId, onClose, send, token]);
+    onCloseRef.current();
+  }, [send]);
 
   useEffect(() => {
     if (startedRef.current) return;
@@ -162,13 +163,14 @@ export function CallingPanel({ config, token, onClose, onError }: {
       } catch (error) {
         const message = error instanceof Error ? error.message : "Could not start the call.";
         setStatus(message);
-        onError(message);
-        if (callId || config.callId) void callRequest("/v1/calls/" + (callId || config.callId) + "/status", token, { status: config.incoming ? "declined" : "ended" }).catch(() => {});
+        onErrorRef.current(message);
+        const currentCallId = callIdRef.current || config.callId;
+        if (currentCallId) void callRequest("/v1/calls/" + currentCallId + "/status", tokenRef.current, { status: config.incoming ? "declined" : "ended" }).catch(() => {});
       }
     };
     void start();
     return () => { cancelled = true; };
-  }, [config, token, onError, isInitiator, makePeer, send, finish]);
+  }, [config.callId, config.kind, config.incoming, config.participants.join(","), config.callerName, token, isInitiator, makePeer, send, finish]);
 
   useEffect(() => {
     if (!callId) return;
