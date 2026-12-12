@@ -235,6 +235,21 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     }
     return json({ok:true,message:"If an eligible account exists, a password reset code has been sent."});
   }
+  if(path==="/v1/auth/verify-reset-code" && method==="POST") {
+    const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"", code=b?field(b,"code",6):"";
+    if(!emailOK(email)||!/^[0-9]{6}$/.test(code))return error("INVALID_INPUT","Enter your email and 6-digit reset code.",400);
+    if(!env.AUTH_PEPPER)return error("AUTH_NOT_CONFIGURED","Password security is not configured.",503);
+    if(await rateLimit(req,env,"verify-reset",email))return error("RATE_LIMITED","Too many attempts. Try again later.",429);
+    const u=await env.DB.prepare("SELECT id FROM users WHERE email=? AND status='active' AND email_verified_at IS NOT NULL").bind(email).first<{id:string}>();
+    if(!u)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
+    const row=await env.DB.prepare("SELECT id,token_hash,attempt_count FROM auth_tokens WHERE user_id=? AND purpose='reset_password' AND consumed_at IS NULL AND expires_at>datetime('now') ORDER BY created_at DESC LIMIT 1").bind(u.id).first<{id:string;token_hash:string;attempt_count:number}>();
+    if(!row||row.attempt_count>=5)return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired. Request a new code.",400);
+    if(!constantTimeEqual(await otpHash(code,env),row.token_hash)) {
+      await env.DB.prepare("UPDATE auth_tokens SET attempt_count=attempt_count+1,consumed_at=CASE WHEN attempt_count+1>=5 THEN datetime('now') ELSE consumed_at END WHERE id=?").bind(row.id).run();
+      return error("INVALID_OR_EXPIRED_CODE","The code is invalid or expired.",400);
+    }
+    return json({ok:true,message:"Reset code verified. Choose a new password."});
+  }
   if(path==="/v1/auth/reset-password" && method==="POST") {
     const b=await bodyOf(req), email=b?field(b,"email",254).toLowerCase():"", code=b?field(b,"code",6):"", password=b&&typeof b.password==="string"?b.password:"";
     if(!emailOK(email)||!/^\d{6}$/.test(code)||!passwordOK(password))return error("INVALID_INPUT","Email, 6-digit reset code and a 12–128 character new password are required.",400);
