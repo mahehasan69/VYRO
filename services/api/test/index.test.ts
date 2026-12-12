@@ -391,6 +391,14 @@ describe("VYRO media lifecycle", () => {
     const data = await response?.json() as { url: string; expires_in: number };
     expect(data.url).toContain("/stream?token=");
     expect(data.expires_in).toBe(300);
+    const signedToken = new URL(data.url, "https://api.vyro.test").searchParams.get("token");
+    expect(signedToken).toBeTruthy();
+    const payload = signedToken!.split(".")[1];
+    const decoded = atob(payload.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - payload.length % 4) % 4));
+    const expiresAt = Number((JSON.parse(decoded) as { exp: number }).exp);
+    const now = Math.floor(Date.now() / 1000);
+    expect(expiresAt).toBeGreaterThanOrEqual(now + 299);
+    expect(expiresAt).toBeLessThanOrEqual(now + 300);
   });
 
   it("serves authenticated video byte ranges from R2", async () => {
