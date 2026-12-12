@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const CALLS_API = (import.meta.env.VITE_TIAZENTALK_CALLS_URL || "https://tiazentalk-calls.mahehassan69.workers.dev").replace(/\/$/, "");
 type CallKind = "voice" | "video";
-type CallConfig = { kind: CallKind; participants: string[]; callId?: string; incoming?: boolean; callerName?: string };
-type CallRecord = { id: string; kind: CallKind; status: string; caller_username: string; caller_display_name: string };
+export type CallConfig = { kind: CallKind; participants: string[]; callId?: string; incoming?: boolean; callerName?: string };
+export type CallRecord = { id: string; kind: CallKind; status: string; caller_username: string; caller_display_name: string };
 type PeerMap = Map<string, RTCPeerConnection>;
 
 async function callRequest(path: string, token: string, body?: unknown) {
@@ -15,6 +15,11 @@ async function callRequest(path: string, token: string, body?: unknown) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data?.error?.message || data?.message || "Calling service is unavailable.");
   return data;
+}
+
+export async function fetchIncomingCalls(token: string): Promise<CallRecord[]> {
+  const data = await callRequest("/v1/calls/incoming", token);
+  return Array.isArray(data.calls) ? data.calls as CallRecord[] : [];
 }
 
 export function IncomingCallBanner({ call, token, onAccept, onDismiss }: {
@@ -158,7 +163,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
         const message = error instanceof Error ? error.message : "Could not start the call.";
         setStatus(message);
         onError(message);
-        if (config.callId) void callRequest("/v1/calls/" + config.callId + "/status", token, { status: "declined" }).catch(() => {});
+        if (callId || config.callId) void callRequest("/v1/calls/" + (callId || config.callId) + "/status", token, { status: config.incoming ? "declined" : "ended" }).catch(() => {});
       }
     };
     void start();
@@ -193,10 +198,10 @@ export function CallingPanel({ config, token, onClose, onError }: {
       <header className="call-stage-top"><span className="call-live-indicator"><i/> TIAZENTALK CALL</span><span>{time}</span><button type="button" onClick={() => void finish()}>Close</button></header>
       <div className="call-stage-content">
         {config.kind === "video" && <div className="call-video-grid">
-          {Object.entries(remoteStreams).map(([id, stream]) => <RemoteVideo key={id} stream={stream} name={remoteNamesRef.current[id] || "Participant"}/>)}
+          {Object.entries(remoteStreams).map(([id, stream]) => <RemoteVideo key={id} stream={stream} name={remoteNamesRef.current[id] || "Participant"} speakerOn={speakerOn}/>)}
           {localStream && <LocalVideo stream={localStream} hidden={cameraOff}/>}
         </div>}
-        {config.kind === "voice" && <div className="call-voice-avatar"><span>{(config.callerName || config.participants.join(", ") || "T").slice(0, 1).toUpperCase()}</span><b>{config.callerName || config.participants.map(x => "@"+x).join(", ") || "Group call"}</b></div>}
+        {config.kind === "voice" && <>{Object.entries(remoteStreams).map(([id, stream]) => <RemoteAudio key={id} stream={stream} speakerOn={speakerOn}/>)}<div className="call-voice-avatar"><span>{(config.callerName || config.participants.join(", ") || "T").slice(0, 1).toUpperCase()}</span><b>{config.callerName || config.participants.map(x => "@"+x).join(", ") || "Group call"}</b></div></>}
         <p className="call-stage-status">{status}</p>
       </div>
       <footer className="call-controls">
@@ -215,8 +220,13 @@ function LocalVideo({ stream, hidden }: { stream: MediaStream; hidden: boolean }
   useEffect(() => { if (ref.current) ref.current.srcObject = stream; }, [stream]);
   return <div className="call-local-video"><video ref={ref} autoPlay playsInline muted style={{ display: hidden ? "none" : "block" }}/>{hidden && <span>Camera off</span>}<small>You</small></div>;
 }
-function RemoteVideo({ stream, name }: { stream: MediaStream; name: string }) {
+function RemoteAudio({ stream, speakerOn }: { stream: MediaStream; speakerOn: boolean }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => { if (ref.current) ref.current.srcObject = stream; }, [stream]);
+  return <audio ref={ref} autoPlay muted={!speakerOn}/>;
+}
+function RemoteVideo({ stream, name, speakerOn }: { stream: MediaStream; name: string; speakerOn: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => { if (ref.current) ref.current.srcObject = stream; }, [stream]);
-  return <div className="call-remote-video"><video ref={ref} autoPlay playsInline/><small>{name}</small></div>;
+  return <div className="call-remote-video"><video ref={ref} autoPlay playsInline muted={!speakerOn}/><small>{name}</small></div>;
 }
