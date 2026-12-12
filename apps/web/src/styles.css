@@ -1159,3 +1159,45 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .messages-page .conversation-inbox-item{padding:16px;border-radius:17px;background:rgba(17,31,33,.76);border-color:rgba(130,171,168,.18);transition:background .18s ease,border-color .18s ease,transform .18s ease}
 .messages-page .conversation-inbox-item:hover{background:rgba(24,47,47,.9);border-color:rgba(130,205,185,.38);transform:translateY(-1px)}
 @media(max-width:600px){.messages-toolbar{margin-bottom:14px;padding-bottom:12px}.messages-compose-trigger,.messages-more-trigger{width:40px;height:40px;border-radius:12px}.messages-page .conversation-inbox-item{padding:14px}}
+
+
+/* Professional direct-message layout */
+.messages-page .messages-toolbar{display:flex;align-items:center;justify-content:flex-start;min-height:58px;padding:8px 18px;margin:0;border-bottom:1px solid rgba(148,170,179,.14)}
+.messages-page .messages-toolbar h2{font-size:19px;font-weight:650;letter-spacing:-.02em}
+.messages-page .direct-chat-header{display:flex;align-items:center;gap:12px;min-height:70px;padding:10px 14px}
+.messages-page .direct-chat-back{flex:0 0 40px;width:40px;height:40px;display:grid;place-items:center;border:1px solid rgba(139,226,198,.2);border-radius:12px;background:rgba(139,226,198,.07);color:#b6e9da;font-size:23px;line-height:1}
+.messages-page .direct-chat-back:hover{background:rgba(139,226,198,.15)}
+.messages-page .direct-chat-person{min-width:0;flex:1}
+.messages-page .direct-call-actions{gap:7px}
+.messages-page .direct-call-actions>button,.messages-page .conversation-more-trigger{width:38px;height:38px;border-radius:11px;font-size:16px}
+.conversation-more-wrap{position:relative;flex:0 0 auto}
+.conversation-more-trigger{display:grid;place-items:center;border:1px solid rgba(139,226,198,.25);background:rgba(139,226,198,.08);color:#a5f1d3;letter-spacing:1px}
+.conversation-more-menu{position:absolute;z-index:40;right:0;top:calc(100% + 8px);display:grid;min-width:180px;padding:6px;border:1px solid rgba(139,226,198,.2);border-radius:13px;background:#102023;box-shadow:0 14px 36px rgba(0,0,0,.38)}
+.conversation-more-menu button{border:0;border-radius:8px;padding:11px 12px;background:transparent;color:#e8f4ef;text-align:left;font-size:12px}
+.conversation-more-menu button:hover{background:rgba(139,226,198,.1)}
+.conversation-more-menu .conversation-block-action{color:#ffaaa8}
+.messages-page .direct-message-list{display:flex;flex-direction:column;align-items:stretch;gap:13px;padding:18px clamp(12px,3vw,28px)}
+.direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:fit-content;max-width:min(82%,560px)}
+.direct-message-row-own{align-self:flex-end;align-items:flex-end}
+.messages-page .direct-message{max-width:100%;width:fit-content;padding:10px 13px;border-radius:16px 16px 16px 5px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.messages-page .direct-message-own{border-radius:16px 16px 5px 16px}
+.messages-page .direct-message>p{margin:0;font-size:14px;line-height:1.5;font-weight:400}
+.messages-page .direct-message small{display:block;margin-top:5px;font-size:10px;line-height:1.3;color:#91aaa2}
+.messages-page .direct-message-below-actions{margin-top:5px}
+.messages-page .direct-message-reply-button{font-size:12px;font-weight:600}
+.messages-page .direct-message-actions{display:flex;justify-content:flex-end;position:relative;opacity:1;margin:0 2px}
+.messages-page .direct-message-actions .message-more-trigger{width:auto;min-width:0;height:24px;padding:2px 9px;border:1px solid rgba(139,226,198,.16);border-radius:8px;background:rgba(139,226,198,.06);color:#8fb9ad;font-size:12px;line-height:1}
+.messages-page .message-more-menu{top:auto;bottom:calc(100% + 5px);right:0}
+.messages-page .message-reaction-picker{z-index:5;position:relative;align-self:flex-start;margin:0 0 4px;max-width:100%}
+.messages-page .direct-message-row-own .message-reaction-picker{align-self:flex-end}
+@media(max-width:600px){
+ .messages-page .messages-toolbar{min-height:52px;padding:7px 14px}
+ .messages-page .direct-chat-header{gap:9px;padding:9px 10px;min-height:66px}
+ .messages-page .direct-chat-back{width:36px;height:36px;flex-basis:36px}
+ .messages-page .direct-call-actions{gap:5px}
+ .messages-page .direct-call-actions>button,.messages-page .conversation-more-trigger{width:34px;height:34px}
+ .direct-message-row{max-width:86%}
+ .messages-page .direct-message-list{gap:12px;padding:14px 12px}
+ .messages-page .direct-message{padding:9px 11px;font-size:13px}
+ .messages-page .direct-message>p{font-size:13px;line-height:1.48}
+}
