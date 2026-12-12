@@ -607,7 +607,7 @@ img,video{max-width:100%}
 @media(max-width:600px){.shared-post-page{padding:16px 12px 40px}.shared-post-header{margin-bottom:22px}.shared-post-card{border-radius:18px;padding:16px}.shared-post-footer{align-items:flex-start;flex-direction:column}}
 
 
-/* TiazenTalk identity across the signed-in product shell */
+/* VYRO identity across the signed-in product shell */
 .sidebar>.brand-logo{display:block;width:100%;max-width:205px;height:auto;object-fit:contain;object-position:left center}
 .sidebar-label{margin-top:30px}
 .shared-brand{display:inline-flex;align-items:center;width:min(250px,60vw);text-decoration:none}
@@ -901,7 +901,7 @@ img,video{max-width:100%}
 @media(max-width:600px){.message-reaction-picker{top:-46px;gap:1px;padding:5px 6px}.message-reaction-picker button{width:33px;height:33px;font-size:calc((20px) * 1.08)}}
 
 
-/* TiazenTalk design system — unified visual layer */
+/* VYRO design system — unified visual layer */
 :root{
   color-scheme:dark;
   --line:rgba(160,205,197,.13);
@@ -1099,7 +1099,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 }
 
 
-/* TiazenTalk calling */
+/* VYRO calling */
 .direct-chat-header{gap:12px}
 .direct-call-actions{display:flex;gap:8px;flex-shrink:0}
 .direct-call-actions button{width:40px;height:40px;border:1px solid rgba(139,226,198,.25);border-radius:12px;background:rgba(139,226,198,.08);color:#a5f1d3;font-size:calc((18px) * 1.08)}
