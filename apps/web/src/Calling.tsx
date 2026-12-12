@@ -57,6 +57,14 @@ export function CallingPanel({ config, token, onClose, onError }: {
   const remoteNamesRef = useRef<Record<string, string>>({});
   const startedRef = useRef(false);
   const endingRef = useRef(false);
+  const callIdRef = useRef(callId);
+  const tokenRef = useRef(token);
+  const onCloseRef = useRef(onClose);
+  const onErrorRef = useRef(onError);
+  callIdRef.current = callId;
+  tokenRef.current = token;
+  onCloseRef.current = onClose;
+  onErrorRef.current = onError;
   const isInitiator = !config.incoming;
 
   const send = useCallback((message: Record<string, unknown>) => {
