@@ -239,3 +239,79 @@ button{cursor:pointer}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Home — first editorial pass: remove the template hero and let the feed lead. */
+.home-intro{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:22px;
+  padding:30px 0 24px;margin:0 0 4px;border-bottom:1px solid var(--vyro-line-soft)
+}
+.home-intro .eyebrow{color:var(--vyro-accent);letter-spacing:1.35px}
+.home-intro h2{
+  margin:11px 0 7px;color:var(--vyro-text);
+  font:600 clamp(25px,3vw,34px)/1.12 "Space Grotesk",sans-serif;
+  letter-spacing:-1.05px
+}
+.home-intro p{margin:0;color:var(--vyro-muted);font-size:13px;line-height:1.65}
+.home-compose-link{
+  flex:none;display:inline-flex;align-items:center;gap:14px;
+  padding:10px 0 11px;border:0;border-bottom:1px solid #829b86;
+  border-radius:0;background:transparent;color:var(--vyro-accent-strong);
+  font-size:12px;font-weight:650
+}
+.home-compose-link span{font-size:16px}
+.home-compose-link:hover{color:#fff;border-color:#fff}
+.composer{
+  display:grid;grid-template-columns:38px minmax(0,1fr);align-items:start;
+  gap:14px;padding:19px 0;margin:0 0 25px;
+  border:0;border-bottom:1px solid var(--vyro-line);border-radius:0;background:transparent
+}
+.composer .avatar{width:36px;height:36px}
+.composer-main{min-width:0}
+.composer textarea{
+  min-height:62px;padding:2px 0 12px;border:0;border-radius:0;
+  background:transparent;resize:vertical;font-size:14px;line-height:1.6
+}
+.composer textarea:focus{outline:none;box-shadow:none}
+.composer-media-tools{align-items:center}
+.composer-media-tools .outline-button{border-radius:5px}
+.composer-bottom{padding-top:12px;border-top:1px solid var(--vyro-line-soft)}
+.feed-toolbar{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:18px;margin:0 0 13px;padding:0 0 12px;border-bottom:1px solid var(--vyro-line-soft)
+}
+.feed-toolbar .eyebrow{display:none}
+.feed-toolbar h3{margin:0;font-size:19px;letter-spacing:-.5px}
+.feed-tabs{border:0;border-radius:0;background:transparent;padding:0}
+.feed-tabs button{padding:7px 11px;border-bottom:2px solid transparent;border-radius:0;background:transparent}
+.feed-tabs button.selected{border-bottom-color:var(--vyro-accent);background:transparent;color:var(--vyro-accent-strong)}
+.posts-list{gap:0}
+.post-card{
+  padding:21px 0;border:0;border-bottom:1px solid var(--vyro-line);
+  border-radius:0;background:transparent
+}
+.post-card:hover{border-color:var(--vyro-line);background:transparent}
+.post-head{align-items:center}
+.post-author b{font-size:13px;font-weight:650}
+.post-author small{margin-top:3px;font-size:10px}
+.post-body{max-width:720px;margin:14px 0 16px;font-size:14px;line-height:1.75;white-space:pre-wrap}
+.post-media-grid{margin:13px 0 4px;border-radius:8px;overflow:hidden}
+.post-actions{display:flex;align-items:center;gap:17px;padding-top:12px;border-top:0}
+.post-actions button{padding:4px 0;background:transparent;font-size:12px}
+.post-actions button:hover{background:transparent;color:var(--vyro-accent)}
+.post-metric{margin-right:auto;color:var(--vyro-subtle);font-size:11px}
+@media(max-width:650px){
+ .home-intro{align-items:flex-start;padding:22px 0 17px}
+ .home-intro h2{max-width:290px;font-size:25px}
+ .home-intro p{max-width:280px;font-size:12px}
+ .home-compose-link{margin-top:33px;font-size:11px}
+ .composer{grid-template-columns:32px minmax(0,1fr);gap:10px;padding:15px 0;margin-bottom:20px}
+ .composer .avatar{width:32px;height:32px}
+ .composer textarea{min-height:56px;font-size:13px}
+ .feed-toolbar{margin-bottom:7px}
+ .feed-toolbar h3{font-size:17px}
+ .post-card{padding:17px 0}
+ .post-body{font-size:13px}
+ .post-actions{gap:11px}
+ .post-actions button{font-size:11px}
+}
