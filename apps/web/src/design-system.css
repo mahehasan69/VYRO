@@ -315,3 +315,73 @@ button{cursor:pointer}
  .post-actions{gap:11px}
  .post-actions button{font-size:11px}
 }
+
+
+/* Messages — compact conversation-first mobile layout */
+.messages-page{
+  width:100%;max-width:900px;padding-top:10px;margin:0 auto
+}
+.messages-page>.page-intro{
+  margin:0 0 13px;padding:0 0 12px;border-bottom:1px solid var(--vyro-line-soft)
+}
+.messages-page>.page-intro .eyebrow{font-size:9px;letter-spacing:1px}
+.messages-page>.page-intro h2{
+  margin:4px 0 3px;font:600 23px/1.15 "Space Grotesk",sans-serif;letter-spacing:-.45px
+}
+.messages-page>.page-intro p{margin:0;font-size:11px;line-height:1.4}
+.messages-page>.page-intro .outline-button{margin-top:10px}
+.messages-page .direct-chat{
+  min-height:0;height:auto;border:1px solid var(--vyro-line);border-radius:9px;
+  background:var(--vyro-surface);box-shadow:none
+}
+.messages-page .direct-chat-header{min-height:64px;padding:10px 12px;gap:12px}
+.messages-page .direct-chat-header>.outline-button{
+  flex:none;padding:8px 10px;border:1px solid var(--vyro-line);border-radius:6px;
+  background:transparent;color:var(--vyro-muted)
+}
+.messages-page .direct-chat-person{gap:9px}
+.messages-page .direct-chat-person b{font-size:13px}
+.messages-page .direct-chat-person small{font-size:10px}
+.messages-page .direct-message-list{
+  flex:0 1 auto;min-height:100px;max-height:min(42vh,360px);
+  padding:14px 12px;gap:9px;overflow-y:auto
+}
+.messages-page .direct-message{
+  max-width:min(82%,480px);padding:9px 12px;border-radius:11px 11px 11px 3px;
+  background:#202820;border:1px solid #303b32
+}
+.messages-page .direct-message-own{
+  border-color:#48634e;border-radius:11px 11px 3px 11px;
+  background:#2b4031
+}
+.messages-page .direct-message p{font-size:13px;line-height:1.45}
+.messages-page .direct-message small{margin-top:4px;font-size:10px;color:#aab7ac}
+.messages-page .direct-message-compose{
+  display:flex;flex-direction:row;align-items:center;gap:8px;
+  padding:10px 12px;border-top:1px solid var(--vyro-line-soft)
+}
+.messages-page .direct-message-compose textarea{
+  flex:1;min-width:0;min-height:42px;height:42px;max-height:100px;
+  padding:10px 12px;resize:vertical;border:1px solid var(--vyro-line);
+  border-radius:7px;background:#121813;color:var(--vyro-text);font-size:13px
+}
+.messages-page .direct-message-compose .primary-button{
+  flex:none;width:auto;height:42px;min-width:68px;padding:0 14px;
+  border-radius:7px;font-size:12px;box-shadow:none
+}
+.network-main:has(.messages-page)>.network-footer{display:none}
+@media(max-width:650px){
+ .messages-page{padding-top:2px}
+ .messages-page>.page-intro{margin-bottom:9px;padding-bottom:9px}
+ .messages-page>.page-intro h2{font-size:21px}
+ .messages-page>.page-intro p{font-size:10px}
+ .messages-page .direct-chat{border-radius:8px}
+ .messages-page .direct-chat-header{min-height:57px;padding:8px 10px}
+ .messages-page .direct-message-list{max-height:38vh;min-height:76px;padding:11px 10px;gap:8px}
+ .messages-page .direct-message{max-width:86%;padding:8px 10px}
+ .messages-page .direct-message p{font-size:12px}
+ .messages-page .direct-message-compose{padding:8px 9px;gap:7px}
+ .messages-page .direct-message-compose textarea{height:40px;min-height:40px;padding:9px 10px;font-size:12px}
+ .messages-page .direct-message-compose .primary-button{height:40px;min-width:58px;padding:0 11px}
+ .network-main:has(.messages-page){padding-top:12px}
+}
