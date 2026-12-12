@@ -19,6 +19,6 @@ npm run typecheck
 npm run build
 ```
 
-Set `VITE_VYRO_API_URL` only when overriding the API origin. The production API currently uses the existing Cloudflare Worker endpoint; its hostname and internal session keys are intentionally unchanged during this UI refresh.
+Set `VITE_VYRO_API_URL` to the staging API origin. The calling client accepts `VITE_VYRO_CALLS_URL`; it defaults to the existing staging Calls Worker endpoint. The production API currently uses the existing Cloudflare Worker endpoint; its hostname and internal session keys are intentionally unchanged during this UI refresh.
 
 Authentication credentials and session tokens must never be logged or committed.
