@@ -5,8 +5,8 @@ import "./styles.css";
 import "./design-system.css";
 
 // Keep browser chrome aligned with VYRO's dark, mint visual identity.
-document.title = "TiazenTalk — Connect. Share. Discover.";
-document.documentElement.dataset.product = "tiazentalk";
+document.title = "VYRO — Connect. Share. Discover.";
+document.documentElement.dataset.product = "vyro";
 let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 if (!themeColor) {
   themeColor = document.createElement("meta");
