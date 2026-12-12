@@ -335,7 +335,7 @@ describe("VYRO media lifecycle", () => {
         return { body: new Response(bytes).body, httpEtag: '"test-etag"', size: source.length };
       },
     };
-    return { env: { DB: db as unknown as D1Database, MEDIA: MEDIA as unknown as R2Bucket, APP_ENV: "test", ALLOWED_ORIGINS: "", AUTH_PEPPER: "media-test-secret" } as Env, writes, batched, puts, deletes, rangeReads };
+    return { env: { DB: db as unknown as D1Database, MEDIA: MEDIA as unknown as R2Bucket, APP_ENV: "test", ALLOWED_ORIGINS: "", AUTH_PEPPER: "media-test-secret", CISS_REVIEWER_EMAILS: "reviewer@example.com" } as Env, writes, batched, puts, deletes, rangeReads };
   }
 
   it("stores only signature-validated image uploads in private R2 keys", async () => {
