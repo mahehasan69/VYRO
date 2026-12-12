@@ -288,7 +288,7 @@ type Community = {id:string;slug:string;name:string;description:string;visibilit
 type PostMedia = {id:string;type:"image"|"video";mime_type:string;url:string;thumbnail_url?:string|null};
 type Post = {id:string;body:string;published_at:string;status?:string;visibility?:string;username:string;display_name:string;avatar_asset_id?:string|null;media?:PostMedia[]|string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
 function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onBookmark,soundEnabled}:{post:Post;video:PostMedia;token?:string;onPlay:()=>void;onCreator:()=>void;onLike:()=>void;onComments:()=>void;onBookmark:()=>void;soundEnabled:boolean}) {
-  const cardRef=useRef<HTMLElement|null>(null),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false),[progress,setProgress]=useState(0),[duration,setDuration]=useState(0);
+  const cardRef=useRef<HTMLElement|null>(null),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false),[progress,setProgress]=useState(0);
   useEffect(()=>{
     const node=cardRef.current;if(!node)return;
     const observer=new IntersectionObserver(entries=>{for(const entry of entries){
@@ -302,14 +302,13 @@ function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onB
   useEffect(()=>{
     const node=cardRef.current;if(!node)return;
     let player:HTMLVideoElement|null=null;
-    const update=()=>{if(!player)return;setProgress(player.duration?player.currentTime/player.duration:0);setDuration(Number.isFinite(player.duration)?player.duration:0);};
+    const update=()=>{if(!player)return;setProgress(player.duration?player.currentTime/player.duration:0);};
     const bind=()=>{const next=node.querySelector("video");if(next===player)return;if(player){player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);}player=next;if(player){player.addEventListener("timeupdate",update);player.addEventListener("loadedmetadata",update);update();}};
     const observer=new MutationObserver(bind);observer.observe(node,{childList:true,subtree:true});bind();
     return()=>{observer.disconnect();if(player){player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);}};
   },[]);
   const togglePlayback=()=>{const player=cardRef.current?.querySelector("video");if(!player)return;if(player.paused){player.muted=!soundEnabled;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}else{player.pause();setPaused(true);}};
   const share=()=>{const url=window.location.origin+"/post/"+encodeURIComponent(post.id);if(navigator.share)void navigator.share({title:"Post by "+post.display_name+" on VYRO",text:post.body.slice(0,180)||"See this post on VYRO",url}).catch(()=>{});else void navigator.clipboard?.writeText(url);};
-  const timeLabel=(value:number)=>{const seconds=Math.floor(value||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
   return <article ref={cardRef} className="short-video-card">
     <div className="short-video-stage" role="button" tabIndex={0} aria-label={paused?"Play video":"Pause video"} onClick={togglePlayback} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();togglePlayback();}}}>
       <ProtectedVideo assetId={video.id} token={token} className="short-video-player" autoPlay={visible} muted={!soundEnabled} onPlay={()=>{setPaused(false);onPlay();}}/>
