@@ -10,9 +10,9 @@ export const onRequest = async ({ request, env }: { request: Request; env: Pages
     : "https://vyro-api.mahehassan69.workers.dev")).replace(/\/$/, "");
   const upstream = new URL(incoming.pathname + incoming.search, origin);
   const headers = new Headers(request.headers);
-  // The browser talks to this Pages origin. The API is an internal upstream,
-  // so forwarding Origin would incorrectly turn this into a cross-site CORS flow.
-  headers.delete("Origin");
+  // Preserve the browser-facing Pages origin for API security checks (including call-token issuance).
+  // The request remains same-origin from the browser; Pages forwards it server-to-server.
+  headers.set("Origin", incoming.origin);
   headers.delete("Host");
   headers.delete("Content-Length");
 
