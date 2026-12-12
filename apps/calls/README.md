@@ -7,7 +7,7 @@ This is the isolated signaling service for TiazenTalk voice/video calls. It does
 - Web UI controls for private voice/video calls and small group calls (up to 8 participants total).
 - Incoming-call banner with accept/decline actions and polling.
 - Browser media permission flow, mute/camera/speaker controls, remote audio/video rendering, and WebRTC offer/answer/ICE exchange.
-- Session validation against the existing `vyro-db` D1 `sessions` table.
+- Session validation against the staging `vyro-staging-db` D1 `sessions` table.
 - Existing block relationships are enforced before a call is created.
 - Single-use, 60-second WebSocket tickets; reusable account tokens are never put in WebSocket URLs.
 - A Durable Object per call room coordinates signaling messages and uses the WebSocket Hibernation API.
@@ -15,7 +15,7 @@ This is the isolated signaling service for TiazenTalk voice/video calls. It does
 
 ## Deploy sequence
 
-1. Apply `migrations/0001_calls.sql` to the existing `vyro-db` database.
+1. Apply `migrations/0001_calls.sql` to the staging `vyro-staging-db` database.
 2. Deploy this Worker from the `apps/calls` directory with Wrangler.
 3. Confirm `GET /health` returns `ok: true`.
 4. Set the Pages build variable `VITE_TIAZENTALK_CALLS_URL` to the deployed Calls Worker URL.
