@@ -814,9 +814,9 @@ img,video{max-width:100%}
     max-width:calc(100% - 32px)!important;
   }
   .network-app.shorts-mode .short-actions{
-    position:fixed!important;z-index:108!important;
+    position:absolute!important;z-index:108!important;
     left:10px!important;right:10px!important;
-    bottom:env(safe-area-inset-bottom,0px)!important;
+    bottom:calc(10px + env(safe-area-inset-bottom))!important;
     padding:6px!important;justify-content:space-around!important;
   }
 }
