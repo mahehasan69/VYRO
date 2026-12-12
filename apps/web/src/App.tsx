@@ -133,10 +133,10 @@ async function uploadMediaFile(file:File,token:string,onProgress:(fraction:numbe
   });
 }
 function ProtectedVideo({assetId,token,className}:{assetId:string;token?:string;className?:string}) {
-  const [src,setSrc]=useState(""),[poster,setPoster]=useState("");
+  const [src,setSrc]=useState(""),[poster,setPoster]=useState(""),[playbackError,setPlaybackError]=useState(false);
   useEffect(()=>{
     let active=true,posterUrl="";
-    const controller=new AbortController();setSrc("");setPoster("");
+    const controller=new AbortController();setSrc("");setPoster("");setPlaybackError(false);
     if(!assetId||!token)return()=>controller.abort();
     fetch(API+"/v1/media/"+encodeURIComponent(assetId)+"/stream-url",{headers:{Authorization:"Bearer "+token},signal:controller.signal})
       .then(async response=>{if(!response.ok)throw new Error("Video unavailable");const data=await response.json() as {url:string};if(active)setSrc(API+data.url);})
@@ -147,7 +147,11 @@ function ProtectedVideo({assetId,token,className}:{assetId:string;token?:string;
       .catch(()=>{});
     return()=>{active=false;controller.abort();if(posterUrl)URL.revokeObjectURL(posterUrl);};
   },[assetId,token]);
-  return src?<video className={className} src={src} poster={poster||undefined} controls playsInline preload="metadata"/>:<span className={className||""} aria-hidden="true"/>;
+  if(!src)return <span className={className||""} aria-hidden="true"/>;
+  return <div className="protected-video-frame">
+    <video className={className} src={src} poster={poster||undefined} controls playsInline preload="metadata" onError={()=>setPlaybackError(true)} onPlaying={()=>setPlaybackError(false)}/>
+    {playbackError&&<p className="video-playback-error" role="status">This video could not be decoded by your browser. The original upload is still available.</p>}
+  </div>;
 }
 function ProtectedMedia({media,token,alt}:{media:PostMedia;token?:string;alt:string}) {
   return media.type==="video"
