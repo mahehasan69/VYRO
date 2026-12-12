@@ -527,3 +527,70 @@ button{cursor:pointer}
  .tiazen-create-wrap{margin-top:17px;padding-top:17px}
  .tiazen-auth-card .auth-legal{margin-top:15px;padding-top:12px;font-size:10px}
 }
+
+
+/* TiazenTalk logged-in experience: replace inherited VYRO purple with the
+   official teal identity and a quieter, editorial social layout. */
+:root{
+  --vyro-accent:#2bd0b5;--vyro-accent-strong:#159f8b;
+  --vyro-surface:#111a20;--vyro-line:#26343b;--vyro-line-soft:#202c32;
+  --vyro-text:#edf4f4;--vyro-muted:#a1b0b4;--vyro-subtle:#74858b;
+}
+.network-app{background:#0b1217;color:#edf4f4;grid-template-columns:252px minmax(0,1fr)}
+.sidebar{width:252px;background:#0e171c;border-color:#243238;padding:27px 20px}
+.sidebar>.brand-logo{width:100%;max-width:205px;margin:0 auto 28px}
+.sidebar-label{margin:28px 0 12px 12px;color:#71848a}
+.nav-item{border-radius:7px;color:#a8b6ba;padding:12px 13px}
+.nav-item.active,.nav-item:hover{background:#2bd0b512;color:#47ddc4}
+.nav-item span{color:inherit}
+.mini-user{border-color:#26363c}
+.mini-user .avatar,.header-profile-button .avatar,.composer .avatar{background:#1b3b3b;color:#62e1c9}
+.network-main{max-width:1440px;padding:30px clamp(22px,4vw,64px) 30px}
+.network-header{border-color:#26363c;padding-bottom:18px}
+.network-header .eyebrow{color:#6f8b8b}
+.network-header h1{font-size:25px;letter-spacing:-.7px;color:#f1f6f5}
+.header-profile-button:hover,.header-profile-button:focus-visible{box-shadow:0 0 0 3px #2bd0b53b}
+.header-logout{border:1px solid #304149;border-radius:6px;background:transparent;color:#b9c7c9;padding:9px 12px;font-size:11px}
+.header-logout:hover{border-color:#2bd0b5;color:#58dec8}
+.app-notice{border-color:#2bd0b54d;background:#2bd0b50d;color:#8cebd9}
+.composer{background:transparent;border:1px solid #293a40;border-radius:10px;padding:18px;margin:22px 0 28px}
+.composer textarea{color:#edf4f4}
+.composer textarea::placeholder{color:#788b90}
+.composer-bottom{border-color:#26363c}
+.primary-button,.mini-primary{background:#2bd0b5!important;color:#082a26!important;box-shadow:none!important}
+.primary-button:hover{filter:brightness(1.06)}
+.feed-toolbar{margin:0 0 10px}
+.feed-toolbar h3{color:#edf4f4}
+.feed-tabs{background:transparent;border-color:#2b3a40}
+.feed-tabs button{color:#9eafb2}
+.feed-tabs button.selected{background:#2bd0b516;color:#52ddc7}
+.posts-list{gap:0}
+.post-card{background:transparent;border:0;border-bottom:1px solid #29383e;border-radius:0;padding:22px 4px}
+.post-card:hover{background:#ffffff04;border-color:#35464c}
+.post-author b{color:#edf4f4}
+.post-author small,.post-body{color:#b8c5c7}
+.post-actions button:hover,.post-actions button.action-on{color:#4adcc5}
+.empty-feed{background:transparent;border:1px dashed #34474d;border-radius:9px}
+.empty-icon{background:#2bd0b516;color:#4bdcc5}
+.outline-button{border-color:#35675f;background:#2bd0b50c;color:#68dfcc;border-radius:6px}
+.creator-card,.notification-card,.rail-card,.profile-hero,.profile-edit-card,.profile-content-section{background:#101a20;border-color:#293a40;border-radius:9px}
+.section-page{padding-top:24px}
+.page-intro h2{color:#edf4f4}
+.search-form input,.profile-edit-card input,.profile-edit-card textarea{background:#0d151a;border-color:#304149}
+.mobile-nav{background:#0e171c;border-color:#29383e}
+.mobile-nav button.active{color:#4bdcc5}
+@media(max-width:900px){.network-app{grid-template-columns:210px minmax(0,1fr)}.sidebar{width:210px}}
+@media(max-width:650px){
+ .network-app{background:#0b1217}
+ .network-main{padding:18px 15px 24px}
+ .network-header{padding-bottom:14px}
+ .network-header h1{font-size:21px}
+ .composer{padding:14px 12px;margin:16px 0 22px}
+ .post-card{padding:18px 1px}
+ .mobile-nav{height:64px}
+}
+.username-field>span{font-weight:800;font-size:15px}
+.username-feedback{display:block;min-height:15px;font-size:10px;line-height:1.4}
+.username-feedback.available{color:#159f8b}
+.username-feedback.taken,.username-feedback.invalid{color:#c65a5a}
+.username-feedback.checking,.username-feedback.error{color:#87939e}
