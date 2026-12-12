@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const CALLS_API = (import.meta.env.VITE_TIAZENTALK_CALLS_URL || "https://tiazentalk-calls.mahehassan69.workers.dev").replace(/\/$/, "");
+const CALLS_API = (import.meta.env.VITE_VYRO_CALLS_URL || "https://tiazentalk-calls.mahehassan69.workers.dev").replace(/\/$/, "");
 type CallKind = "voice" | "video";
 export type CallConfig = { kind: CallKind; participants: string[]; callId?: string; incoming?: boolean; callerName?: string };
 export type CallRecord = { id: string; kind: CallKind; status: string; caller_username: string; caller_display_name: string };
@@ -207,7 +207,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
 
   return <div className="call-overlay" role="dialog" aria-modal="true" aria-label={config.kind + " call"}>
     <section className={"call-stage " + (config.kind === "video" ? "call-stage-video" : "call-stage-voice")}>
-      <header className="call-stage-top"><span className="call-live-indicator"><i/> TIAZENTALK CALL</span><span>{time}</span><button type="button" onClick={() => void finish()}>Close</button></header>
+      <header className="call-stage-top"><span className="call-live-indicator"><i/> VYRO CALL</span><span>{time}</span><button type="button" onClick={() => void finish()}>Close</button></header>
       <div className="call-stage-content">
         {config.kind === "video" && <div className="call-video-grid">
           {Object.entries(remoteStreams).map(([id, stream]) => <RemoteVideo key={id} stream={stream} name={remoteNamesRef.current[id] || "Participant"} speakerOn={speakerOn}/>)}
