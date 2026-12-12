@@ -540,5 +540,5 @@ export default function App() {
     const timer=window.setInterval(()=>void refresh(),4*60*1000);
     return()=>{alive=false;window.clearInterval(timer);};
   },[user?.id]);
-  return user?<NetworkShell user={user} onLogout={logout}/>:<AuthScreen/>;
+  return user?<NetworkShell user={user} onLogout={logout} callToken={callToken}/>:<AuthScreen/>;
 }
