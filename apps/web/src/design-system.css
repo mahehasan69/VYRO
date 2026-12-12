@@ -492,3 +492,9 @@ button{cursor:pointer}
 .tiazen-auth .mobile-brand{display:none}
 @media(max-width:850px){.tiazen-auth{grid-template-columns:minmax(0,1fr) minmax(390px,.95fr)}.tiazen-auth .auth-visual{padding:34px}.tiazen-hero-copy h1{font-size:clamp(44px,5.5vw,64px);letter-spacing:-2.8px}.tiazen-kicker{display:none}.tiazen-auth-panel{padding:30px}}
 @media(max-width:650px){.tiazen-auth{display:flex;flex-direction:column;min-height:100svh;background:#f3f6f8}.tiazen-auth .auth-visual{display:none}.tiazen-auth .auth-panel{min-height:100svh;padding:28px 18px 22px;justify-content:flex-start}.tiazen-auth .mobile-brand{display:block;width:min(100%,230px);margin:4px auto 26px}.tiazen-auth .mobile-brand .brand-logo{width:100%}.tiazen-auth-card{padding:26px 21px 22px;border-radius:11px;box-shadow:0 10px 35px #17212b0d}.tiazen-auth-card .auth-heading h2{font-size:28px}.tiazen-auth-panel .panel-bottom{margin-top:auto;padding-top:24px;font-size:9px}.tiazen-auth-panel .panel-bottom span:last-child{display:none}}
+
+/* Use the exact supplied TiazenTalk artwork, including its original navy field. */
+.tiazen-brand-lockup .brand-logo{width:min(100%,470px);height:auto;object-fit:contain}
+.tiazen-auth .mobile-brand{background:#0b1220;border-radius:10px;padding:14px 18px;width:min(100%,340px);margin:0 auto 26px}
+.tiazen-auth .mobile-brand .brand-logo{width:100%;height:auto}
+@media(max-width:650px){.tiazen-auth .mobile-brand{width:min(100%,340px);padding:13px 16px;margin:0 auto 25px}}
