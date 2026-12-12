@@ -617,6 +617,15 @@ img,video{max-width:100%}
 .nav-item.active,.nav-item:hover{background:#2bd0b514;color:#42d9c0}
 
 
+/* Persistent Shorts exit control lives outside the scrollable video cards. */
+.network-app.shorts-mode .shorts-heading{position:fixed;z-index:100;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;height:46px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.network-app.shorts-mode .shorts-heading>*{pointer-events:auto}
+.network-app.shorts-mode .shorts-exit-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:78px;height:40px;padding:0 13px;border:1px solid rgba(255,255,255,.48);border-radius:13px;background:rgba(4,12,16,.88);color:#fff;font-size:13px;font-weight:750;line-height:1;cursor:pointer;box-shadow:0 5px 20px rgba(0,0,0,.42);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.network-app.shorts-mode .shorts-exit-button span:first-child{font-size:21px;line-height:1}
+.network-app.shorts-mode .shorts-exit-button:active{transform:scale(.95)}
+.network-app.shorts-mode .shorts-exit-button:focus-visible{outline:2px solid #a4f1d5;outline-offset:3px}
+.network-app.shorts-mode .shorts-tools{margin-left:auto}
+
 /* Shorts controls must stay above the video surface on every viewport. */
 .network-app.shorts-mode .short-topline{position:absolute;z-index:40;top:calc(12px + env(safe-area-inset-top));left:17px;display:flex;align-items:center;gap:9px;pointer-events:none}
 .network-app.shorts-mode .short-topline button{pointer-events:auto}
