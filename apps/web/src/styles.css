@@ -615,3 +615,13 @@ img,video{max-width:100%}
 .network-footer{color:#7c9994}
 .network-footer span{color:#2bd0b5}
 .nav-item.active,.nav-item:hover{background:#2bd0b514;color:#42d9c0}
+
+
+/* Shorts controls must stay above the video surface on every viewport. */
+.network-app.shorts-mode .short-topline{position:absolute;z-index:40;top:calc(12px + env(safe-area-inset-top));left:17px;display:flex;align-items:center;gap:9px;pointer-events:none}
+.network-app.shorts-mode .short-topline button{pointer-events:auto}
+.network-app.shorts-mode .short-back-home,.network-app.shorts-mode .short-play-toggle{width:40px;height:40px;flex:none;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.42);border-radius:13px;background:rgba(4,12,16,.78);color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.3);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.network-app.shorts-mode .short-play-toggle{font-size:19px;font-weight:800}
+.network-app.shorts-mode .short-back-home:active,.network-app.shorts-mode .short-play-toggle:active{transform:scale(.94)}
+.network-app.shorts-mode .short-back-home:focus-visible,.network-app.shorts-mode .short-play-toggle:focus-visible{outline:2px solid #a4f1d5;outline-offset:3px}
+@media(max-width:650px){.network-app.shorts-mode .short-back-home,.network-app.shorts-mode .short-play-toggle{width:38px;height:38px;border-radius:12px}}
