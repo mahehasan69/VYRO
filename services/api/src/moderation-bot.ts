@@ -90,7 +90,7 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
           continue;
         }
       }
-      // A thumbnail is only a partial inspection of a video; keep it in the review queue.
+      // A thumbnail is only a partial inspection of a video; record the uncertainty without blocking publication.
       skippedLargeImage = true;
       if (item.thumbnail_object_key && item.thumbnail_mime_type) {
         const thumb = await env.MEDIA.get(item.thumbnail_object_key);
@@ -146,10 +146,12 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
 }
 
 async function createHumanReviewCase(env: Env, post: PostRow, reason: string, priority: "normal" | "high") {
-  const caseId = uid();
-  await env.DB.prepare(
-    "INSERT INTO moderation_cases(id,post_id,priority,status,decision_reason) VALUES(?,?,?,'open',?)"
-  ).bind(caseId, post.id, priority, reason).run();
+  // Temporarily disabled: VYRO has no staffed human-review operation yet.
+  // Keep CISS analysis as an internal signal, but never create an unattended review case.
+  void env;
+  void post;
+  void reason;
+  void priority;
 }
 
 export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
@@ -163,7 +165,7 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
       const post = await env.DB.prepare("SELECT id,author_id,body,NULL AS case_id FROM posts WHERE id=? AND status='published'").bind(item.post_id).first<PostRow>();
       if (post) {
         if (!env.AI) {
-          const reason = "Automated CISS analysis is unavailable in this environment. Human review is required.";
+          const reason = "Automated CISS analysis is unavailable in this environment. No human-review workflow is currently enabled.";
           await createHumanReviewCase(env, post, reason, "normal");
           await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
             VALUES(?,?,'unavailable',NULL,'analysis_unavailable','medium',0,'unknown','none','review',?)`)
@@ -190,7 +192,7 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
         try {
           const post = await env.DB.prepare("SELECT id,author_id,body,NULL AS case_id FROM posts WHERE id=? AND status='published'").bind(item.post_id).first<PostRow>();
           if (post) {
-            const reason = "Automated CISS analysis failed after repeated attempts. Human review is required.";
+            const reason = "Automated CISS analysis failed after repeated attempts. No human-review workflow is currently enabled.";
             await createHumanReviewCase(env, post, reason, "normal");
             await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
               VALUES(?,?,'unavailable',NULL,'analysis_unavailable','medium',0,'unknown','none','review',?)`)
