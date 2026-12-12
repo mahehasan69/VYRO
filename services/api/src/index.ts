@@ -8,6 +8,7 @@ export interface Env {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   AUTH_PEPPER?: string;
+  CALLS_AUTH_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
