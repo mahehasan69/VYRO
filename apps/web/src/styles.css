@@ -1205,3 +1205,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .messages-page .messages-home-title{appearance:none;border:0;background:transparent;padding:0;margin:0;color:#e8f5f1;font:650 19px/1.2 inherit;letter-spacing:-.02em;text-align:left;cursor:pointer}
 .messages-page .messages-home-title:hover{color:#a5f1d3}
 .messages-page .messages-home-title:focus-visible{outline:2px solid #8edbc7;outline-offset:5px;border-radius:4px}
+
+
+/* Full-viewport Messages inbox: continuous full-width workspace. */
+.network-app.messages-mode .messages-page{
+ width:100vw!important;max-width:none!important;min-height:100dvh!important;height:100dvh!important;max-height:100dvh!important;padding:0!important;margin:0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;background:#071311!important;
+}
+.network-app.messages-mode .messages-page>.messages-toolbar{
+ flex:0 0 auto!important;width:100%!important;min-height:62px;padding:14px 20px!important;background:#0b1b19!important;border-bottom:1px solid rgba(132,205,184,.2)!important;
+}
+.network-app.messages-mode .messages-page>.conversation-search{
+ flex:0 0 auto!important;width:100%!important;max-width:none!important;min-height:54px;margin:0!important;padding:9px 16px!important;border:0!important;border-bottom:1px solid rgba(132,205,184,.14)!important;border-radius:0!important;background:#0a1715!important;
+}
+.network-app.messages-mode .messages-page>.conversation-search input{min-width:0;width:100%;font-size:14px}
+.network-app.messages-mode .messages-page>.conversation-inbox{
+ flex:1 1 0!important;min-height:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:14px 14px max(18px,env(safe-area-inset-bottom))!important;overflow-y:auto!important;align-content:start;gap:12px!important;background:#071311!important;
+}
+.network-app.messages-mode .messages-page>.conversation-inbox>.conversation-inbox-item{
+ width:100%!important;min-height:88px;padding:16px!important;border-radius:16px!important;background:#102320!important;border:1px solid rgba(132,205,184,.2)!important;
+}
+.network-app.messages-mode .messages-page>.conversation-inbox>.empty-feed{
+ width:100%;min-height:clamp(220px,45dvh,520px);margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px dashed rgba(132,205,184,.2);border-radius:18px;background:rgba(16,35,32,.42);
+}
+@media(max-width:650px){
+ .network-app.messages-mode .messages-page>.messages-toolbar{min-height:58px;padding:12px 16px!important}
+ .network-app.messages-mode .messages-page>.conversation-search{padding:8px 14px!important}
+ .network-app.messages-mode .messages-page>.conversation-inbox{padding:12px 12px max(16px,env(safe-area-inset-bottom))!important}
+ .network-app.messages-mode .messages-page>.conversation-inbox>.conversation-inbox-item{min-height:82px;padding:14px!important}
+}
