@@ -98,8 +98,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
     endingRef.current = true;
     const currentCallId = callIdRef.current;
     if (notify && currentCallId) {
-      send({ type: "hangup" });
-      void callRequest("/v1/calls/" + currentCallId + "/status", tokenRef.current, { status: "ended" }).catch(() => {});
+      void callRequest("/v1/calls/" + currentCallId + "/status", tokenRef.current, { status: isInitiator ? "ended" : "left" }).catch(() => {});
     }
     socketRef.current?.close();
     socketRef.current = null;
@@ -162,9 +161,9 @@ export function CallingPanel({ config, token, onClose, onError }: {
             peersRef.current.get(peerId)?.close();
             peersRef.current.delete(peerId);
             setRemoteStreams(current => { const next = { ...current }; delete next[peerId]; return next; });
-          } else if (message.type === "hangup") {
-            setStatus("The other participant ended the call.");
-            window.setTimeout(() => void finish(false), 700);
+          } else if (message.type === "call-ended") {
+            setStatus("The call has ended.");
+            window.setTimeout(() => void finish(false), 500);
           } else if (message.type === "connected") {
             setStatus(config.incoming ? "Connected to call room" : "Ringing…");
           }
