@@ -24,7 +24,8 @@ function cors(request: Request, env: Env): Headers {
   const headers = new Headers();
   const origin = request.headers.get("Origin");
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  if (origin && allowed.includes(origin)) {
+  const isStagingPagesOrigin = /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin || "");
+  if (origin && (allowed.includes(origin) || isStagingPagesOrigin)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Credentials", "true");
     headers.set("Vary", "Origin");
@@ -194,7 +195,8 @@ export default {
       target.searchParams.set("ticket", url.searchParams.get("ticket") || "");
       const origin = request.headers.get("Origin");
       const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-      if (origin && !allowed.includes(origin)) return secure(fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403), headers);
+      const isStagingPagesOrigin = /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin || "");
+      if (origin && !allowed.includes(origin) && !isStagingPagesOrigin) return secure(fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403), headers);
       return await stub.fetch(new Request(target, { method: "GET", headers: request.headers }));
     }
 
