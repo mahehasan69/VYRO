@@ -356,3 +356,47 @@ describe("VYRO media lifecycle", () => {
     expect(deletes).toHaveLength(0);
   });
 });
+
+
+describe("VYRO publishing without a staffed reviewer", () => {
+  it("publishes a post immediately and does not create an unattended review case", async () => {
+    const batches: Array<Array<{ sql: string; values: unknown[] }>> = [];
+    const db = {
+      prepare(sql: string) {
+        let values: unknown[] = [];
+        return {
+          bind(...args: unknown[]) { values = args; return this; },
+          async first() {
+            if (sql.includes("FROM sessions s JOIN users")) return { id: "creator-id", email: "creator@example.com", username: "creator", display_name: "Creator", bio: "", avatar_asset_id: null, discoverable: 1 };
+            if (sql.startsWith("INSERT INTO request_rate_limits")) return { request_count: 1 };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+          sql,
+          get values() { return values; },
+        };
+      },
+      async batch(statements: Array<{ sql: string; values?: unknown[] }>) {
+        batches.push(statements as Array<{ sql: string; values: unknown[] }>);
+        return [];
+      },
+    };
+    const { handleSocial } = await import("../src/social");
+    const request = new Request("https://api.vyro.test/v1/posts", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + "a".repeat(40), "Content-Type": "application/json" },
+      body: JSON.stringify({ body: "Hello VYRO", visibility: "public" }),
+    });
+    const response = await handleSocial(request, {
+      DB: db as unknown as D1Database,
+      APP_ENV: "test",
+      ALLOWED_ORIGINS: "",
+    } as Env, new URL(request.url));
+    expect(response?.status).toBe(201);
+    expect(await response?.json()).toMatchObject({ ok: true, moderation_status: "not_required", post: { status: "published" } });
+    expect(batches).toHaveLength(1);
+    expect(batches[0].some(statement => statement.sql.includes("INSERT INTO posts") && statement.sql.includes("'published'"))).toBe(true);
+    expect(batches[0].some(statement => statement.sql.includes("INSERT INTO moderation_cases"))).toBe(false);
+  });
+});
