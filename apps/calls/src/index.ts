@@ -5,6 +5,7 @@ interface Env {
   CALL_ROOMS: DurableObjectNamespace<CallRoom>;
   ALLOWED_ORIGINS: string;
   APP_ENV: string;
+  CALLS_AUTH_SECRET?: string;
 }
 
 type AuthUser = { id: string; email: string; username: string };
@@ -42,15 +43,27 @@ function secure(response: Response, headers: Headers): Response {
   return new Response(response.body, { status: response.status, headers: next });
 }
 async function authenticate(request: Request, env: Env): Promise<AuthUser | null> {
-  const match = /^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(request.headers.get("Authorization") || "");
-  if (!match) return null;
-  return env.DB.prepare(`
-    SELECT u.id,u.email,p.username
-    FROM sessions s JOIN users u ON u.id=s.user_id
-    JOIN profiles p ON p.user_id=u.id
-    WHERE s.token_hash=? AND s.revoked_at IS NULL
-      AND julianday(s.expires_at)>julianday('now') AND u.status='active'
-  `).bind(await sha256(match[1])).first<AuthUser>();
+  const match = /^Bearer ([A-Za-z0-9_.-]{100,2048})$/.exec(request.headers.get("Authorization") || "");
+  if (!match || !env.CALLS_AUTH_SECRET || env.CALLS_AUTH_SECRET.length < 32) return null;
+  const parts = match[1].split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const decode = (value: string) => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4)), ch => ch.charCodeAt(0));
+    const header = JSON.parse(new TextDecoder().decode(decode(parts[0]))) as { alg?: string; typ?: string };
+    const claims = JSON.parse(new TextDecoder().decode(decode(parts[1]))) as { sub?: string; sid?: string; aud?: string; scope?: string; exp?: number };
+    if (header.alg !== "HS256" || claims.aud !== "tiazentalk-calls" || claims.scope !== "call:connect" ||
+        !claims.sub || !claims.sid || !claims.exp || claims.exp <= Math.floor(Date.now() / 1000)) return null;
+    const key = await crypto.subtle.importKey("raw", encoder.encode(env.CALLS_AUTH_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const valid = await crypto.subtle.verify("HMAC", key, decode(parts[2]), encoder.encode(parts[0] + "." + parts[1]));
+    if (!valid) return null;
+    return env.DB.prepare(`
+      SELECT u.id,u.email,p.username
+      FROM sessions s JOIN users u ON u.id=s.user_id
+      JOIN profiles p ON p.user_id=u.id
+      WHERE s.id=? AND s.user_id=? AND s.revoked_at IS NULL
+        AND julianday(s.expires_at)>julianday('now') AND u.status='active'
+    `).bind(claims.sid, claims.sub).first<AuthUser>();
+  } catch { return null; }
 }
 async function callParticipant(env: Env, callId: string, userId: string) {
   return env.DB.prepare("SELECT 1 AS allowed FROM call_participants WHERE call_id=? AND user_id=?")
