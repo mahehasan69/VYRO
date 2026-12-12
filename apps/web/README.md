@@ -1,6 +1,6 @@
-# TiazenTalk Web
+# VYRO Web
 
-The TiazenTalk web client is a responsive React + TypeScript application built with Vite.
+The VYRO web client is a responsive React + TypeScript application built with Vite.
 
 ## Current capabilities
 
@@ -19,6 +19,6 @@ npm run typecheck
 npm run build
 ```
 
-Set `VITE_TiazenTalk_API_URL` only when overriding the API origin. The production API currently uses the existing Cloudflare Worker endpoint; its hostname and internal session keys are intentionally unchanged during this UI refresh.
+Set `VITE_VYRO_API_URL` only when overriding the API origin. The production API currently uses the existing Cloudflare Worker endpoint; its hostname and internal session keys are intentionally unchanged during this UI refresh.
 
 Authentication credentials and session tokens must never be logged or committed.
