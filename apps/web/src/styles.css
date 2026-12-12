@@ -882,3 +882,20 @@ img,video{max-width:100%}
 .message-more-menu button{border:0!important;background:transparent!important;border-radius:8px!important;text-align:left;padding:9px 11px!important;font-size:12px!important;white-space:nowrap}
 .message-more-menu button:hover{background:#292d3d!important}
 .message-more-menu .message-delete-action{color:#ff8585!important}
+
+
+/* Keep the Reply action directly below each chat message's text. */
+.direct-message-below-actions{display:flex;justify-content:flex-start;margin-top:5px}
+.direct-message-reply-button{border:0;background:transparent;color:#a997ff;padding:3px 0;font-size:12px;font-weight:650;cursor:pointer}
+.direct-message-reply-button:hover{color:#d0c6ff;text-decoration:underline}
+.direct-message-reply-button:focus-visible{outline:2px solid #a997ff;outline-offset:3px;border-radius:4px}
+
+
+/* Long-press message reactions: compact floating emoji rail. */
+.direct-message{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.message-reaction-picker{position:absolute;z-index:35;top:-48px;left:8px;display:flex;align-items:center;gap:3px;padding:6px 8px;border:1px solid rgba(176,184,218,.24);border-radius:999px;background:#171a26;box-shadow:0 12px 34px rgba(0,0,0,.42);animation:message-reaction-pop .14s ease-out}
+.direct-message-own .message-reaction-picker{left:auto;right:8px}
+.message-reaction-picker button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#fff;font-size:21px;line-height:1;cursor:pointer;transition:transform .12s,background .12s}
+.message-reaction-picker button:hover,.message-reaction-picker button:focus-visible{background:rgba(255,255,255,.12);transform:scale(1.18);outline:none}
+@keyframes message-reaction-pop{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:600px){.message-reaction-picker{top:-46px;gap:1px;padding:5px 6px}.message-reaction-picker button{width:33px;height:33px;font-size:20px}}
