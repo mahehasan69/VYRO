@@ -130,10 +130,12 @@ export class CallRoom extends DurableObject<Env> {
     const allowed = new Set(["offer", "answer", "ice-candidate", "hangup", "media-state"]);
     if (typeof message.type !== "string" || !allowed.has(message.type)) return;
     const payload = JSON.stringify({ ...message, from: attachment.userId });
+    const targetId = typeof message.to === "string" ? message.to : "";
     for (const peer of this.ctx.getWebSockets()) {
-      if (peer !== socket) {
-        try { peer.send(payload); } catch { /* A disconnected peer is removed by the runtime. */ }
-      }
+      if (peer === socket) continue;
+      const peerAttachment = peer.deserializeAttachment() as SignalAttachment | null;
+      if (targetId && peerAttachment?.userId !== targetId) continue;
+      try { peer.send(payload); } catch { /* A disconnected peer is removed by the runtime. */ }
     }
   }
 
