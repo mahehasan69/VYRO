@@ -146,7 +146,7 @@ async function createHumanReviewCase(env: Env, post: PostRow, reason: string, pr
 }
 
 export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
-  if (!env.AI) return;
+  // Even without an AI binding, drain the queue into the human-review queue.
   for (let i = 0; i < limit; i++) {
     const item = await env.DB.prepare(
       "UPDATE moderation_bot_queue SET status='processing',attempts=attempts+1,updated_at=datetime('now') WHERE id=(SELECT id FROM moderation_bot_queue WHERE (status IN ('pending','retry') AND julianday(next_attempt_at)<=julianday('now')) OR (status='processing' AND julianday(updated_at)<julianday('now','-10 minutes')) ORDER BY created_at LIMIT 1) RETURNING id,post_id,attempts"
@@ -155,18 +155,26 @@ export async function runModerationBatch(env: Env, limit = 5): Promise<void> {
     try {
       const post = await env.DB.prepare("SELECT id,author_id,body,NULL AS case_id FROM posts WHERE id=? AND status='published'").bind(item.post_id).first<PostRow>();
       if (post) {
-        const result = await inspectPost(env, post);
-        // Model output is a review signal, never an enforcement decision.
-        // Content removal and account restrictions must be decided by a human reviewer.
-        if (result.sexual || result.reviewRequired) {
-          const reviewReason = result.sexual
-            ? result.reason + " Human review is required before enforcement."
-            : result.reason;
-          await createHumanReviewCase(env, post, reviewReason, result.sexual ? "high" : "normal");
+        if (!env.AI) {
+          const reason = "Automated CISS analysis is unavailable in this environment. Human review is required.";
+          await createHumanReviewCase(env, post, reason, "normal");
+          await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
+            VALUES(?,?,'unavailable',NULL,'analysis_unavailable','medium',0,'unknown','none','review',?)`)
+            .bind(uid(),post.id,reason).run();
+        } else {
+          const result = await inspectPost(env, post);
+          // Model output is a review signal, never an enforcement decision.
+          // Content removal and account restrictions must be decided by a human reviewer.
+          if (result.sexual || result.reviewRequired) {
+            const reviewReason = result.sexual
+              ? result.reason + " Human review is required before enforcement."
+              : result.reason;
+            await createHumanReviewCase(env, post, reviewReason, result.sexual ? "high" : "normal");
+          }
+          await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
+            VALUES(?,?,'@cf/cloudflare/clef-omni','clef-omni','sexual_content',? ,?,'unknown','none',?,?)`)
+            .bind(uid(),post.id,result.sexual?'high':'low',result.confidence,(result.sexual || result.reviewRequired)?'review':'allowed',result.reason).run();
         }
-        await env.DB.prepare(`INSERT INTO moderation_analysis(id,post_id,model_name,model_version,category,severity,confidence,context,graphic_level,policy_status,explanation)
-          VALUES(?,?,'@cf/cloudflare/clef-omni','clef-omni','sexual_content',? ,?,'unknown','none',?,?)`)
-          .bind(uid(),post.id,result.sexual?'high':'low',result.confidence,(result.sexual || result.reviewRequired)?'review':'allowed',result.reason).run();
       }
       await env.DB.prepare("UPDATE moderation_bot_queue SET status='done',last_error=NULL,updated_at=datetime('now') WHERE id=?").bind(item.id).run();
     } catch (error) {
