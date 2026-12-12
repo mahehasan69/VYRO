@@ -218,12 +218,12 @@ export function CallingPanel({ config, token, onClose, onError }: {
 }
 
 function LocalVideo({ stream, hidden }: { stream: MediaStream; hidden: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
+  const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => { if (ref.current) ref.current.srcObject = stream; }, [stream]);
   return <div className="call-local-video"><video ref={ref} autoPlay playsInline muted style={{ display: hidden ? "none" : "block" }}/>{hidden && <span>Camera off</span>}<small>You</small></div>;
 }
 function RemoteAudio({ stream, speakerOn }: { stream: MediaStream; speakerOn: boolean }) {
-  const ref = useRef<HTMLAudioElement>(null);
+  const ref = useRef<HTMLAudioElement | null>(null);
   useEffect(() => { if (ref.current) ref.current.srcObject = stream; }, [stream]);
   return <audio ref={ref} autoPlay muted={!speakerOn}/>;
 }
