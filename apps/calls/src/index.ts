@@ -74,10 +74,16 @@ export class CallRoom extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
     const url = new URL(request.url);
+    if (url.pathname === "/init" && request.method === "POST") {
+      await this.ctx.storage.setAlarm(Date.now() + 45_000);
+      return json({ ok: true });
+    }
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
     const ticket = url.searchParams.get("ticket") || "";
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(ticket)) return new Response("Invalid call ticket", { status: 401 });
+    const callState = await this.env.DB.prepare("SELECT status FROM calls WHERE id=?").bind(url.searchParams.get("callId") || "").first<{ status: string }>();
+    if (!callState || !["ringing", "active"].includes(callState.status)) return new Response("Call is no longer available", { status: 410 });
     const ticketRow = await this.env.DB.prepare(`
       UPDATE call_tickets SET consumed_at=datetime('now')
       WHERE token_hash=? AND call_id=? AND consumed_at IS NULL
@@ -101,6 +107,16 @@ export class CallRoom extends DurableObject<Env> {
       server.send(JSON.stringify({ type: "peer-joined", userId: (peer.deserializeAttachment() as SignalAttachment | null)?.userId }));
     }
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async alarm() {
+    const pending = await this.env.DB.prepare("SELECT id FROM calls WHERE status='ringing' AND created_at<=datetime('now','-45 seconds')").all<{ id: string }>();
+    for (const call of pending.results) {
+      await this.env.DB.batch([
+        this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing'").bind(call.id),
+        this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing')").bind(call.id)
+      ]);
+    }
   }
 
   async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer) {
@@ -151,7 +167,10 @@ export default {
       const target = new URL("https://call-room.internal/connect");
       target.searchParams.set("callId", callId);
       target.searchParams.set("ticket", url.searchParams.get("ticket") || "");
-      return secure(await stub.fetch(new Request(target, request)), headers);
+      const origin = request.headers.get("Origin");
+      const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
+      if (origin && !allowed.includes(origin)) return secure(fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403), headers);
+      return await stub.fetch(new Request(target, request));
     }
 
     const user = await authenticate(request, env);
@@ -177,6 +196,8 @@ export default {
         env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status) VALUES(?,?,'ringing')").bind(callId, user.id),
         ...ids.map(id => env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status) VALUES(?,?,'invited')").bind(callId, id))
       ]);
+      const room = env.CALL_ROOMS.getByName(callId);
+      await room.fetch("https://call-room.internal/init", { method: "POST" });
       return secure(json({ ok: true, call: { id: callId, kind, status: "ringing", participants: [user, ...targets.results.map(x => ({ id: x.user_id, username: x.username }))] } }, 201), headers);
     }
 
@@ -190,7 +211,10 @@ export default {
         return secure(json({ ok: true, call, participants: participants.results }), headers);
       }
       if (action === "ticket" && request.method === "POST") {
+        const callState = await env.DB.prepare("SELECT status FROM calls WHERE id=?").bind(callId).first<{ status: string }>();
+        if (!callState || !["ringing", "active"].includes(callState.status)) return secure(fail("CALL_ENDED", "This call is no longer available.", 410), headers);
         const ticket = randomToken();
+        await env.DB.prepare("DELETE FROM call_tickets WHERE call_id=? AND julianday(expires_at)<=julianday('now')").bind(callId).run();
         await env.DB.prepare("INSERT INTO call_tickets(token_hash,call_id,user_id,expires_at) VALUES(?,?,?,datetime('now','+60 seconds'))")
           .bind(await sha256(ticket), callId, user.id).run();
         return secure(json({ ok: true, ticket, expiresIn: 60 }), headers);
