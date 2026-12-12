@@ -742,23 +742,65 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,otherId,otherId,me.id).first();
     if (blocked) return fail("NOT_FOUND","Conversation not found.",404);
     if (action==="messages" && method==="GET") {
-      const rows = await env.DB.prepare(`SELECT dm.id,dm.sender_id,dm.body,dm.created_at,dm.read_at,p.username,p.display_name
+      const rows = await env.DB.prepare(`SELECT dm.id,dm.sender_id,dm.body,dm.created_at,dm.read_at,dm.reply_to_id,dm.edited_at,dm.deleted_at,p.username,p.display_name,
+        parent.body AS reply_body,reply_profile.username AS reply_username,
+        (SELECT json_group_array(json_object('emoji',r.emoji,'count',r.count,'reacted',r.reacted))
+          FROM (SELECT dmr.emoji,COUNT(*) AS count,MAX(CASE WHEN dmr.user_id=? THEN 1 ELSE 0 END) AS reacted
+            FROM direct_message_reactions dmr WHERE dmr.message_id=dm.id GROUP BY dmr.emoji) r) AS reactions
         FROM (SELECT * FROM direct_messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT 100) dm
-        JOIN profiles p ON p.user_id=dm.sender_id ORDER BY dm.created_at ASC`).bind(conversationId).all();
+        JOIN profiles p ON p.user_id=dm.sender_id
+        LEFT JOIN direct_messages parent ON parent.id=dm.reply_to_id
+        LEFT JOIN profiles reply_profile ON reply_profile.user_id=parent.sender_id
+        ORDER BY dm.created_at ASC`).bind(me.id,conversationId).all();
+
       return json({ok:true,messages:rows.results});
     }
     if (action==="messages" && method==="POST") {
       if (await overSocialLimit(env,me.id,"message-send",30,60)) return fail("RATE_LIMITED","You are sending messages too quickly. Try again in a minute.",429);
-      const b=await body(req), message=text(b?.body,4000);
+      const b=await body(req), message=text(b?.body,4000), replyToId=typeof b?.replyToId==="string"?b.replyToId:"";
       if(!message) return fail("INVALID_INPUT","Message cannot be empty.",400);
+      if(replyToId){const parent=await env.DB.prepare("SELECT id FROM direct_messages WHERE id=? AND conversation_id=? AND deleted_at IS NULL").bind(replyToId,conversationId).first();if(!parent)return fail("INVALID_REPLY","The message you are replying to is unavailable.",400);}
       const messageId=id();
-      await env.DB.prepare("INSERT INTO direct_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)").bind(messageId,conversationId,me.id,message).run();
+      await env.DB.prepare("INSERT INTO direct_messages(id,conversation_id,sender_id,body,reply_to_id) VALUES(?,?,?,?,?)").bind(messageId,conversationId,me.id,message,replyToId||null).run();
       await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversationId).run();
       await env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,conversation_id) VALUES(?,?,?,'message',?)").bind(id(),otherId,me.id,conversationId).run();
       return json({ok:true,message:{id:messageId,sender_id:me.id,body:message,created_at:new Date().toISOString()}},201);
     }
     if (action==="read" && method==="POST") {
       await env.DB.prepare("UPDATE direct_messages SET read_at=COALESCE(read_at,datetime('now')) WHERE conversation_id=? AND sender_id<>? AND read_at IS NULL").bind(conversationId,me.id).run();
+      return json({ok:true});
+    }
+  }
+
+  const directMessageMatch=/^\/v1\/messages\/([0-9a-f-]{36})(?:\/(reaction))?$/.exec(url.pathname);
+  if(directMessageMatch){
+    const messageId=directMessageMatch[1],action=directMessageMatch[2]||"";
+    const record=await env.DB.prepare(`SELECT dm.id,dm.conversation_id,dm.sender_id,c.user_a,c.user_b FROM direct_messages dm JOIN conversations c ON c.id=dm.conversation_id WHERE dm.id=? AND (c.user_a=? OR c.user_b=?)`).bind(messageId,me.id,me.id).first<{id:string;conversation_id:string;sender_id:string;user_a:string;user_b:string}>();
+    if(!record)return fail("NOT_FOUND","Message not found.",404);
+    const otherId=record.user_a===me.id?record.user_b:record.user_a;
+    const blocked=await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,otherId,otherId,me.id).first();
+    if(blocked)return fail("NOT_FOUND","Message not found.",404);
+    if(action==="reaction"&&method==="POST"){
+      const b=await body(req),emoji=text(b?.emoji,8);
+      if(!["❤️","👍","😂","😮","😢","🔥"].includes(emoji))return fail("INVALID_REACTION","Choose a supported reaction.",400);
+      const existing=await env.DB.prepare("SELECT emoji FROM direct_message_reactions WHERE message_id=? AND user_id=?").bind(messageId,me.id).first<{emoji:string}>();
+      if(existing?.emoji===emoji)await env.DB.prepare("DELETE FROM direct_message_reactions WHERE message_id=? AND user_id=?").bind(messageId,me.id).run();
+      else await env.DB.prepare("INSERT INTO direct_message_reactions(message_id,user_id,emoji) VALUES(?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=excluded.emoji,created_at=datetime('now')").bind(messageId,me.id,emoji).run();
+      return json({ok:true});
+    }
+    if(!action&&method==="PATCH"){
+      if(record.sender_id!==me.id)return fail("FORBIDDEN","You can only edit your own messages.",403);
+      const b=await body(req),message=text(b?.body,4000);
+      if(!message)return fail("INVALID_INPUT","Message cannot be empty.",400);
+      const result=await env.DB.prepare("UPDATE direct_messages SET body=?,edited_at=datetime('now') WHERE id=? AND sender_id=? AND deleted_at IS NULL").bind(message,messageId,me.id).run();
+      if(!(result.meta?.changes||0))return fail("NOT_FOUND","Message is no longer available to edit.",404);
+      return json({ok:true});
+    }
+    if(!action&&method==="DELETE"){
+      if(record.sender_id!==me.id)return fail("FORBIDDEN","You can only delete your own messages.",403);
+      const result=await env.DB.prepare("UPDATE direct_messages SET body='This message was deleted',deleted_at=datetime('now'),edited_at=NULL WHERE id=? AND sender_id=? AND deleted_at IS NULL").bind(messageId,me.id).run();
+      if(!(result.meta?.changes||0))return fail("NOT_FOUND","Message is no longer available to delete.",404);
+      await env.DB.prepare("DELETE FROM direct_message_reactions WHERE message_id=?").bind(messageId).run();
       return json({ok:true});
     }
   }
