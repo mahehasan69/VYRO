@@ -30,7 +30,7 @@ Set `ALLOWED_ORIGINS` to a comma-separated list of exact trusted origins. Produc
 - `POST /v1/auth/google` — verifies a Google ID token server-side.
 - `GET /v1/auth/me` and `POST /v1/auth/logout` — bearer session profile and revocation.
 
-Passwords use PBKDF2-HMAC-SHA-256 (310,000 iterations), a random salt and server-only pepper. Sessions and one-time tokens are stored only as SHA-256 hashes. Password reset revokes existing sessions.
+Passwords use PBKDF2-HMAC-SHA-256 (100,000 iterations (the Workers Web Crypto per-operation limit)), a random salt and server-only pepper. Sessions and one-time tokens are stored only as SHA-256 hashes. Password reset revokes existing sessions.
 
 ### Required auth configuration
 
