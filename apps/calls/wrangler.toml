@@ -6,6 +6,7 @@ compatibility_date = "2026-12-12"
 binding = "DB"
 database_name = "vyro-staging-db"
 database_id = "5ce3357a-e4bf-4cff-9f38-27ec3c0aef48"
+migrations_dir = "../../database/migrations"
 
 [[durable_objects.bindings]]
 name = "CALL_ROOMS"
