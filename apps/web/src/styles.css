@@ -1144,3 +1144,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Shorts recovery state: never leave a failed feed as a silent black panel. */
 .shorts-feed-error{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px 20px;text-align:center;color:#f4f5fa;background:linear-gradient(145deg,#111b20,#0b1015);border:1px solid rgba(164,241,213,.18);border-radius:18px}
 .shorts-feed-error h3{margin:0;font-size:18px}.shorts-feed-error p{max-width:360px;margin:0;color:#aeb8b7;font-size:13px;line-height:1.5}
+
+
+/* Compact, app-like messaging inbox header */
+.messages-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:4px 2px 14px;border-bottom:1px solid rgba(148,170,179,.14)}
+.messages-toolbar h2{margin:0;font-size:clamp(22px,4vw,28px);font-weight:750;letter-spacing:-.035em;color:#f3f8f7}
+.messages-toolbar-actions{display:flex;align-items:center;gap:8px}
+.messages-compose-trigger,.messages-more-trigger{display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(135,205,187,.22);border-radius:13px;background:rgba(66,133,119,.12);color:#9ce3d0;cursor:pointer;font:inherit;font-size:23px;line-height:1;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.messages-more-trigger{font-size:17px;letter-spacing:1px}
+.messages-compose-trigger:hover,.messages-more-trigger:hover{background:rgba(66,133,119,.22);border-color:rgba(135,205,187,.45);transform:translateY(-1px)}
+.messages-toolbar-actions button:focus-visible{outline:2px solid #8edbc7;outline-offset:3px}
+.messages-page .conversation-search{margin:0 0 14px;background:rgba(16,29,30,.72);border-color:rgba(130,171,168,.2);border-radius:15px}
+.messages-page .conversation-inbox{gap:10px}
+.messages-page .conversation-inbox-item{padding:16px;border-radius:17px;background:rgba(17,31,33,.76);border-color:rgba(130,171,168,.18);transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.messages-page .conversation-inbox-item:hover{background:rgba(24,47,47,.9);border-color:rgba(130,205,185,.38);transform:translateY(-1px)}
+@media(max-width:600px){.messages-toolbar{margin-bottom:14px;padding-bottom:12px}.messages-compose-trigger,.messages-more-trigger{width:40px;height:40px;border-radius:12px}.messages-page .conversation-inbox-item{padding:14px}}
