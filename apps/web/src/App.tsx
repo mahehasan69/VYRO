@@ -285,7 +285,7 @@ function AuthScreen() {
         {mode === "register" && <div className="auth-links centered">Already have an account? <button className="inline-link" onClick={()=>switchMode("login")}>Log in</button></div>}
         {(mode === "verify" || mode === "forgot" || mode === "reset") && <div className="auth-links centered"><button className="inline-link" onClick={()=>switchMode("login")}>← Back to log in</button></div>}
         <div className="auth-legal">By continuing, you agree to use TiazenTalk responsibly and respect the people in your network.</div>
-        <DiagnosticsPanel/>
+        {new URLSearchParams(window.location.search).get("debug") === "1" && <DiagnosticsPanel/>}
       </div>
       <div className="panel-bottom"><span>© 2026 TiazenTalk</span><span>CONNECT · SHARE · DISCOVER</span></div>
     </section>
