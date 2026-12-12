@@ -139,8 +139,15 @@ export class CallRoom extends DurableObject<Env> {
     if (!callId) return;
     await this.env.DB.batch([
       this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing' AND created_at<=datetime('now','-45 seconds')").bind(callId),
-      this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing') AND EXISTS(SELECT 1 FROM calls WHERE id=? AND status IN ('active','missed'))").bind(callId, callId)
+      this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing') AND EXISTS(SELECT 1 FROM calls WHERE id=? AND status IN ('active','missed','ended'))").bind(callId, callId)
     ]);
+    const state = await this.env.DB.prepare("SELECT status FROM calls WHERE id=?").bind(callId).first<{ status: string }>();
+    if (state?.status === "missed") {
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.send(JSON.stringify({ type: "call-ended" })); } catch { /* stale socket */ }
+        try { socket.close(1000, "No answer"); } catch { /* stale socket */ }
+      }
+    }
   }
 
   async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer) {
@@ -272,7 +279,11 @@ export default {
         }
         if (status === "declined") {
           const remaining = await env.DB.prepare("SELECT COUNT(*) AS n FROM call_participants WHERE call_id=? AND user_id<>? AND status IN ('invited','ringing')").bind(callId, user.id).first<{ n: number }>();
-          if ((remaining?.n || 0) === 0) await env.DB.prepare("UPDATE calls SET status='declined',ended_at=datetime('now') WHERE id=? AND status='ringing'").bind(callId).run();
+          if ((remaining?.n || 0) === 0) {
+            await env.DB.prepare("UPDATE calls SET status='declined',ended_at=datetime('now') WHERE id=? AND status='ringing'").bind(callId).run();
+            const room = env.CALL_ROOMS.getByName(callId);
+            await room.fetch("https://call-room.internal/end", { method: "POST" });
+          }
         }
         return secure(json({ ok: true }), headers);
       }
