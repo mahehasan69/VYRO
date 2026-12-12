@@ -172,7 +172,7 @@ export default {
       const origin = request.headers.get("Origin");
       const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
       if (origin && !allowed.includes(origin)) return secure(fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403), headers);
-      return await stub.fetch(new Request(target, request));
+      return await stub.fetch(new Request(target, { method: "GET", headers: request.headers }));
     }
 
     const user = await authenticate(request, env);
