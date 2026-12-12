@@ -387,7 +387,7 @@ describe("VYRO media lifecycle", () => {
     expect(response?.status).toBe(200);
     const data = await response?.json() as { url: string; expires_in: number };
     expect(data.url).toContain("/stream?token=");
-    expect(data.expires_in).toBe(3600);
+    expect(data.expires_in).toBe(300);
   });
 
   it("serves authenticated video byte ranges from R2", async () => {
@@ -559,7 +559,8 @@ describe("VYRO automated CISS safeguards", () => {
 
     const review = writes.find(item => item.sql.includes("INSERT INTO moderation_cases"));
     expect(review).toBeDefined();
-    expect(review?.sql).toContain("'high','open'");
+    expect(review?.sql).toContain("VALUES(?,?,?,'open',?)");
+    expect(review?.values).toContain("high");
     expect(review?.values).toContain("CISS detected clear sexual content (confidence 0.990). Human review is required before enforcement.");
     expect(writes.some(item => item.sql.includes("UPDATE posts SET status='removed'"))).toBe(false);
     expect(writes.some(item => item.sql.includes("INSERT INTO user_restrictions"))).toBe(false);
