@@ -9,6 +9,10 @@ on:
       - "database/**"
       - ".github/workflows/deploy-full-platform-staging.yml"
 
+concurrency:
+  group: vyro-staging-api-deploy
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
