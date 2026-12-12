@@ -238,8 +238,9 @@ export default {
         if (!["accepted", "declined", "left", "ended"].includes(String(status))) return secure(fail("INVALID_STATUS", "Unsupported call status.", 400), headers);
         const callOwner = await env.DB.prepare("SELECT initiator_id FROM calls WHERE id=?").bind(callId).first<{ initiator_id: string }>();
         if (status === "ended" && callOwner?.initiator_id !== user.id) return secure(fail("FORBIDDEN", "Only the call initiator can end the call for everyone.", 403), headers);
+        const participantStatus = status === "ended" ? "left" : String(status);
         await env.DB.prepare("UPDATE call_participants SET status=?,joined_at=CASE WHEN ?='accepted' THEN COALESCE(joined_at,datetime('now')) ELSE joined_at END,left_at=CASE WHEN ? IN ('left','declined') THEN datetime('now') ELSE left_at END WHERE call_id=? AND user_id=?")
-          .bind(status, status, status, callId, user.id).run();
+          .bind(participantStatus, participantStatus, participantStatus, callId, user.id).run();
         if (status === "accepted") await env.DB.prepare("UPDATE calls SET status='active',started_at=COALESCE(started_at,datetime('now')) WHERE id=? AND status='ringing'").bind(callId).run();
         if (status === "ended") {
           await env.DB.prepare("UPDATE calls SET status='ended',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=?").bind(callId).run();
