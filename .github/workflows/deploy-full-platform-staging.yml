@@ -6,6 +6,7 @@ on:
       - upgrade/complete-platform-3-7-2026-12-09
     paths:
       - "services/api/**"
+      - "apps/calls/**"
       - "database/**"
       - ".github/workflows/deploy-full-platform-staging.yml"
 
@@ -68,3 +69,35 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: services/api
           command: deploy --config wrangler.staging.toml
+
+  deploy-calls:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/calls
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/calls/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Deploy TiazenTalk Calls Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/calls
+          command: deploy --config wrangler.toml
+      - name: Verify Calls Worker health
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if curl --fail --silent --show-error https://tiazentalk-calls.mahehassan69.workers.dev/health; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
