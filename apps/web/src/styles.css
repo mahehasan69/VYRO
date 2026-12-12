@@ -666,3 +666,20 @@ img,video{max-width:100%}
 .profile-more-menu button:hover{background:rgba(255,255,255,.07)}
 .profile-more-menu .profile-more-danger{color:#ff9b9b}
 @media(max-width:650px){.public-profile-identity .profile-social-controls{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0}.profile-social-controls .profile-message-button{min-height:40px;padding:9px 15px}.profile-more-button{width:40px;height:40px}}
+
+/* Messaging workspace upgrade */
+.conversation-search{display:flex;align-items:center;gap:10px;margin:12px 0 18px;padding:0 15px;border:1px solid #303344;border-radius:14px;background:#11131d;color:#9b9db0}
+.conversation-search>span{font-size:22px}.conversation-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f3fb;padding:14px 0;font:inherit}
+.direct-message{position:relative}.direct-message-actions{display:flex;justify-content:flex-end;gap:5px;margin:-3px -5px 8px;opacity:.72;flex-wrap:wrap}
+.direct-message-actions button,.direct-message-reactions button{border:1px solid #414456;border-radius:20px;background:#171a26;color:#c9c9d7;padding:4px 9px;font-size:11px;cursor:pointer}
+.direct-message-actions button:hover,.direct-message-reactions button:hover{border-color:#8e83c7;color:#fff}
+.direct-message-reply-context{display:grid;gap:3px;margin:0 0 9px;padding:8px 10px;border-left:2px solid #a997ff;border-radius:0 8px 8px 0;background:#171927;color:#c8c4dc;font-size:12px}
+.direct-message-reply-context span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.direct-message-reactions{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
+.direct-message-reactions button.is-reacted{background:rgba(169,151,255,.2);border-color:#a997ff;color:#fff}
+.direct-message-replying{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 12px;border:1px solid #45405f;border-radius:12px;background:#191729;color:#c9c5dc;font-size:12px}
+.direct-message-replying span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.direct-message-replying button{border:0;background:transparent;color:#b9aaff;cursor:pointer}
+.direct-message-compose{flex-wrap:wrap}
+.direct-message-compose textarea{width:100%}
+@media(max-width:600px){.direct-message-actions{opacity:1}.direct-message{max-width:90%}.direct-message-compose{flex-direction:row;flex-wrap:wrap}.direct-message-compose textarea{width:100%}.direct-message-compose .primary-button{width:auto;margin-left:auto}}
