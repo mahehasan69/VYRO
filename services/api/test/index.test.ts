@@ -568,3 +568,38 @@ describe("VYRO automated CISS safeguards", () => {
     expect(analysis?.values).toContain("review");
   });
 });
+
+
+describe("VYRO CISS fallback", () => {
+  it("routes posts to human review when the Worker has no AI binding", async () => {
+    const writes: Array<{ sql: string; values: unknown[] }> = [];
+    let claimCount = 0;
+    const db = {
+      prepare(sql: string) {
+        let values: unknown[] = [];
+        return {
+          bind(...args: unknown[]) { values = args; return this; },
+          async first() {
+            if (sql.startsWith("UPDATE moderation_bot_queue SET status='processing'")) {
+              claimCount += 1;
+              return claimCount === 1 ? { id: "queue-2", post_id: "post-2", attempts: 1 } : null;
+            }
+            if (sql.startsWith("SELECT id,author_id,body,NULL AS case_id FROM posts")) {
+              return { id: "post-2", author_id: "creator-2", body: "Post awaiting review", case_id: null };
+            }
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { writes.push({ sql, values }); return { meta: { changes: 1 } }; },
+        };
+      },
+    };
+    const env = { DB: db as unknown as D1Database, APP_ENV: "test", ALLOWED_ORIGINS: "" } as Env;
+    const { runModerationBatch } = await import("../src/moderation-bot");
+    await runModerationBatch(env, 1);
+
+    expect(writes.some(item => item.sql.includes("INSERT INTO moderation_cases"))).toBe(true);
+    expect(writes.some(item => item.sql.includes("'analysis_unavailable'") && item.sql.includes("'review'"))).toBe(true);
+    expect(writes.some(item => item.sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
+  });
+});
