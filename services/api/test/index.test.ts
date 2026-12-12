@@ -521,3 +521,49 @@ describe("VYRO media lifecycle", () => {
     expect(deletes).toHaveLength(0);
   });
 });
+
+
+describe("VYRO automated CISS safeguards", () => {
+  it("sends high-confidence model flags to human review without removing content or restricting the creator", async () => {
+    const writes: Array<{ sql: string; values: unknown[] }> = [];
+    let claimCount = 0;
+    const db = {
+      prepare(sql: string) {
+        let values: unknown[] = [];
+        return {
+          bind(...args: unknown[]) { values = args; return this; },
+          async first() {
+            if (sql.startsWith("UPDATE moderation_bot_queue SET status='processing'")) {
+              claimCount += 1;
+              return claimCount === 1 ? { id: "queue-1", post_id: "post-1", attempts: 1 } : null;
+            }
+            if (sql.startsWith("SELECT id,author_id,body,NULL AS case_id FROM posts")) {
+              return { id: "post-1", author_id: "creator-1", body: "A contextual post", case_id: null };
+            }
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { writes.push({ sql, values }); return { meta: { changes: 1 } }; },
+        };
+      },
+    };
+    const env = {
+      DB: db as unknown as D1Database,
+      APP_ENV: "test",
+      ALLOWED_ORIGINS: "",
+      AI: { async run() { return { answers: { sexual_content: { noul: 0.99 } } }; } },
+    } as unknown as Env;
+
+    const { runModerationBatch } = await import("../src/moderation-bot");
+    await runModerationBatch(env, 1);
+
+    const review = writes.find(item => item.sql.includes("INSERT INTO moderation_cases"));
+    expect(review).toBeDefined();
+    expect(review?.sql).toContain("'high','open'");
+    expect(review?.values).toContain("CISS detected clear sexual content (confidence 0.990). Human review is required before enforcement.");
+    expect(writes.some(item => item.sql.includes("UPDATE posts SET status='removed'"))).toBe(false);
+    expect(writes.some(item => item.sql.includes("INSERT INTO user_restrictions"))).toBe(false);
+    const analysis = writes.find(item => item.sql.includes("INSERT INTO moderation_analysis"));
+    expect(analysis?.values).toContain("review");
+  });
+});
