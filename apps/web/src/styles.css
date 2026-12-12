@@ -882,3 +882,10 @@ img,video{max-width:100%}
 .message-more-menu button{border:0!important;background:transparent!important;border-radius:8px!important;text-align:left;padding:9px 11px!important;font-size:12px!important;white-space:nowrap}
 .message-more-menu button:hover{background:#292d3d!important}
 .message-more-menu .message-delete-action{color:#ff8585!important}
+
+
+/* Keep the Reply action directly below each chat message's text. */
+.direct-message-below-actions{display:flex;justify-content:flex-start;margin-top:5px}
+.direct-message-reply-button{border:0;background:transparent;color:#a997ff;padding:3px 0;font-size:12px;font-weight:650;cursor:pointer}
+.direct-message-reply-button:hover{color:#d0c6ff;text-decoration:underline}
+.direct-message-reply-button:focus-visible{outline:2px solid #a997ff;outline-offset:3px;border-radius:4px}
