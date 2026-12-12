@@ -594,3 +594,7 @@ button{cursor:pointer}
 .username-feedback.available{color:#159f8b}
 .username-feedback.taken,.username-feedback.invalid{color:#c65a5a}
 .username-feedback.checking,.username-feedback.error{color:#87939e}
+
+/* Username handle is literal editable field text, not a decorative icon/prefix. */
+.tiazen-auth-card .username-field input{padding-left:13px!important;font-weight:600;letter-spacing:.1px}
+.tiazen-auth-card .username-field input::placeholder{color:#9aa6b1}
