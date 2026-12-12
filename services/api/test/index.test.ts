@@ -705,3 +705,51 @@ describe("VYRO CISS model failure handling", () => {
     expect(writes.some(item => item.sql.includes("policy_status") && item.values.includes("allowed"))).toBe(false);
   });
 });
+
+
+describe("TiazenTalk direct message controls", () => {
+  const messageId="00000000-0000-4000-8000-000000000099";
+  function messageEnv(senderId="creator-id"){
+    const writes:Array<{sql:string;values:unknown[]}>=[];
+    const db={
+      prepare(sql:string){
+        let values:unknown[]=[];
+        return{
+          bind(...args:unknown[]){values=args;return this;},
+          async first(){
+            if(sql.includes("FROM sessions s JOIN users"))return{id:"creator-id",email:"creator@example.com",username:"creator",display_name:"Creator",bio:"",avatar_asset_id:null,discoverable:1};
+            if(sql.includes("FROM direct_messages dm JOIN conversations c"))return{id:messageId,conversation_id:"00000000-0000-4000-8000-000000000010",sender_id:senderId,user_a:"creator-id",user_b:"other-id"};
+            if(sql.startsWith("SELECT 1 FROM blocks"))return null;
+            return null;
+          },
+          async run(){writes.push({sql,values});return{meta:{changes:1}};},
+        };
+      },
+    };
+    return{env:{DB:db as unknown as D1Database,APP_ENV:"test",ALLOWED_ORIGINS:""} as Env,writes};
+  }
+  it("allows the sender to edit their own message",async()=>{
+    const {env,writes}=messageEnv();
+    const url=new URL("https://api.vyro.test/v1/messages/"+messageId);
+    const {handleSocial}=await import("../src/social");
+    const response=await handleSocial(new Request(url,{method:"PATCH",headers:{Authorization:"Bearer "+"m".repeat(40),"Content-Type":"application/json"},body:JSON.stringify({body:"Updated text"})}),env,url);
+    expect(response?.status).toBe(200);
+    expect(writes.some(x=>x.sql.includes("SET body=?,edited_at=datetime('now')")&&x.values[0]==="Updated text")).toBe(true);
+  });
+  it("prevents a different participant from editing someone else's message",async()=>{
+    const {env,writes}=messageEnv("other-id");
+    const url=new URL("https://api.vyro.test/v1/messages/"+messageId);
+    const {handleSocial}=await import("../src/social");
+    const response=await handleSocial(new Request(url,{method:"PATCH",headers:{Authorization:"Bearer "+"m".repeat(40),"Content-Type":"application/json"},body:JSON.stringify({body:"Not allowed"})}),env,url);
+    expect(response?.status).toBe(403);
+    expect(writes).toHaveLength(0);
+  });
+  it("rejects unsupported message reactions",async()=>{
+    const {env,writes}=messageEnv();
+    const url=new URL("https://api.vyro.test/v1/messages/"+messageId+"/reaction");
+    const {handleSocial}=await import("../src/social");
+    const response=await handleSocial(new Request(url,{method:"POST",headers:{Authorization:"Bearer "+"m".repeat(40),"Content-Type":"application/json"},body:JSON.stringify({emoji:"💣"})}),env,url);
+    expect(response?.status).toBe(400);
+    expect(writes).toHaveLength(0);
+  });
+});
