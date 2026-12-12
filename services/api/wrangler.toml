@@ -20,3 +20,6 @@ enabled = true
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "vyro-media"
+
+[triggers]
+crons = ["*/1 * * * *"]
