@@ -3,6 +3,10 @@ name: Deploy VYRO Staging API
 on:
   workflow_dispatch:
 
+concurrency:
+  group: vyro-staging-api-deploy
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
