@@ -216,7 +216,7 @@ function ProtectedImage({assetId,token,alt,className}:{assetId:string;token?:str
   return src?<img className={className} src={src} alt={alt}/>:<span className={className||""} aria-hidden="true"/>;
 }
 
-function Brand() { return <img className="brand-logo" src="/VYRO-logo.svg" alt="VYRO" />; }
+function Brand() { return <img className="brand-logo" src="/tiazentalk-logo.svg" alt="VYRO" />; }
 
 function AuthScreen() {
   const [mode, setMode] = useState<Mode>("login");
