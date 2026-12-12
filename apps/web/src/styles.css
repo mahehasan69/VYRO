@@ -1139,3 +1139,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .call-controls .call-end-button{background:#bd4658;border-color:#bd4658}
 .call-stage-footnote{padding:0 14px 15px;margin:0;text-align:center;color:#71828c;font-size:10px}
 @media(max-width:640px){.direct-chat-header{flex-wrap:wrap}.direct-call-actions{margin-left:auto}.direct-call-actions button{width:36px;height:36px}.group-call-form{flex-wrap:wrap}.group-call-form input{flex-basis:100%}.group-call-form .outline-button{flex:1}.call-overlay{padding:0}.call-stage{min-height:100dvh;width:100%;border-radius:0}.call-stage-top{padding:15px}.call-stage-content{padding:16px}.call-local-video{right:15px;bottom:108px}.call-controls{gap:7px}.call-controls button{min-width:60px;padding:10px 6px}}
+
+
+/* Shorts recovery state: never leave a failed feed as a silent black panel. */
+.shorts-feed-error{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px 20px;text-align:center;color:#f4f5fa;background:linear-gradient(145deg,#111b20,#0b1015);border:1px solid rgba(164,241,213,.18);border-radius:18px}
+.shorts-feed-error h3{margin:0;font-size:18px}.shorts-feed-error p{max-width:360px;margin:0;color:#aeb8b7;font-size:13px;line-height:1.5}
