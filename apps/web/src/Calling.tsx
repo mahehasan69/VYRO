@@ -108,7 +108,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
     localRef.current = null;
     setLocalStream(null);
     onCloseRef.current();
-  }, [send]);
+  }, [send, isInitiator]);
 
   useEffect(() => {
     if (startedRef.current) return;
