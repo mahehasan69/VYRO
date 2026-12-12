@@ -133,13 +133,20 @@ async function googleUser(env: Env,g: {sub:string;email:string;name:string}) {
 export async function handleAuth(req: Request, env: Env, url: URL): Promise<Response|null> {
   const path=url.pathname, method=req.method;
 
+  if(path==="/v1/auth/username-availability" && method==="GET") {
+    const username=(url.searchParams.get("username") ?? "").trim();
+    if(!usernameOK(username)) return json({valid:false,available:false});
+    const existing=await env.DB.prepare("SELECT user_id FROM profiles WHERE LOWER(username)=LOWER(?) LIMIT 1").bind(username).first();
+    return json({valid:true,available:!existing});
+  }
+
   if(path==="/v1/auth/register" && method==="POST") {
     const b=await bodyOf(req); if(!b)return error("INVALID_BODY","Send a valid JSON object.",400);
     const email=field(b,"email",254).toLowerCase(), password=typeof b.password==="string"?b.password:"", username=field(b,"username",24), display=field(b,"displayName",60);
     if(!emailOK(email)||!passwordOK(password)||!usernameOK(username)||!display)return error("INVALID_INPUT","Use a valid email, a 12–128 character password, a 3–24 character username and a display name.",400);
     if(!env.AUTH_PEPPER||!env.RESEND_API_KEY)return error("AUTH_NOT_CONFIGURED","Password security and email delivery must be configured.",503);
     if(await rateLimit(req,env,"register",email))return error("RATE_LIMITED","Too many attempts. Try again in 15 minutes.",429);
-    const duplicate=await env.DB.prepare("SELECT id FROM users WHERE email=? UNION SELECT user_id AS id FROM profiles WHERE username=?").bind(email,username).first();
+    const duplicate=await env.DB.prepare("SELECT id FROM users WHERE email=? UNION SELECT user_id AS id FROM profiles WHERE LOWER(username)=LOWER(?)").bind(email,username).first();
     if(duplicate)return error("ACCOUNT_EXISTS","That email or username is already in use.",409);
     const id=crypto.randomUUID(), passHash=await hashPassword(password,env);
     await env.DB.batch([
