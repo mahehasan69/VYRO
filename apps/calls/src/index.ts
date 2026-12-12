@@ -138,7 +138,7 @@ export class CallRoom extends DurableObject<Env> {
     const callId = await this.ctx.storage.get<string>("callId");
     if (!callId) return;
     await this.env.DB.batch([
-      this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing' AND created_at<=datetime('now','-45 seconds')").bind(callId),
+      this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing'").bind(callId),
       this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing') AND EXISTS(SELECT 1 FROM calls WHERE id=? AND status IN ('active','missed','ended'))").bind(callId, callId)
     ]);
     const state = await this.env.DB.prepare("SELECT status FROM calls WHERE id=?").bind(callId).first<{ status: string }>();
