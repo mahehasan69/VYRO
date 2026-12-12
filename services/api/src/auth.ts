@@ -133,6 +133,30 @@ async function googleUser(env: Env,g: {sub:string;email:string;name:string}) {
 export async function handleAuth(req: Request, env: Env, url: URL): Promise<Response|null> {
   const path=url.pathname, method=req.method;
 
+  if (path === "/v1/auth/call-token" && method === "POST") {
+    const origin = req.headers.get("Origin") ?? "";
+    const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map(v => v.trim()).filter(Boolean);
+    const isStagingPagesOrigin = /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin);
+    if (!origin || (!allowed.includes(origin) && !isStagingPagesOrigin)) return error("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
+    if (!env.CALLS_AUTH_SECRET || env.CALLS_AUTH_SECRET.length < 32) return error("CALLS_NOT_CONFIGURED", "Secure calling is not configured yet.", 503);
+    const session = sessionFromRequest(req);
+    if (!session) return error("UNAUTHENTICATED", "Sign in to continue.", 401);
+    const record = await env.DB.prepare(`
+      SELECT s.id AS session_id, u.id AS user_id
+      FROM sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.token_hash=? AND s.revoked_at IS NULL
+        AND julianday(s.expires_at)>julianday('now') AND u.status='active'
+    `).bind(await digest(session)).first<{session_id:string;user_id:string}>();
+    if (!record) return error("UNAUTHENTICATED", "Sign in to continue.", 401);
+    const now = Math.floor(Date.now() / 1000);
+    const header = b64(enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+    const payload = b64(enc.encode(JSON.stringify({ sub: record.user_id, sid: record.session_id, aud: "tiazentalk-calls", scope: "call:connect", iat: now, exp: now + 300 })));
+    const unsigned = header + "." + payload;
+    const key = await crypto.subtle.importKey("raw", enc.encode(env.CALLS_AUTH_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(unsigned)));
+    return json({ ok: true, token: unsigned + "." + b64(signature), expiresIn: 300 });
+  }
+
   if(path==="/v1/auth/username-availability" && method==="GET") {
     const username=(url.searchParams.get("username") ?? "").trim();
     if(!usernameOK(username)) return json({valid:false,available:false});
