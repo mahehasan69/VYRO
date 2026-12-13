@@ -1208,3 +1208,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 
 /* Native-brand report dialog replaces browser prompt/confirm UI. */
 .report-dialog-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(3,8,10,.76);backdrop-filter:blur(8px)}.report-dialog{width:min(100%,480px);max-height:90dvh;overflow:auto;border:1px solid rgba(43,208,181,.24);border-radius:20px;background:#101b1a;color:#eaf5f2;box-shadow:0 28px 90px #000a}.report-dialog>header{display:flex;align-items:center;justify-content:space-between;padding:22px 24px;border-bottom:1px solid rgba(255,255,255,.09)}.report-dialog>header h2{margin:7px 0 0;font:600 22px "Space Grotesk",sans-serif}.report-dialog>header>button{width:36px;height:36px;border:1px solid #ffffff20;border-radius:50%;background:#ffffff0a;color:#dce9e5;font-size:calc((24px) * 1.08)}.report-dialog form{display:grid;gap:17px;padding:22px 24px 24px}.report-dialog form>p{margin:0;color:#a6b9b3;font-size:calc((13px) * 1.08);line-height:1.6}.report-dialog label{display:grid;gap:8px;color:#e0eeea;font-size:calc((12px) * 1.08);font-weight:600}.report-dialog label span{color:#91a49d;font-weight:400}.report-dialog select,.report-dialog textarea{width:100%;border:1px solid #35534d;border-radius:10px;background:#0b1514;color:#f1faf7;padding:12px;font:inherit;font-size:calc((14px) * 1.08);outline:none}.report-dialog textarea{resize:vertical;min-height:100px}.report-dialog select:focus,.report-dialog textarea:focus{border-color:#2bd0b5;box-shadow:0 0 0 3px #2bd0b51c}.report-dialog form footer{display:flex;justify-content:flex-end;gap:10px;padding-top:4px}.report-dialog .primary-button{padding:0 20px;background:#2bd0b5;color:#06231f;box-shadow:none}.report-dialog .outline-button{border-color:#45615a;background:#ffffff08;color:#d7e8e2}@media(max-width:600px){.report-dialog-backdrop{padding:12px;align-items:end}.report-dialog{border-radius:20px 20px 14px 14px}.report-dialog>header,.report-dialog form{padding-left:18px;padding-right:18px}}
+
+
+/* TiazenTalk post overflow menu */
+.post-head{position:relative}
+.post-author-button{flex:1;text-align:left}
+.post-menu-wrap{position:relative;margin-left:auto;flex:0 0 auto}
+.post-menu-trigger{display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--tt-border);border-radius:12px;background:rgba(16,34,36,.72);color:#a8c5bd;font-size:19px;letter-spacing:1px;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.post-menu-trigger:hover,.post-menu-trigger[aria-expanded="true"]{border-color:rgba(43,208,181,.48);background:rgba(43,208,181,.12);color:#a4f1d5}
+.post-menu{position:absolute;z-index:30;top:calc(100% + 8px);right:0;width:196px;padding:6px;border:1px solid var(--tt-border);border-radius:14px;background:#102023;box-shadow:0 18px 48px rgba(0,0,0,.42);animation:post-menu-in .14s ease-out}
+.post-menu button{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#dcece7;text-align:left;font-size:13px;cursor:pointer}
+.post-menu button:hover{background:rgba(43,208,181,.11);color:#a4f1d5}
+.post-menu button span{width:18px;color:#83cdbb;text-align:center;font-size:16px}
+.post-menu button.post-menu-danger{color:#ffaaa8}
+.post-menu button.post-menu-danger span{color:#ffaaa8}
+.post-menu button.post-menu-danger:hover{background:rgba(255,95,95,.1);color:#ffc5c2}
+@keyframes post-menu-in{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:520px){.post-menu{width:188px}.post-menu-trigger{width:36px;height:36px}}
