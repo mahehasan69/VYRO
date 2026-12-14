@@ -34,9 +34,28 @@ jobs:
           node-version: 22
 
       # The web app currently has no committed package-lock.json.
-      # Install from package.json without configuring a lockfile-based cache.
+      # Keep full install/build output as an artifact for actionable diagnosis.
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        shell: bash
+        run: |
+          {
+            echo "Node: $(node --version)"
+            echo "npm: $(npm --version)"
+            echo "Registry: $(npm config get registry)"
+            npm install --no-audit --no-fund
+          } 2>&1 | tee ci-install.log
 
       - name: Build and type-check
-        run: npm run build
+        shell: bash
+        run: npm run build 2>&1 | tee ci-build.log
+
+      - name: Upload CI diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiazentalk-web-ci-logs
+          path: |
+            apps/web/ci-install.log
+            apps/web/ci-build.log
+          if-no-files-found: warn
+          retention-days: 7
