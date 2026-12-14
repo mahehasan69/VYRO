@@ -38,6 +38,7 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: |
+          set -o pipefail
           {
             echo "Node: $(node --version)"
             echo "npm: $(npm --version)"
@@ -47,7 +48,7 @@ jobs:
 
       - name: Build and type-check
         shell: bash
-        run: npm run build 2>&1 | tee ci-build.log
+        run: set -o pipefail; npm run build 2>&1 | tee ci-build.log
 
       - name: Upload CI diagnostic logs
         if: always()
