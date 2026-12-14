@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import { CallingPanel, IncomingCallBanner, fetchIncomingCalls } from "./Calling";
 import type { CallConfig, CallRecord } from "./Calling";
 
+// Keep the web client aligned with the VITE_VYRO_API_URL configured in Cloudflare Pages.
 const API = (import.meta.env.VITE_VYRO_API_URL || "").replace(/\/$/, "");
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 type User = { id?: string; email: string; username?: string; display_name?: string };
