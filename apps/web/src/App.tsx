@@ -580,10 +580,9 @@ export default function App() {
   const route=window.location.pathname;
   // Public entry and auth routes render immediately; session detection must never blank the first visit.
   if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>;
-  // Avoid flashing the login form while restoring an existing session on /login.
-  if(route==="/login"&&checking)return <WelcomePage/>;
+  // Keep the public/auth UI hidden until an existing cookie session has been restored.
+  if(checking)return null;
   if(route==="/login")return <AuthScreen initialMode="login"/>;
   if(route==="/register")return <AuthScreen initialMode="register"/>;
-  if(checking)return <WelcomePage/>;
   return <WelcomePage/>;
 }
