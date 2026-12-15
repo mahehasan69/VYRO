@@ -1484,3 +1484,48 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:760px){.welcome-hero-v3{display:flex}.welcome-preview-v3{min-height:0}.welcome-preview-v3 .welcome-preview-main{padding:15px 12px}.welcome-demo-grid{gap:8px;margin-top:14px}.welcome-demo-tile{min-height:105px;padding:11px}.welcome-preview-note{font-size:8px}.welcome-inside{padding:42px 0}.welcome-feature-grid{grid-template-columns:1fr 1fr;gap:9px}.welcome-feature-grid article{min-height:190px;padding:14px}.welcome-feature-grid h3{font-size:14px}.welcome-feature-grid p{font-size:10px}.welcome-final-cta{padding:38px 18px;margin-bottom:20px}.welcome-living-network{opacity:.42}}
 @media(max-width:390px){.welcome-feature-grid{grid-template-columns:1fr}.welcome-demo-tile{min-height:95px}}
 @media(prefers-reduced-motion:reduce){.welcome-network-nodes circle,.welcome-feature-grid article,.welcome-primary{animation:none!important;transition:none!important}}
+
+
+/* Simple social-platform welcome page */
+.welcome-simple{background:radial-gradient(ellipse at 50% 32%,rgba(34,130,118,.13),transparent 42%),#091116}
+.welcome-simple .welcome-header{height:76px}
+.welcome-simple .welcome-header nav{gap:22px}
+.welcome-simple .welcome-header nav .welcome-join{padding:10px 16px}
+.welcome-simple-hero{max-width:760px;margin:0 auto;text-align:center;padding:66px 20px 38px}
+.welcome-simple-hero .welcome-eyebrow{justify-content:center}
+.welcome-simple-hero h1{font:600 clamp(42px,6vw,68px)/1.04 "Space Grotesk",sans-serif;letter-spacing:-.06em;margin:22px 0 15px;color:#f0f6f4}
+.welcome-simple-hero h1 em{font-style:normal;color:#69d9c2}
+.welcome-simple-hero>p{margin:0 auto;color:#a4b7b2;font-size:15px;line-height:1.7}
+.welcome-simple-actions{display:flex;align-items:center;justify-content:center;gap:24px;margin-top:25px}
+.welcome-simple-actions a{text-decoration:none;font-size:13px;font-weight:700}
+.welcome-simple-actions .welcome-secondary{border:0;padding:12px 0}
+.welcome-simple-preview{max-width:920px;margin:0 auto;padding:0 24px 35px}
+.welcome-simple-window{display:grid;grid-template-columns:58px minmax(0,1fr);min-height:390px;border:1px solid rgba(163,205,194,.18);border-radius:15px;overflow:hidden;background:#0e191f;box-shadow:0 24px 75px rgba(0,0,0,.35)}
+.welcome-simple-sidebar{display:flex;flex-direction:column;align-items:center;gap:18px;padding:18px 0;background:#0b151a;border-right:1px solid rgba(163,205,194,.1);color:#76928b;font-size:17px}
+.welcome-simple-sidebar>span{display:grid;place-items:center;width:32px;height:32px;border-radius:9px}
+.welcome-simple-sidebar>span.selected{background:rgba(108,224,199,.13);color:#76e4ce}
+.welcome-simple-content{min-width:0;padding:22px clamp(14px,3vw,28px)}
+.welcome-simple-top{display:flex;align-items:center;justify-content:space-between}
+.welcome-simple-top>div{display:grid;gap:4px}
+.welcome-simple-top small{font-size:8px;letter-spacing:.17em;color:#72968d}
+.welcome-simple-top b{font:600 19px "Space Grotesk",sans-serif;color:#e6f2ee}
+.welcome-simple-avatar{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#4d8c83,#a4d7c8);color:#10251f;font-size:12px;font-weight:800}
+.welcome-simple-tabs{display:flex;gap:23px;margin:20px 0 15px;border-bottom:1px solid rgba(163,205,194,.1);color:#829a93;font-size:10px}
+.welcome-simple-tabs>*{padding-bottom:10px}
+.welcome-simple-tabs b{color:#75e0ca;border-bottom:2px solid #63d7bd}
+.welcome-simple-compose{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:14px;border:1px solid rgba(163,205,194,.12);border-radius:10px;background:#111f25;color:#78928b;font-size:10px}
+.welcome-simple-compose>span:nth-child(2){flex:1}
+.welcome-simple-compose>b{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#214d45;color:#8ae8d4;font-size:16px}
+.welcome-simple-feed{padding:14px;border:1px solid rgba(163,205,194,.12);border-radius:11px;background:linear-gradient(145deg,#142229,#101b20)}
+.welcome-simple-feed-head{display:flex;align-items:center;gap:9px}
+.welcome-simple-feed-head>div{display:grid;gap:4px}
+.welcome-simple-feed-head b{font-size:10px;color:#e2eeea}
+.welcome-simple-feed-head small{font-size:8px;color:#78928a}
+.welcome-simple-art{position:relative;display:flex;align-items:center;min-height:150px;overflow:hidden;margin-top:13px;padding:20px 25px;border-radius:8px;background:radial-gradient(ellipse at 80% 20%,rgba(116,218,195,.35),transparent 38%),linear-gradient(115deg,#183e3b,#142b34 70%,#24334a);color:#dff7ef;font:500 21px/1.15 "Space Grotesk",sans-serif;letter-spacing:.04em}
+.welcome-simple-art b{color:#83e4ce;font-size:30px}
+.welcome-simple-art i{position:absolute;right:12%;width:125px;height:125px;border:1px solid rgba(151,239,213,.35);border-radius:50%;box-shadow:0 0 0 15px rgba(151,239,213,.04),0 0 0 30px rgba(151,239,213,.03)}
+.welcome-simple-feed-actions{display:flex;gap:22px;margin-top:12px;color:#829d95;font-size:9px}
+.welcome-simple-caption{text-align:center;margin-top:13px;color:#718a83;font-size:10px}
+.welcome-simple .welcome-footer{margin-top:5px}
+@media(max-width:760px){.welcome-simple .welcome-page{padding:0 18px}.welcome-simple .welcome-header{height:68px}.welcome-simple .welcome-brand{width:135px}.welcome-simple-hero{padding:55px 8px 30px}.welcome-simple-hero h1{font-size:clamp(43px,11vw,58px)}.welcome-simple-hero>p{font-size:13px;max-width:330px}.welcome-simple-preview{padding:0 0 28px}.welcome-simple-window{grid-template-columns:43px minmax(0,1fr);min-height:0;border-radius:12px}.welcome-simple-sidebar{gap:14px;padding:14px 0;font-size:15px}.welcome-simple-content{padding:15px 11px}.welcome-simple-tabs{gap:16px;margin-top:17px}.welcome-simple-feed{padding:10px}.welcome-simple-art{min-height:112px;padding:15px}.welcome-simple-art b{font-size:23px}.welcome-simple-art i{width:90px;height:90px}.welcome-simple-feed-actions{gap:13px;font-size:8px}.welcome-simple .welcome-footer{flex-wrap:wrap;font-size:9px}}
+@media(prefers-reduced-motion:reduce){.welcome-simple *{scroll-behavior:auto!important;transition:none!important}}
