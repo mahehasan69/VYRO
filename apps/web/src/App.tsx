@@ -46,11 +46,12 @@ async function request(path: string, body?: unknown, token?: string, methodOverr
 }
 
 function DiagnosticsPanel() {
-  const [last, setLast] = useState<Diagnostic | null>(null);
+  const [history, setHistory] = useState<Diagnostic[]>([]);
+  const last = history[0] || null;
   const [check, setCheck] = useState("Not run");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    const receive = (event: Event) => setLast((event as CustomEvent<Diagnostic>).detail);
+    const receive = (event: Event) => setHistory((items) => [((event as CustomEvent<Diagnostic>).detail), ...items].slice(0, 12));
     window.addEventListener("vyro-diagnostic", receive);
     return () => window.removeEventListener("vyro-diagnostic", receive);
   }, []);
@@ -73,7 +74,7 @@ function DiagnosticsPanel() {
     "Build ID: " + (import.meta.env.VITE_TiazenTalk_BUILD_ID || "not set"),
     "Browser: " + navigator.userAgent,
     "Connection check: " + check,
-    "Last request: " + (last ? JSON.stringify(last, null, 2) : "No API request recorded"),
+    "Recent requests (newest first): " + (history.length ? JSON.stringify(history, null, 2) : "No API request recorded"),
   ].join("\n");
   return <details open className="diagnostics-panel">
     <summary><span>Connection diagnostics</span><small>Inspect API requests and copy a safe diagnostic report</small></summary>
@@ -85,15 +86,18 @@ function DiagnosticsPanel() {
       <div className="diagnostic-status"><span>Check result</span><b>{check}</b></div>
       <div className="diagnostic-status"><span>Page origin</span><b>{window.location.origin}</b></div>
       <div className="diagnostic-status"><span>API endpoint</span><b>{API}</b></div>
-      {last ? <div className="diagnostic-last">
-        <div className="diagnostic-status"><span>Last request</span><b>{last.method} {last.path} · HTTP {last.status}</b></div>
-        <div className="diagnostic-status"><span>Duration</span><b>{last.durationMs} ms</b></div>
-        <div className="diagnostic-status"><span>Submitted field names only</span><b>{last.bodyFields.join(", ") || "No request body"}</b></div>
-        {last.errorCode && <div className="diagnostic-status"><span>API error code</span><b>{last.errorCode}</b></div>}
-        {last.error && <p className="diagnostic-error">{last.error}</p>}
-        {last.cfRay && <div className="diagnostic-status"><span>Cloudflare Ray ID</span><b>{last.cfRay}</b></div>}
-        <small>Captured: {last.time}</small>
-      </div> : <p className="diagnostic-hint">No request recorded yet. Run the checks or try signing in to capture the exact result.</p>}
+      {history.length ? <div className="diagnostic-last">
+        <div className="diagnostic-status"><span>Recent API requests</span><b>{history.length} captured · newest first</b></div>
+        {history.map((item,index)=><article key={item.time+item.path+index} className="diagnostic-request">
+          <div className="diagnostic-status"><span>{index===0?"Latest request":"Previous request"}</span><b>{item.method} {item.path} · HTTP {item.status}</b></div>
+          <div className="diagnostic-status"><span>Duration</span><b>{item.durationMs} ms</b></div>
+          {item.bodyFields.length>0&&<div className="diagnostic-status"><span>Submitted field names only</span><b>{item.bodyFields.join(", ")}</b></div>}
+          {item.errorCode&&<div className="diagnostic-status"><span>API error code</span><b>{item.errorCode}</b></div>}
+          {item.error&&<p className="diagnostic-error">{item.error}</p>}
+          {item.cfRay&&<div className="diagnostic-status"><span>Cloudflare Ray ID</span><b>{item.cfRay}</b></div>}
+          <small>Captured: {item.time}</small>
+        </article>)}
+      </div> : <p className="diagnostic-hint">No request recorded yet. Run the checks or test a storage connection to capture the exact result.</p>}
       <p className="diagnostic-hint">This report deliberately excludes passwords, verification codes, session tokens and the actual values entered in the form.</p>
     </div>
   </details>;
