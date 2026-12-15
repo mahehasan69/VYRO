@@ -342,7 +342,7 @@ export default {
         WHERE mine.status='invited' AND c.status IN ('ringing','active')
           AND c.created_at>datetime('now','-45 seconds')
         ORDER BY c.created_at DESC LIMIT 10
-      `).bind(user.id).all<{id:string;status:string}>();
+      `).bind(user.id).all<{id:string;kind:string;status:string}>();
       // Only mark ringing after the recipient's signed-in app polls for incoming calls.
       await Promise.all(rows.results.map(async call => {
         const ack = await env.CALL_ROOMS.getByName(call.id)
