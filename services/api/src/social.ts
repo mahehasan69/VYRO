@@ -206,7 +206,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!mime) return fail("INVALID_IMAGE", "Use a valid JPEG, PNG or WebP image.", 415);
     const previousAvatar = await env.DB.prepare("SELECT avatar_asset_id FROM profiles WHERE user_id=?").bind(me.id).first<{avatar_asset_id:string|null}>();
     const assetId = id(); let key = "avatars/" + me.id + "/" + assetId;
-    key = await putMedia(env,key,bytes,mime);
+    key = await putMedia(env,key,bytes,mime,me.id);
     try {
       await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'ready')").bind(assetId,me.id,key,mime,file.size).run();
       await env.DB.prepare("UPDATE profiles SET avatar_asset_id=?,updated_at=datetime('now') WHERE user_id=?").bind(assetId,me.id).run();
