@@ -1388,3 +1388,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 
 /* Sign out action sits directly beneath the final sidebar page. */
 .sidebar-logout{display:flex;align-items:center;gap:13px;width:100%;margin:12px 0 0;padding:12px 14px;border:1px solid rgba(239,68,68,.35);border-radius:10px;background:#ef4444;color:#fff;font:700 13px inherit;text-align:left;cursor:pointer}.sidebar-logout:hover,.mobile-more-logout:hover{background:#dc2626;border-color:#dc2626;color:#fff}.sidebar-logout span{font-size:13px}.mobile-more-logout{display:flex;align-items:center;gap:12px;width:100%;margin-top:14px;padding:13px 15px;border:1px solid rgba(239,68,68,.35);border-radius:11px;background:#ef4444;color:#fff;font-weight:700;text-align:left;cursor:pointer}
+
+
+/* Five-feature release: cover presets, trending tab and pinned chats. */
+.profile-cover{position:relative;overflow:hidden;transition:background .2s ease}
+.profile-cover-aurora{background:radial-gradient(ellipse at 18% 15%,#246f70 0,transparent 42%),radial-gradient(ellipse at 85% 80%,#53418c 0,transparent 48%),linear-gradient(120deg,#102b35,#15232f 55%,#1d1b35)}
+.profile-cover-ocean{background:radial-gradient(ellipse at 15% 25%,#0b8390 0,transparent 46%),radial-gradient(ellipse at 88% 85%,#244e9a 0,transparent 48%),linear-gradient(120deg,#082a3a,#102b50)}
+.profile-cover-ember{background:radial-gradient(ellipse at 15% 20%,#a64a32 0,transparent 45%),radial-gradient(ellipse at 88% 85%,#8c3b51 0,transparent 48%),linear-gradient(120deg,#3b2025,#241b2c)}
+.profile-cover-forest{background:radial-gradient(ellipse at 15% 20%,#38775b 0,transparent 45%),radial-gradient(ellipse at 88% 85%,#285d54 0,transparent 48%),linear-gradient(120deg,#102d28,#1a352b)}
+.profile-cover-midnight{background:radial-gradient(ellipse at 15% 20%,#45517e 0,transparent 45%),radial-gradient(ellipse at 88% 85%,#3b3b61 0,transparent 48%),linear-gradient(120deg,#151b2d,#171727)}
+.profile-cover-label{position:absolute;right:22px;bottom:18px;color:#e6fff8b8;font-size:10px;font-weight:800;letter-spacing:.22em}
+.feed-tabs button{white-space:nowrap}
+.conversation-inbox-item{position:relative}
+.conversation-inbox-item[title^="Pinned"]{border-color:rgba(43,208,181,.3)}
+.conversation-inbox-item[title^="Double-tap"]{touch-action:manipulation}
+.conversation-inbox-item b{display:flex;align-items:center;gap:5px}
