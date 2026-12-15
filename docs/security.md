@@ -11,7 +11,7 @@
 - Rate-limit authentication, uploads, reports and high-cost operations.
 - Validate request size, MIME type and actual media signature; never trust filename extensions.
 - Keep Hugging Face Storage Buckets private by default; keep the legacy R2 bucket private during migration. Serve media only through authorization-aware API routes.
-- Generate fine-grained Hugging Face S3 credentials scoped to the required namespace/bucket; store access and secret keys only as Cloudflare Worker secrets.
+- Generate fine-grained Hugging Face S3 credentials scoped to the required namespace/bucket. Platform-wide credentials belong in Cloudflare Worker secrets; user-connected account credentials are encrypted with AES-256-GCM using a Worker-only key before storage in D1.
 - Never expose Hugging Face S3 credentials, direct private bucket paths, or signed storage requests to browser clients.
 - Verify ownership and authorization for every object operation.
 - Separate user APIs from moderator/admin APIs; require explicit role checks and audit privileged actions.
