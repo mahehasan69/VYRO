@@ -283,6 +283,22 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     const u=await env.DB.prepare("SELECT u.id,u.email,u.email_verified_at,p.username,p.display_name FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(await digest(session)).first();
     if(!u)return error("UNAUTHENTICATED","Sign in to continue.",401); return json({ok:true,user:u},200,{"Set-Cookie":cookieHeader(session,30*86400)});
   }
+  if(path==="/v1/auth/call-token" && method==="POST") {
+    if(!env.CALLS_AUTH_SECRET || env.CALLS_AUTH_SECRET.length < 32)
+      return error("CALLING_NOT_CONFIGURED","Secure calling is not configured yet.",503);
+    const session=sessionFromRequest(req);
+    if(!session)return error("UNAUTHENTICATED","Sign in to start a call.",401);
+    const current=await env.DB.prepare("SELECT s.id,s.user_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(await digest(session)).first<{id:string;user_id:string}>();
+    if(!current)return error("UNAUTHENTICATED","Your session has expired. Sign in again.",401);
+    const encode=(value:unknown)=>b64(new Uint8Array(new TextEncoder().encode(JSON.stringify(value)))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+    const header=encode({alg:"HS256",typ:"JWT"});
+    const now=Math.floor(Date.now()/1000);
+    const payload=encode({sub:current.user_id,sid:current.id,aud:"tiazentalk-calls",scope:"call:connect",iat:now,exp:now+300});
+    const signingInput=header+"."+payload;
+    const key=await crypto.subtle.importKey("raw",enc.encode(env.CALLS_AUTH_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const signature=b64(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(signingInput))));
+    return json({ok:true,token:signingInput+"."+signature,expiresIn:300});
+  }
   if(path==="/v1/auth/logout" && method==="POST") {
     const session = sessionFromRequest(req);
     if(session)await env.DB.prepare("UPDATE sessions SET revoked_at=datetime('now') WHERE token_hash=? AND revoked_at IS NULL").bind(await digest(session)).run();
