@@ -113,13 +113,16 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
   const routes=["/v1/admin/discovery/search","/v1/admin/discovery/status","/v1/admin/discovery/queue","/v1/admin/discovery/review"];
   if(!routes.includes(path))return null;
   if(!await admin(request,env))return fail("FORBIDDEN","Administrator access is required.",403);
-  if(path==="/v1/admin/discovery/status"&&request.method==="GET")return json({ok:true,ai:env.AI?"available":"manual_fallback",platforms:[
+  if(path==="/v1/admin/discovery/status"&&request.method==="GET") {
+    const scanner=await env.DB.prepare("SELECT last_run_at,last_result,last_error FROM discovery_scan_state WHERE id=1").first<{last_run_at:string|null;last_result:string|null;last_error:string|null}>();
+    return json({ok:true,ai:env.AI?"available":"manual_fallback",scanner:scanner??{last_run_at:null,last_result:null,last_error:null},platforms:[
     {id:"instagram",name:"Instagram",status:env.INSTAGRAM_ACCESS_TOKEN&&env.INSTAGRAM_USER_ID?"configured":"credentials_required",mode:"Authorized Instagram professional-account and hashtag access"},
     {id:"facebook",name:"Facebook",status:env.FACEBOOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized public Page content; not unrestricted global search"},
     {id:"tiktok",name:"TikTok",status:env.TIKTOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized API scope; public discovery depends on approved API access"},
-    {id:"x",name:"X",status:env.X_BEARER_TOKEN?"configured":"credentials_required",mode:"Recent public-post search API"},
-    {id:"reddit",name:"Reddit",status:env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET?"configured":"credentials_required",mode:"OAuth app-only public search; subject to Reddit API approval, rate limits and terms"}
+    {id:"x",name:"X",status:env.X_BEARER_TOKEN?"credentials_set_unverified":"credentials_required",mode:"Recent public-post search API"},
+    {id:"reddit",name:"Reddit",status:env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET?"credentials_set_unverified":"credentials_required",mode:"OAuth app-only public search; subject to Reddit API approval, rate limits and terms"}
   ]});
+  }
   if(path==="/v1/admin/discovery/queue"&&request.method==="GET"){
     const status=url.searchParams.get("status")??"manual_review";
     const allowed=["manual_review","approved","rejected","all"];
