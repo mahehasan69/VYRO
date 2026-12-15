@@ -32,7 +32,16 @@ export interface Env {
   INSTAGRAM_ACCESS_TOKEN?: string;
   INSTAGRAM_USER_ID?: string;
   FACEBOOK_ACCESS_TOKEN?: string;
-  TIKTOK_ACCESS_TOKEN?: string;\n  DISCOVERY_TOKEN_ENCRYPTION_KEY?: string;\n  X_OAUTH_CLIENT_ID?: string;\n  X_OAUTH_CLIENT_SECRET?: string;\n  REDDIT_OAUTH_CLIENT_ID?: string;\n  REDDIT_OAUTH_CLIENT_SECRET?: string;\n  META_APP_ID?: string;\n  META_APP_SECRET?: string;\n  TIKTOK_CLIENT_KEY?: string;\n  TIKTOK_CLIENT_SECRET?: string;
+  TIKTOK_ACCESS_TOKEN?: string;
+  DISCOVERY_TOKEN_ENCRYPTION_KEY?: string;
+  X_OAUTH_CLIENT_ID?: string;
+  X_OAUTH_CLIENT_SECRET?: string;
+  REDDIT_OAUTH_CLIENT_ID?: string;
+  REDDIT_OAUTH_CLIENT_SECRET?: string;
+  META_APP_ID?: string;
+  META_APP_SECRET?: string;
+  TIKTOK_CLIENT_KEY?: string;
+  TIKTOK_CLIENT_SECRET?: string;
 }
 
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -83,7 +92,9 @@ export default {
     const url = new URL(request.url);
     let response: Response;
     try {
-      const accountResponse = await handleDiscoveryAccounts(request, env, url);\n      if (accountResponse) return withSecurity(accountResponse, cors);\n      const discoveryResponse = await handleDiscovery(request, env, url);
+      const accountResponse = await handleDiscoveryAccounts(request, env, url);
+      if (accountResponse) return withSecurity(accountResponse, cors);
+      const discoveryResponse = await handleDiscovery(request, env, url);
       if (discoveryResponse) return withSecurity(discoveryResponse, cors);
       const adminResponse = await handleAdmin(request, env, url);
       if (adminResponse) return withSecurity(adminResponse, cors);
