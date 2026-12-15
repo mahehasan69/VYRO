@@ -1,0 +1,13 @@
+/* Multi-account media storage */
+.storage-manager-card{display:grid;gap:18px}
+.storage-account-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 16px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:14px;background:rgba(255,255,255,.025)}
+.storage-account-row>div:first-child{display:grid;gap:4px;min-width:0}
+.storage-account-row small{color:var(--muted,#9aa0a8);overflow-wrap:anywhere}
+.storage-account-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.storage-connect-form{display:grid;gap:12px;padding-top:18px;border-top:1px solid var(--line,rgba(255,255,255,.1))}
+.storage-connect-form h4{margin:0}
+.storage-connect-form p{margin:0 0 4px;color:var(--muted,#9aa0a8);font-size:.88rem;line-height:1.5}
+.storage-connect-form label{display:grid;gap:7px;color:var(--muted,#a7adb5);font-size:.86rem}
+.storage-connect-form input{width:100%;min-width:0;box-sizing:border-box}
+.profile-error-text{color:#ff8e8e}
+@media(max-width:600px){.storage-account-row{align-items:flex-start;flex-direction:column}.storage-account-actions{justify-content:flex-start}}
