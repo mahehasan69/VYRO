@@ -178,7 +178,7 @@ export async function runScheduledDiscovery(env:Env):Promise<void> {
       providers.youtube=error instanceof Error?error.message:"provider_error";
       await env.DB.prepare("UPDATE discovery_scan_sources SET last_error=? WHERE id=?").bind(providers.youtube.slice(0,300),source.id).run();
     }
-  } else providers.youtube="credentials_required";
+  } else providers.youtube=env.YOUTUBE_API_KEY?"scheduled_hourly_to_preserve_quota":"credentials_required";
   if(env.X_BEARER_TOKEN) {
     try {
       const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
