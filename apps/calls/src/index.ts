@@ -103,6 +103,22 @@ export class CallRoom extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now() + 45_000);
       return json({ ok: true });
     }
+    if (url.pathname === "/ringing" && request.method === "POST") {
+      const callId = url.searchParams.get("callId") || "";
+      const userId = url.searchParams.get("userId") || "";
+      if (!/^[0-9a-f-]{36}$/.test(callId) || !userId) return fail("INVALID_CALL", "Invalid incoming call.", 400);
+      const call = await this.env.DB.prepare("SELECT initiator_id,status FROM calls WHERE id=?").bind(callId).first<{initiator_id:string;status:string}>();
+      if (!call || call.status !== "ringing") return json({ok:false});
+      const invited = await this.env.DB.prepare("SELECT 1 AS ok FROM call_participants WHERE call_id=? AND user_id=? AND status='invited'").bind(callId,userId).first();
+      if (!invited) return fail("FORBIDDEN", "Not an invited participant.", 403);
+      for (const socket of this.ctx.getWebSockets()) {
+        const peer = socket.deserializeAttachment() as SignalAttachment | null;
+        if (peer?.userId === call.initiator_id) {
+          try { socket.send(JSON.stringify({type:"recipient-ringing",userId})); } catch { /* stale socket */ }
+        }
+      }
+      return json({ok:true});
+    }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
     const ticket = url.searchParams.get("ticket") || "";
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(ticket)) return new Response("Invalid call ticket", { status: 401 });
@@ -299,7 +315,11 @@ export default {
         WHERE mine.status='invited' AND c.status IN ('ringing','active')
           AND c.created_at>datetime('now','-45 seconds')
         ORDER BY c.created_at DESC LIMIT 10
-      `).bind(user.id).all();
+      `).bind(user.id).all<{id:string;status:string}>();
+      // Only mark ringing after the recipient's signed-in app polls for incoming calls.
+      await Promise.all(rows.results.map(call => env.CALL_ROOMS.getByName(call.id)
+        .fetch("https://call-room.internal/ringing?callId="+encodeURIComponent(call.id)+"&userId="+encodeURIComponent(user.id), {method:"POST"})
+        .catch(()=>new Response(null,{status:503}))));
       return secure(json({ ok: true, calls: rows.results }), headers);
     }
 
