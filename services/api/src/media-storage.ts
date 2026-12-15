@@ -58,7 +58,7 @@ async function signedRequest(credentials: HfCredentials, method: string, key: st
   const headers: Record<string, string> = { "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate };
   if (contentType) headers["content-type"] = contentType;
   if (range) headers.Range = range;
-  const canonicalHeaderNames = ["host", ...(contentType ? ["content-type"] : []), "x-amz-content-sha256", "x-amz-date"];
+  const canonicalHeaderNames = [...(contentType ? ["content-type"] : []), "host", "x-amz-content-sha256", "x-amz-date"].sort();
   // SigV4 canonical headers are newline-separated, with exactly one
   // newline before SignedHeaders in the canonical request. Do not leave a
   // trailing newline here: canonicalRequest.join("\n") supplies it.
