@@ -579,6 +579,11 @@ export default function App() {
   },[user?.id]);
   const sharedPostMatch=/^\/post\/([0-9a-f-]{36})\/?$/.exec(window.location.pathname);
   if(sharedPostMatch)return <SharedPostPage postId={sharedPostMatch[1]}/>;
-  if(checking)return <div className="loading-screen"><Brand/><div className="spinner large-spinner"/></div>;
-  if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>; const route=window.location.pathname; if(route==="/login")return <AuthScreen initialMode="login"/>; if(route==="/register")return <AuthScreen initialMode="register"/>; return <WelcomePage/>;
+  const route=window.location.pathname;
+  // Public entry and auth routes render immediately; session detection must never blank the first visit.
+  if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>;
+  if(route==="/login")return <AuthScreen initialMode="login"/>;
+  if(route==="/register")return <AuthScreen initialMode="register"/>;
+  if(checking)return <WelcomePage/>;
+  return <WelcomePage/>;
 }
