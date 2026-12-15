@@ -24,6 +24,7 @@ describe("Hugging Face S3 media adapter", () => {
     expect(init.method).toBe("PUT");
     expect(new Headers(init.headers).get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=HFAK_TEST_ACCESS\//);
     expect(new Headers(init.headers).get("content-type")).toBe("image/jpeg");
+    expect(new Headers(init.headers).get("authorization")).toContain("SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date");
   });
 
   it("downloads private objects and supports byte ranges", async () => {
