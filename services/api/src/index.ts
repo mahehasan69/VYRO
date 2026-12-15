@@ -2,6 +2,7 @@ import { handleAuth } from "./auth";
 import { handleSocial } from "./social";
 import { runModerationBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
+import { handleAdmin } from "./admin";
 
 export interface Env {
   DB: D1Database;
@@ -11,6 +12,7 @@ export interface Env {
   HF_ACCESS_KEY_ID?: string;
   HF_SECRET_ACCESS_KEY?: string;
   STORAGE_CREDENTIALS_KEY?: string;
+  ADMIN_EMAIL?: string;
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   AUTH_PEPPER?: string;
@@ -71,6 +73,8 @@ export default {
     const url = new URL(request.url);
     let response: Response;
     try {
+      const adminResponse = await handleAdmin(request, env, url);
+      if (adminResponse) return withSecurity(adminResponse, cors);
       const storageResponse = await handleStorageAccounts(request, env, url);
       if (storageResponse) return withSecurity(storageResponse, cors);
       const authResponse = await handleAuth(request, env, url);

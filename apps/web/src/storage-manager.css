@@ -11,3 +11,24 @@
 .storage-connect-form input{width:100%;min-width:0;box-sizing:border-box}
 .profile-error-text{color:#ff8e8e}
 @media(max-width:600px){.storage-account-row{align-items:flex-start;flex-direction:column}.storage-account-actions{justify-content:flex-start}}
+
+/* Private administrator storage console */
+.admin-storage-page{min-height:100vh;width:min(760px,calc(100% - 32px));margin:0 auto;padding:42px 0 56px;color:var(--text,#f4f5f7)}
+.admin-storage-header{position:relative;padding:20px 0 28px;text-align:center}
+.admin-back-link{display:inline-flex;color:var(--muted,#a7adb5);text-decoration:none;font-size:.9rem;margin-bottom:30px}
+.admin-lock-mark{width:52px;height:52px;display:grid;place-items:center;margin:0 auto 16px;border:1px solid rgba(130,220,190,.28);border-radius:17px;background:rgba(80,190,150,.09);font-size:26px;color:#8de0bd}
+.admin-storage-header h1{font-size:clamp(1.8rem,5vw,2.5rem);letter-spacing:-.045em;margin:8px 0}
+.admin-storage-header p,.admin-panel-heading p{color:var(--muted,#9da4ad);line-height:1.55;margin:7px 0 0}
+.admin-storage-panel{padding:22px;margin:0 0 16px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:18px;background:rgba(255,255,255,.025);box-shadow:0 12px 40px rgba(0,0,0,.12)}
+.admin-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
+.admin-panel-heading h2,.admin-denied h2{font-size:1.2rem;margin:5px 0}
+.admin-secure-pill{white-space:nowrap;color:#8de0bd;background:rgba(80,190,150,.1);border:1px solid rgba(130,220,190,.2);border-radius:999px;padding:7px 10px;font-size:.75rem}
+.admin-empty{color:var(--muted,#9da4ad);padding:12px 0}
+.admin-storage-form{border-top:0;padding-top:0}
+.admin-storage-form .primary-button{width:100%;margin-top:4px}
+.admin-security-note{font-size:.82rem;line-height:1.5;color:#9da4ad;background:rgba(255,255,255,.035);border-radius:11px;padding:12px}
+.admin-success{color:#8de0bd}
+.admin-denied{text-align:center;padding:38px 22px}
+.admin-denied p{color:var(--muted,#9da4ad);line-height:1.55}
+.admin-storage-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted,#8d949e);font-size:.8rem;padding:14px 2px}
+@media(max-width:560px){.admin-storage-page{width:min(100% - 22px,760px);padding-top:22px}.admin-storage-panel{padding:16px;border-radius:15px}.admin-panel-heading{flex-direction:column}.admin-storage-header{padding-top:10px}.admin-storage-footer{align-items:flex-start}}
