@@ -4,14 +4,11 @@ interface PagesEnv {
 
 export const onRequest = async ({ request, env }: { request: Request; env: PagesEnv }): Promise<Response> => {
   const incoming = new URL(request.url);
-  const staging = incoming.hostname === "vyro-staging.pages.dev" || incoming.hostname.endsWith(".vyro-staging.pages.dev");
-  const origin = (env.VYRO_API_ORIGIN || (staging
-    ? "https://vyro-api-staging.mahehassan69.workers.dev"
-    : "https://vyro-api.mahehassan69.workers.dev")).replace(/\/$/, "");
+  // TiazenTalk's custom domain is attached to the staging Pages project.
+  // Keep auth on this same origin so the __Host- session cookie is first-party.
+  const origin = (env.VYRO_API_ORIGIN || "https://vyro-api-staging.mahehassan69.workers.dev").replace(/\/$/, "");
   const upstream = new URL(incoming.pathname + incoming.search, origin);
   const headers = new Headers(request.headers);
-  // Preserve the browser-facing Pages origin for API security checks (including call-token issuance).
-  // The request remains same-origin from the browser; Pages forwards it server-to-server.
   headers.set("Origin", incoming.origin);
   headers.delete("Host");
   headers.delete("Content-Length");
