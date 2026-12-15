@@ -77,7 +77,7 @@ async function youtubeSearch(query:string,limit:number,apiKey:string):Promise<It
   return (data.items??[]).flatMap(item=>{
     const id=String(item.id?.videoId??"");if(!id)return[];
     const snippet=item.snippet??{};
-    return [{platform:"youtube",id,text:String(snippet.title??"")+(snippet.description?"\\n"+String(snippet.description).slice(0,500):""),url:"https://www.youtube.com/watch?v="+encodeURIComponent(id),author:String(snippet.channelTitle??"unknown"),created_at:String(snippet.publishedAt??new Date(0).toISOString()),media_type:"video" as const,attribution_required:true as const}];
+    return [{platform:"youtube",id,text:String(snippet.title??"")+(snippet.description?"\n"+String(snippet.description).slice(0,500):""),url:"https://www.youtube.com/watch?v="+encodeURIComponent(id),author:String(snippet.channelTitle??"unknown"),created_at:String(snippet.publishedAt??new Date(0).toISOString()),media_type:"video" as const,attribution_required:true as const}];
   });
 }
 async function xSearch(query:string,limit:number,token:string):Promise<Item[]> {
