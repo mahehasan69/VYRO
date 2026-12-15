@@ -313,7 +313,7 @@ const mobilePrimaryItems = [{icon:"⌂",label:"Home"},{icon:"⌕",label:"Explore
 const mobileMoreItems = [{icon:"◉",label:"Communities"},{icon:"♡",label:"Notifications"},{icon:"▤",label:"Bookmarks"},{icon:"◎",label:"Profile"}];
 const pagePaths:Record<string,string>={Home:"/feed",Explore:"/explore",Shorts:"/shorts",Communities:"/communities",Notifications:"/notifications",Messages:"/messages",Bookmarks:"/bookmarks",Profile:"/profile","Creator Studio":"/creator-studio"};
 const pathPages:Record<string,string>=Object.fromEntries(Object.entries(pagePaths).map(([label,path])=>[path,label]));
-function pageFromPath(path:string){return pathPages[path.replace(/\\/$/,"")]||"Home";}
+function pageFromPath(path:string){return pathPages[path.replace(/\/$/,"")]||"Home";}
 type Community = {id:string;slug:string;name:string;description:string;visibility:"public"|"private";member_count:number;membership_status:string|null;my_role:string|null};
 type PostMedia = {id:string;type:"image"|"video";mime_type:string;url:string;thumbnail_url?:string|null};
 type Post = {id:string;body:string;published_at:string;status?:string;visibility?:string;username:string;display_name:string;avatar_asset_id?:string|null;media?:PostMedia[]|string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
