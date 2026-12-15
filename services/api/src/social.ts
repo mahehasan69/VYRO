@@ -716,7 +716,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       CASE WHEN c.user_a=? THEN pb.username ELSE pa.username END AS username,
       CASE WHEN c.user_a=? THEN pb.display_name ELSE pa.display_name END AS display_name,
       CASE WHEN c.user_a=? THEN pb.avatar_asset_id ELSE pa.avatar_asset_id END AS avatar_asset_id,
-      (SELECT dm.body FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message,
+      (SELECT CASE WHEN dm.body LIKE '[call-event:%' THEN substr(dm.body,instr(dm.body,'] ')+2) ELSE dm.body END FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message,
       (SELECT dm.created_at FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message_at,
       (SELECT COUNT(*) FROM direct_messages dm WHERE dm.conversation_id=c.id AND dm.sender_id<>? AND dm.read_at IS NULL) AS unread_count
       FROM conversations c JOIN profiles pa ON pa.user_id=c.user_a JOIN profiles pb ON pb.user_id=c.user_b
