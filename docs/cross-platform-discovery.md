@@ -4,7 +4,7 @@ The private administrator dashboard is available at `/admin/discovery`.
 
 ## Supported discovery and access boundaries
 
-- Reddit: OAuth app-only search using `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, and optional `REDDIT_USER_AGENT`. Reddit may still deny requests based on app eligibility, policies, or rate limits.
+- Reddit: OAuth app-only search using `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, and `REDDIT_USER_AGENT`. Credentials alone do not grant API access: Reddit may require Data API approval under its current Developer Terms and Responsible Builder Policy. A configured status means only that secrets exist; the first successful API request is the real verification.
 - X: recent public-post search using `X_BEARER_TOKEN`.
 - Instagram: requires approved Instagram professional-account API access and the relevant account permissions.
 - Facebook: requires authorized Page access; there is no unrestricted global public-post search through ordinary Page credentials.
@@ -13,7 +13,7 @@ The private administrator dashboard is available at `/admin/discovery`.
 
 ## Scheduled scanner
 
-The Worker cron runs every minute. Each tick scans one enabled category from the D1 `discovery_scan_sources` rotation, using configured Reddit OAuth and/or X credentials. The 16 starter categories rotate; the cycle takes approximately 16 minutes when the cron runs on schedule. Every source ID is deduplicated before AI analysis. A source with no configured provider credentials is skipped, not silently represented as scanned.
+The Worker cron runs every minute. Each tick scans one enabled category from the D1 `discovery_scan_sources` rotation, using configured Reddit OAuth and/or X credentials. Reddit access is subject to current official API approval and policies; a 403 will be recorded as a scanner error rather than treated as a successful scan. The 16 starter categories rotate; the cycle takes approximately 16 minutes when the cron runs on schedule. Every source ID is deduplicated before AI analysis. A source with no configured provider credentials is skipped, not silently represented as scanned.
 
 Scheduled scan cursor and last-run/error state are stored in D1. The cron also continues to run the existing moderation batch.
 
