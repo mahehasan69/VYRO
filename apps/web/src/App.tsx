@@ -482,33 +482,32 @@ function NetworkShell({user,onLogout,callToken}:{user:User;onLogout:()=>void;cal
 }
 function SimpleDataList({endpoint,title}:{endpoint:string;title:string}){const [items,setItems]=useState<Record<string,unknown>[]>([]),[collection,setCollection]=useState("All");useEffect(()=>{const url=endpoint+(endpoint.includes("bookmark")&&collection!=="All"?"?collection="+encodeURIComponent(collection):"");request(url).then(d=>setItems(d.notifications||d.posts||[])).catch(()=>setItems([]));},[endpoint,collection]);const collections=Array.from(new Set(items.map(x=>String(x.collection_name||"Saved"))));return <section className="section-page"><div className="page-intro"><span className="eyebrow">YOUR ACTIVITY</span><h2>{endpoint.includes("bookmark")?"Saved posts":"Recent activity"}</h2></div>{endpoint.includes("bookmark")&&<label className="bookmark-collection-filter">Collection<select value={collection} onChange={e=>setCollection(e.target.value)}><option>All</option>{collections.map(name=><option key={name}>{name}</option>)}</select></label>}{items.length?items.map((x,i)=><article className="post-card" key={String(x.id||i)}><b>{String(x.display_name||x.username||x.type||"TiazenTalk activity")}</b><p>{String(x.body||x.type||"")}</p><small>{String(x.created_at||x.published_at||"")}{x.collection_name?" · "+String(x.collection_name):""}</small></article>):<div className="empty-feed"><h3>{title}</h3><p>Activity will appear here as your network grows.</p></div>}</section>}
 function WelcomePage(){
- return <main className="welcome-page">
-  <header className="welcome-header"><a href="/" className="welcome-brand"><Brand/></a><nav><a href="/login">Log in</a><a className="welcome-join" href="/register">Create account <span>↗</span></a></nav></header>
-  <section className="welcome-hero">
-   <div className="welcome-copy">
-    <span className="welcome-eyebrow"><i/> A PLACE TO CONNECT</span>
-    <h1>Your world.<br/><em>Your people.</em><br/>Your conversations.</h1>
-    <p>Share what matters, discover fresh perspectives, and stay close to the people who make every day more interesting.</p>
-    <div className="welcome-actions"><a className="welcome-primary" href="/register">Get started <span>↗</span></a><a className="welcome-secondary" href="/login">I already have an account</a></div>
-    <div className="welcome-trust"><span><b>01</b> Discover</span><span><b>02</b> Connect</span><span><b>03</b> Share</span></div>
+ return <main className="welcome-page welcome-v2">
+  <header className="welcome-header"><a href="/" className="welcome-brand"><Brand/></a><nav><a href="/login">Log in</a><a className="welcome-join" href="/register">Join TiazenTalk <span>↗</span></a></nav></header>
+  <section className="welcome-v2-hero">
+   <div className="welcome-v2-copy">
+    <span className="welcome-v2-kicker"><i/> A SOCIAL SPACE THAT FEELS LIKE YOURS</span>
+    <h1>More than a feed.<br/><em>A place to belong.</em></h1>
+    <p>Meet people, share the moments that matter, and keep every conversation close. Take a look around before you decide to join.</p>
+    <div className="welcome-v2-actions"><a className="welcome-v2-primary" href="/register">Explore TiazenTalk <span>↗</span></a><a href="/login">Already a member? Log in</a></div>
+    <div className="welcome-v2-note"><span>✦</span> Your space to discover, connect and share.</div>
    </div>
-   <div className="welcome-preview-wrap" aria-label="Preview of the TiazenTalk platform">
-    <div className="welcome-glow"/>
-    <div className="welcome-preview">
-     <aside className="welcome-preview-sidebar"><div className="welcome-preview-mark">t.</div><span className="active">⌂</span><span>◉</span><span>▤</span><span>♧</span><div className="welcome-preview-avatar">M</div></aside>
-     <div className="welcome-preview-main">
-      <div className="welcome-preview-top"><div><small>YOUR SPACE</small><b>Home feed</b></div><div className="welcome-preview-search">⌕ <span>Search TiazenTalk</span></div><div className="welcome-preview-user">M</div></div>
-      <div className="welcome-preview-tabs"><b>For you</b><span>Following</span><span>Trending</span></div>
-      <div className="welcome-preview-compose"><div className="welcome-preview-avatar">M</div><span>Share something with your people…</span><b>＋</b></div>
-      <article className="welcome-preview-post"><div className="welcome-post-head"><div className="welcome-post-avatar avatar-one">A</div><div><b>Alex Morgan</b><small>@alexmorgan · 12 min</small></div><span>···</span></div><p>Sometimes the best conversations start with a simple question: what made you smile today?</p><div className="welcome-post-art"><div className="welcome-art-orb"/><span>MAKE ROOM FOR<br/><b>GOOD THINGS.</b></span><small>THE LITTLE MOMENTS MATTER</small></div><div className="welcome-post-actions"><span>♡ 128</span><span>◷ 24 replies</span><span>↗ Share</span></div></article>
-      <article className="welcome-preview-post welcome-post-secondary"><div className="welcome-post-head"><div className="welcome-post-avatar avatar-two">J</div><div><b>Jamie Lee</b><small>@jamielee · 38 min</small></div></div><p>Found a new perspective today. It's amazing what happens when we listen.</p><div className="welcome-post-actions"><span>♡ 46</span><span>◷ 8 replies</span><span>↗ Share</span></div></article>
+   <div className="welcome-v2-stage" aria-label="Preview of the real TiazenTalk home interface">
+    <div className="welcome-v2-window">
+     <aside className="welcome-v2-side"><div className="welcome-v2-logo">t<span>.</span></div><small>MENU</small><div className="welcome-v2-nav active"><b>⌂</b> Home</div><div className="welcome-v2-nav"><b>⌕</b> Explore</div><div className="welcome-v2-nav"><b>▣</b> Shorts</div><div className="welcome-v2-nav"><b>✉</b> Messages <i/></div><div className="welcome-v2-nav"><b>♧</b> Communities</div><div className="welcome-v2-side-user"><span>M</span><div><b>Your profile</b><small>@yourspace</small></div></div></aside>
+     <div className="welcome-v2-content">
+      <div className="welcome-v2-top"><div><small>YOUR NETWORK</small><h2>Home</h2></div><div className="welcome-v2-search">⌕ <span>Search people and posts</span></div><div className="welcome-v2-bell">♧<i/></div><span className="welcome-v2-user">M</span></div>
+      <div className="welcome-v2-feedhead"><div><b>For you</b><span>Following</span><span>Trending</span></div><small>YOUR FEED</small></div>
+      <div className="welcome-v2-composer"><span className="welcome-v2-avatar">M</span><div><b>What's happening?</b><small>Share a thought with your community…</small></div><span className="welcome-v2-add">＋</span></div>
+      <article className="welcome-v2-post"><div className="welcome-v2-author"><span className="welcome-v2-avatar avatar-a">A</span><div><b>Alex Morgan <i>✦</i></b><small>@alexmorgan · 12 min ago</small></div><strong>···</strong></div><p>Small moments, big memories. What is one thing that made your day better?</p><div className="welcome-v2-art"><span>MAKE SPACE FOR</span><b>GOOD THINGS.</b><small>THE LITTLE MOMENTS MATTER</small><i/></div><div className="welcome-v2-engage"><span>♡ <b>128</b></span><span>▢ <b>24 replies</b></span><span>↗ <b>Share</b></span></div></article>
+      <article className="welcome-v2-post welcome-v2-post-second"><div className="welcome-v2-author"><span className="welcome-v2-avatar avatar-b">J</span><div><b>Jamie Lee</b><small>@jamielee · 38 min ago</small></div><strong>···</strong></div><p>A good conversation can change the way you see the world. Stay curious. ✨</p><div className="welcome-v2-engage"><span>♡ <b>46</b></span><span>▢ <b>8 replies</b></span><span>↗ <b>Share</b></span></div></article>
      </div>
-     <div className="welcome-preview-float"><span className="welcome-float-icon">✦</span><div><b>Find your people</b><small>New perspectives, every day.</small></div></div>
+     <aside className="welcome-v2-rail"><div className="welcome-v2-rail-card"><small>YOUR SPACE</small><div className="welcome-v2-rail-profile"><span>M</span><div><b>Welcome in</b><small>Your profile starts here</small></div></div><p>Build your corner of TiazenTalk and make it your own.</p></div><div className="welcome-v2-rail-card"><small>WHAT YOU CAN DO</small><div className="welcome-v2-feature"><b>✦ Discover</b><span>Find fresh perspectives.</span></div><div className="welcome-v2-feature"><b>♡ Connect</b><span>Keep up with your people.</span></div><div className="welcome-v2-feature"><b>↗ Share</b><span>Give your ideas a home.</span></div></div></aside>
     </div>
+    <div className="welcome-v2-caption"><span><i/> A GLIMPSE INSIDE</span><b>The familiar feel of a real social space.</b></div>
    </div>
   </section>
-  <section className="welcome-bottom"><div><span>MADE FOR REAL CONNECTION</span><h2>A little more human.<br/><em>A lot more connected.</em></h2></div><p>Find your corner of the conversation. Follow what inspires you. Make space for voices worth hearing.</p></section>
-  <footer className="welcome-footer"><span>© TiazenTalk</span><nav><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav><span>Connect · Share · Discover</span></footer>
+  <footer className="welcome-v2-footer"><span>© TiazenTalk</span><span>Made for real conversations.</span><nav><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
  </main>;
 }
 function SharedPostPage({postId}:{postId:string}) {
