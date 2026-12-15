@@ -1377,3 +1377,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Unread direct-message indicator */
 .nav-item{position:relative}
 .messages-unread-dot{display:inline-block;flex:0 0 8px;width:8px;height:8px;margin-left:auto;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--surface, #111a20)}
+
+
+/* Profile account controls */
+.profile-account-actions{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;margin:0 0 18px;border:1px solid var(--line);border-radius:15px;background:#11141d}
+.profile-account-actions h3{font:600 18px "Space Grotesk",sans-serif;margin:6px 0}
+.profile-account-actions p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.profile-account-actions .danger-action{flex:0 0 auto;padding:9px 14px;border:1px solid rgba(239,68,68,.32);border-radius:10px;background:rgba(239,68,68,.08);color:#ff8585}
+@media(max-width:650px){.profile-account-actions{align-items:flex-start;flex-direction:column}.profile-account-actions .danger-action{width:100%}}
