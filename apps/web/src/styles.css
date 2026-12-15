@@ -1246,3 +1246,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .mobile-brand .brand-logo{width:100%!important;max-width:300px!important;}
 .loading-screen>.brand-logo{width:min(220px,58vw)!important;max-width:220px!important;}
 .loading-screen{gap:20px!important;}
+
+
+/* Combined quality pass: keyboard visibility, motion preferences and mobile chat ergonomics. */
+:where(button,a,input,textarea,select,[role="button"]):focus-visible{outline:2px solid #55dec6;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media(max-width:650px){.messages-page .conversation-compose{padding-bottom:max(10px,env(safe-area-inset-bottom))}.messages-page .direct-chat{min-height:calc(100dvh - 64px - env(safe-area-inset-bottom))}.messages-page .conversation-compose button,.messages-page .direct-chat-header button{touch-action:manipulation}}
