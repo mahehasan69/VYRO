@@ -1,6 +1,6 @@
 import type { Env } from "./index";
 
-type Provider = "instagram" | "facebook" | "tiktok" | "x" | "reddit";
+type Provider = "instagram" | "facebook" | "tiktok" | "x" | "youtube";
 type Config = { authorize: string; token: string; clientId?: string; clientSecret?: string; scope: string; pkce: boolean };
 const enc = new TextEncoder();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -12,7 +12,7 @@ const hash = async (v: string) => b64(new Uint8Array(await crypto.subtle.digest(
 function providerConfig(p: Provider, env: Env): Config | null {
   const configs: Record<Provider, Config> = {
     x: { authorize: "https://x.com/i/oauth2/authorize", token: "https://api.x.com/2/oauth2/token", clientId: env.X_OAUTH_CLIENT_ID, clientSecret: env.X_OAUTH_CLIENT_SECRET, scope: "tweet.read users.read offline.access", pkce: true },
-    reddit: { authorize: "https://www.reddit.com/api/v1/authorize", token: "https://www.reddit.com/api/v1/access_token", clientId: env.REDDIT_OAUTH_CLIENT_ID, clientSecret: env.REDDIT_OAUTH_CLIENT_SECRET, scope: "identity read", pkce: false },
+    youtube: { authorize: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", clientId: env.YOUTUBE_OAUTH_CLIENT_ID, clientSecret: env.YOUTUBE_OAUTH_CLIENT_SECRET, scope: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.profile", pkce: true },
     instagram: { authorize: "https://www.facebook.com/v22.0/dialog/oauth", token: "https://graph.facebook.com/v22.0/oauth/access_token", clientId: env.META_APP_ID, clientSecret: env.META_APP_SECRET, scope: "instagram_basic,instagram_manage_insights,pages_show_list,pages_read_engagement", pkce: false },
     facebook: { authorize: "https://www.facebook.com/v22.0/dialog/oauth", token: "https://graph.facebook.com/v22.0/oauth/access_token", clientId: env.META_APP_ID, clientSecret: env.META_APP_SECRET, scope: "pages_show_list,pages_read_engagement,pages_read_user_content", pkce: false },
     tiktok: { authorize: "https://www.tiktok.com/v2/auth/authorize/", token: "https://open.tiktokapis.com/v2/oauth/token/", clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, scope: "user.info.basic,video.list", pkce: false }
@@ -72,7 +72,7 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     if (!origin || (!allowed.includes(origin) && !isStagingPagesOrigin)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
     const input = await req.json().catch(() => null) as { provider?: string } | null;
     const provider = input?.provider as Provider;
-    if (!["instagram", "facebook", "tiktok", "x", "reddit"].includes(provider)) return fail("INVALID_PROVIDER", "Unknown provider.");
+    if (!["instagram", "facebook", "tiktok", "x", "youtube"].includes(provider)) return fail("INVALID_PROVIDER", "Unknown provider.");
     const config = providerConfig(provider, env);
     if (!config) return fail("PROVIDER_NOT_CONFIGURED", "Add this provider's OAuth client ID and secret as encrypted Worker secrets.", 503);
 
@@ -89,7 +89,7 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     target.searchParams.set("state", state);
     if (provider === "tiktok") target.searchParams.set("client_key", config.clientId!);
     else target.searchParams.set("client_id", config.clientId!);
-    if (provider === "reddit") target.searchParams.set("duration", "permanent");
+    if (provider === "youtube") target.searchParams.set("access_type", "offline");
     if (config.pkce) { target.searchParams.set("code_challenge", challenge); target.searchParams.set("code_challenge_method", "S256"); }
     return json({ ok: true, authorization_url: target.toString() });
   }
