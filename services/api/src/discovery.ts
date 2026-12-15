@@ -178,43 +178,34 @@ export async function runScheduledDiscovery(env:Env):Promise<void> {
     "SELECT s.id,s.category,s.query FROM discovery_scan_sources s WHERE s.enabled=1 ORDER BY s.id LIMIT 1 OFFSET (SELECT next_index % MAX(1,(SELECT COUNT(*) FROM discovery_scan_sources WHERE enabled=1)) FROM discovery_scan_state WHERE id=1)"
   ).first<{id:string;category:string;query:string}>();
   if(!source) return;
-  await env.DB.prepare(
-    "UPDATE discovery_scan_state SET next_index=next_index+1 WHERE id=1"
-  ).run();
+  await env.DB.prepare("UPDATE discovery_scan_state SET next_index=next_index+1 WHERE id=1").run();
   const providers:Record<string,string>={};
-  let fetched=0;
-  try {
-    if(env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET) {
+  let fetched=0, added=0, duplicates=0, manual=0, analyzed=0;
+  if(env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET) {
+    try {
       const items=await redditSearch(source.query,10,env);
       const saved=await persistItems(env,items);
-      fetched+=items.length;
+      fetched+=items.length;added+=saved.added;duplicates+=saved.duplicates;manual+=saved.manual;analyzed+=saved.analyzed;
       providers.reddit="ok";
-      await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=NULL WHERE id=?").bind(source.id).run();
-      await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_result=? ,last_error=NULL WHERE id=1")
-        .bind(JSON.stringify({category:source.category,source:"reddit",fetched,...saved})).run();
-    } else {
-      providers.reddit="credentials_required";
+    } catch(error) {
+      providers.reddit=error instanceof Error?error.message:"provider_error";
+      await env.DB.prepare("UPDATE discovery_scan_sources SET last_error=? WHERE id=?").bind(providers.reddit.slice(0,300),source.id).run();
     }
-    if(env.X_BEARER_TOKEN) {
-      try {
-        const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
-        const saved=await persistItems(env,items);
-        fetched+=items.length;
-        providers.x="ok";
-        await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=NULL WHERE id=?").bind(source.id).run();
-        await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_result=? WHERE id=1")
-          .bind(JSON.stringify({category:source.category,source:"x",fetched,...saved})).run();
-      } catch(error) {
-        providers.x=error instanceof Error?error.message:"provider_error";
-      }
-    } else providers.x="credentials_required";
-    if(!env.REDDIT_CLIENT_ID&&!env.X_BEARER_TOKEN) {
-      await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_result=?,last_error=NULL WHERE id=1")
-        .bind(JSON.stringify({category:source.category,fetched:0,providers})).run();
+  } else providers.reddit="credentials_required";
+  if(env.X_BEARER_TOKEN) {
+    try {
+      const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
+      const saved=await persistItems(env,items);
+      fetched+=items.length;added+=saved.added;duplicates+=saved.duplicates;manual+=saved.manual;analyzed+=saved.analyzed;
+      providers.x="ok";
+    } catch(error) {
+      providers.x=error instanceof Error?error.message:"provider_error";
     }
-  } catch(error) {
-    const message=error instanceof Error?error.message:"scheduled_discovery_failed";
-    await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=? WHERE id=?").bind(message.slice(0,300),source.id).run();
-    await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_error=? WHERE id=1").bind(message.slice(0,300)).run();
-  }
+  } else providers.x="credentials_required";
+  const lastError=Object.entries(providers).filter(([,value])=>value!=="ok"&&value!=="credentials_required").map(([key,value])=>key+": "+value).join("; ");
+  const result={category:source.category,fetched,added,duplicates,manual,analyzed,providers};
+  await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=? WHERE id=?")
+    .bind(lastError||null,source.id).run();
+  await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_result=?,last_error=? WHERE id=1")
+    .bind(JSON.stringify(result),lastError||null).run();
 }
