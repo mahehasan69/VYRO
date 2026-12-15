@@ -41,3 +41,5 @@
 .admin-console-option b{font-size:15px}.admin-console-option small{color:var(--muted,#9aa4a2);font-size:12px}
 .admin-console-welcome{padding:22px 0 4px;border-top:1px solid var(--line,rgba(255,255,255,.1))}
 .admin-console-welcome h3{margin:0 0 8px}.admin-console-welcome p{color:var(--muted,#9aa4a2);margin:0 0 18px;line-height:1.6}
+
+.storage-test-feedback{flex-basis:100%;margin:8px 0 0;font-size:.84rem;line-height:1.5;overflow-wrap:anywhere}.storage-test-feedback.running{color:#d8c58a}.storage-test-feedback.success{color:#8de0bd}.storage-test-feedback.error{color:#ff8e8e}
