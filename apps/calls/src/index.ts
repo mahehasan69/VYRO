@@ -344,9 +344,16 @@ export default {
         ORDER BY c.created_at DESC LIMIT 10
       `).bind(user.id).all<{id:string;status:string}>();
       // Only mark ringing after the recipient's signed-in app polls for incoming calls.
-      await Promise.all(rows.results.map(call => env.CALL_ROOMS.getByName(call.id)
-        .fetch("https://call-room.internal/ringing?callId="+encodeURIComponent(call.id)+"&userId="+encodeURIComponent(user.id), {method:"POST"})
-        .catch(()=>new Response(null,{status:503}))));
+      await Promise.all(rows.results.map(async call => {
+        const ack = await env.CALL_ROOMS.getByName(call.id)
+          .fetch("https://call-room.internal/ringing?callId="+encodeURIComponent(call.id)+"&userId="+encodeURIComponent(user.id), {method:"POST"})
+          .catch(()=>new Response(null,{status:503}));
+        if (ack.ok) {
+          const kindLabel = call.kind === "video" ? "Video call" : "Voice call";
+          await env.DB.prepare("UPDATE direct_messages SET body=? WHERE body LIKE ?")
+            .bind("[call-event:"+call.id+"] "+kindLabel+" · Ringing…","[call-event:"+call.id+"]%").run();
+        }
+      }));
       return secure(json({ ok: true, calls: rows.results }), headers);
     }
 
