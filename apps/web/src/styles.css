@@ -1300,3 +1300,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .tiazen-auth .mobile-brand{background:transparent!important}
   .tiazen-auth-card{background:#111a20!important}
 }
+
+
+/* Messages inbox header back navigation. */
+.messages-page .messages-heading-group{display:flex;align-items:center;gap:13px;min-width:0}
+.messages-page .messages-back-button{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;padding:0;border:1px solid rgba(142,219,199,.24);border-radius:12px;background:rgba(142,219,199,.07);color:#a5f1d3;font:500 25px/1 "DM Sans",sans-serif;transition:background .18s,border-color .18s,transform .18s}
+.messages-page .messages-back-button:hover{background:rgba(142,219,199,.15);border-color:rgba(142,219,199,.5);transform:translateX(-2px)}
+.messages-page .messages-back-button:focus-visible{outline:2px solid #8edbc7;outline-offset:3px}
+.messages-page .messages-toolbar .messages-home-title{font:600 22px "Space Grotesk",sans-serif;letter-spacing:-.5px;margin:0;color:#e8f5f1}
