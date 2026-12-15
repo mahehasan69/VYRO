@@ -18,4 +18,4 @@ new_sqlite_classes = ["CallRoom"]
 
 [vars]
 APP_ENV = "staging"
-ALLOWED_ORIGINS = "https://vyro-staging.pages.dev"
+ALLOWED_ORIGINS = "https://vyro-staging.pages.dev,https://tiazentalk.cv"
