@@ -336,7 +336,7 @@ function AdminStoragePage({user,onLogout}:{user:User;onLogout:()=>void}) {
     return()=>{alive=false;};
   },[]);
   const add=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");setMessage("");try{
-    await request("/v1/storage/accounts",{label,namespace,bucket,accessKeyId:accessKey,secretAccessKey:secretKey},"" as any,"POST");
+    await request("/v1/storage/accounts",{label,namespace,bucket,accessKeyId:accessKey,secretAccessKey:secretKey},undefined,"POST");
     setAccessKey("");setSecretKey("");setNamespace("");setBucket("");await load();setMessage("Storage account saved. Credentials are not shown again.");
   }catch(e){setError(e instanceof Error?e.message:"Could not save storage account.");}finally{setBusy(false);}};
   const makeDefault=async(id:string)=>{setBusy(true);setError("");try{await request("/v1/storage/accounts/"+id+"/default",{} ,undefined,"POST");await load();setMessage("Default storage updated.");}catch(e){setError(e instanceof Error?e.message:"Could not update default storage.");}finally{setBusy(false);}};
