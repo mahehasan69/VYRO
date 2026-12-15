@@ -4,7 +4,7 @@ TiazenTalk connects external social accounts through each provider's documented 
 
 ## Implemented routes
 
-- `GET /v1/admin/discovery/accounts/connect?provider=instagram|facebook|tiktok|x|youtube` — administrator-only OAuth redirect.
+- `POST /v1/admin/discovery/accounts/connect` with `{ "provider": "instagram|facebook|tiktok|x|youtube" }` — administrator-only OAuth authorization URL.
 - `GET /v1/admin/discovery/accounts/callback` — validates one-time, expiring state and exchanges the authorization code server-side.
 - `GET /v1/admin/discovery/accounts/list` — lists the administrator's connected accounts without exposing tokens.
 - `POST /v1/admin/discovery/accounts/disconnect` — removes the stored connection.
@@ -18,7 +18,7 @@ Configure these as **encrypted secrets** on the API Worker (staging first, then 
 
 - `DISCOVERY_TOKEN_ENCRYPTION_KEY`: base64 encoding of exactly 32 random bytes.
 - `X_OAUTH_CLIENT_ID` and `X_OAUTH_CLIENT_SECRET`.
-- `YOUTUBE_OAUTH_CLIENT_ID` and `YOUTUBE_OAUTH_CLIENT_SECRET` (Google OAuth web client for YouTube account connection).\n- `YOUTUBE_API_KEY` (YouTube Data API v3 public video search).
+- `YOUTUBE_OAUTH_CLIENT_ID` and `YOUTUBE_OAUTH_CLIENT_SECRET` (Google OAuth web client for YouTube account connection).\n- `YOUTUBE_API_KEY` (YouTube Data API v3 public video search; use a key restricted to the YouTube Data API v3).
 - `META_APP_ID` and `META_APP_SECRET` (used for both Facebook and Instagram OAuth).
 - `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`.
 
@@ -30,7 +30,7 @@ $bytes = New-Object byte[] 32
 [Convert]::ToBase64String($bytes)
 ```
 
-## Redirect URI registration
+## YouTube setup\n\n1. In Google Cloud Console, create a project and enable **YouTube Data API v3**.\n2. Create an OAuth client of type **Web application**. Add the exact staging callback URL below as an authorized redirect URI.\n3. Add the OAuth client ID and secret to the staging Worker as `YOUTUBE_OAUTH_CLIENT_ID` and `YOUTUBE_OAUTH_CLIENT_SECRET`.\n4. Create a separate API key, restrict it to YouTube Data API v3, and add it as `YOUTUBE_API_KEY`.\n5. Google OAuth consent-screen test mode may require the connecting Google account to be listed as a test user.\n\nYouTube `search.list` is quota-expensive, so the scheduled scanner is deliberately limited to one search per hour. Manual searches still consume the project quota.\n\n## Redirect URI registration
 
 Register the exact API Worker callback URL in each developer application:
 
