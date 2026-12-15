@@ -379,10 +379,10 @@ function AdminStoragePage({user,onLogout}:{user:User;onLogout:()=>void}) {
 
 
 function DiscoveryAdminPage(){
- const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","reddit"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","reddit"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[scanner,setScanner]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [queue,setQueue]=useState<Record<string,unknown>[]>([]),[queueStatus,setQueueStatus]=useState("manual_review"),[queueBusy,setQueueBusy]=useState(false),[rights,setRights]=useState<Record<string,{basis:string;evidence:string}>>({});
  const categories=["All categories","Technology","Gaming","Entertainment","Memes","Sports","News","Music","Fashion","Food","Travel","Education","Lifestyle","Science","Business","Art"];
- useEffect(()=>{request("/v1/admin/discovery/status").then(d=>setStatus(Object.fromEntries((d.platforms||[]).map((p:Record<string,string>)=>[p.id,p.status])))).catch(e=>setError(e instanceof Error?e.message:"Could not load provider status."));void loadQueue();},[]);
+ useEffect(()=>{request("/v1/admin/discovery/status").then(d=>{setStatus(Object.fromEntries((d.platforms||[]).map((p:Record<string,string>)=>[p.id,p.status])));setScanner(d.scanner||{});}).catch(e=>setError(e instanceof Error?e.message:"Could not load provider status."));void loadQueue();},[]);
  const toggle=(id:string)=>setPlatforms(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
  const loadQueue=async()=>{setQueueBusy(true);try{const d=await request("/v1/admin/discovery/queue?status="+encodeURIComponent(queueStatus));setQueue(d.items||[]);}catch(e){setError(e instanceof Error?e.message:"Could not load review queue.");}finally{setQueueBusy(false);}};
  useEffect(()=>{void loadQueue();},[queueStatus]);
@@ -396,6 +396,7 @@ function DiscoveryAdminPage(){
    <div className="admin-discovery-platforms"><b>Platforms</b><div>{[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]].map(([id,name])=><label key={id}><input type="checkbox" checked={platforms.includes(id)} onChange={()=>toggle(id)}/>{name}<small>{status[id]||"checking"}</small></label>)}</div></div>
    <button className="primary-button" disabled={busy||query.trim().length<2||!platforms.length}>{busy?"Searching…":"Discover content →"}</button>
   </form>
+  <p className="admin-security-note">Scheduled scanner: every minute, one of 16 categories rotates. Last run: {scanner.last_run_at||"waiting for first cron tick"}.{scanner.last_error?" Last error: "+scanner.last_error:""} Credentials marked as set are not verified until a real API request succeeds.</p>
   {error&&<p className="profile-error-text" role="alert">{error}</p>}
   {notice&&<p className="admin-security-note" role="status">{notice}</p>}
   <div className="admin-discovery-results"><div className="admin-panel-heading"><div><span className="eyebrow">LATEST SOURCE RESULTS</span><h3>{results.length} source results</h3></div></div>
