@@ -115,9 +115,9 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     } else {
       const body = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: record.redirect_uri });
       const headers = new Headers({ "content-type": "application/x-www-form-urlencoded", accept: "application/json" });
-      if (record.provider === "reddit" || record.provider === "x") headers.set("authorization", "Basic " + btoa(config.clientId + ":" + config.clientSecret));
+      if (record.provider === "x") headers.set("authorization", "Basic " + btoa(config.clientId + ":" + config.clientSecret));
       if (record.provider === "x") body.set("code_verifier", record.code_verifier ?? "");
-      if (record.provider === "reddit") headers.set("user-agent", "TiazenTalk/1.0 OAuth account connection");
+      if (record.provider === "youtube") { body.set("client_id", config.clientId!); body.set("client_secret", config.clientSecret!); body.set("code_verifier", record.code_verifier ?? ""); }
       if (record.provider === "tiktok") { body.set("client_key", config.clientId!); body.set("client_secret", config.clientSecret!); }
       response = await fetch(config.token, { method: "POST", headers, body, signal: AbortSignal.timeout(15000) });
     }
@@ -129,8 +129,16 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
 
     const encryptedAccess = await seal(env, access);
     const encryptedRefresh = typeof payload.refresh_token === "string" ? await seal(env, payload.refresh_token) : null;
-    const providerId = String(payload.user_id ?? payload.open_id ?? "");
-    const label = String(payload.display_name ?? payload.name ?? (record.provider + " account")).slice(0, 100);
+    let providerId = String(payload.user_id ?? payload.open_id ?? "");
+    let label = String(payload.display_name ?? payload.name ?? (record.provider + " account")).slice(0, 100);
+    if (record.provider === "youtube") {
+      const identity = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { Authorization: "Bearer " + access }, signal: AbortSignal.timeout(12000) });
+      if (!identity.ok) return adminReturn(env, req, "identity_lookup_failed", record.return_origin);
+      const identityData = await identity.json() as { items?: Array<{ id?: string; snippet?: { title?: string } }> };
+      const channel = identityData.items?.[0];
+      if (!channel?.id) return adminReturn(env, req, "youtube_channel_not_found", record.return_origin);
+      providerId = channel.id; label = String(channel.snippet?.title ?? "YouTube channel").slice(0, 100);
+    }
     const expires = Number(payload.expires_in ?? 0);
     await env.DB.prepare("INSERT INTO discovery_provider_accounts(id,owner_user_id,provider,provider_user_id,account_label,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status) VALUES(?,?,?,?,?,?,?,?,?,'connected') ON CONFLICT(owner_user_id,provider,provider_user_id) DO UPDATE SET account_label=excluded.account_label,access_token_ciphertext=excluded.access_token_ciphertext,refresh_token_ciphertext=excluded.refresh_token_ciphertext,token_expires_at=excluded.token_expires_at,scopes=excluded.scopes,status='connected',updated_at=datetime('now')")
       .bind(crypto.randomUUID(), record.owner_user_id, record.provider, providerId || null, label, encryptedAccess, encryptedRefresh, expires ? new Date(Date.now() + expires * 1000).toISOString() : null, String(payload.scope ?? config.scope)).run();
