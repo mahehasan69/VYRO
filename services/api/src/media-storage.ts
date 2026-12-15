@@ -24,8 +24,18 @@ function awsEncode(value: string): string {
 }
 
 function objectUrl(credentials: HfCredentials, key: string): URL {
-  const path = [credentials.bucket.trim(), ...key.split("/")].map(awsEncode).join("/");
-  return new URL("https://" + credentials.namespace.trim().toLowerCase() + ".s3.hf.co/" + path);
+  const namespace = credentials.namespace.trim().replace(/^\\/+|\\/+$/g, "").toLowerCase();
+  const configuredBucket = credentials.bucket.trim().replace(/^\\/+|\\/+$/g, "");
+  // The namespace is already encoded in the endpoint hostname. Accept both
+  // `bucket-name` and Hub-style `namespace/bucket-name` configuration, but
+  // send only the bucket name as the first S3 path segment.
+  const namespacePrefix = namespace + "/";
+  const bucket = configuredBucket.toLowerCase().startsWith(namespacePrefix)
+    ? configuredBucket.slice(namespacePrefix.length)
+    : configuredBucket;
+  if (!bucket || bucket.includes("/")) throw new Error("Enter the Hugging Face bucket name, or namespace/bucket-name.");
+  const objectPath = [bucket, ...key.split("/")].map(awsEncode).join("/");
+  return new URL("https://" + namespace + ".s3.hf.co/" + objectPath);
 }
 
 /**
