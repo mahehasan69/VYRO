@@ -28,6 +28,19 @@ describe("Hugging Face S3 media adapter", () => {
     expect(request.redirect).toBe("manual");
   });
 
+  it("normalizes a Hub-style namespace/bucket ID to the S3 bucket path", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await verifyHfStorage({
+      namespace: "mahehasan69", bucket: "mahehasan69/tiazentalk-media",
+      accessKeyId: "HFAK_TEST_ACCESS", secretAccessKey: "test-secret-key",
+    });
+
+    const [request] = fetchMock.mock.calls[0] as unknown as [Request];
+    expect(new URL(request.url).pathname).toMatch(/^\\/tiazentalk-media\\/\\.tiazentalk\\/connection-check\\//);
+  });
+
   it("downloads private objects and supports byte ranges", async () => {
     const fetchMock = vi.fn(async () => new Response(new Uint8Array([4, 5]), {
       status: 206,
