@@ -6,7 +6,7 @@ export type CallConfig = { kind: CallKind; participants: string[]; callId?: stri
 export type CallRecord = { id: string; kind: CallKind; status: string; caller_username: string; caller_display_name: string };
 type PeerMap = Map<string, RTCPeerConnection>;
 
-type CallToneKind = "ringback" | "incoming";
+type CallToneKind = "calling" | "ringback" | "incoming";
 let callAudioContext: AudioContext | null = null;
 let callToneTimer: number | null = null;
 let callToneGeneration = 0;
@@ -31,12 +31,12 @@ export function startCallTone(kind: CallToneKind) {
   if (!context || context.state === "closed") return;
   if (context.state === "suspended") void context.resume().catch(() => {});
   const generation = callToneGeneration;
-  const period = kind === "ringback" ? 6000 : 3000;
-  const duration = kind === "ringback" ? 1900 : 1000;
+  const period = kind === "calling" ? 1800 : kind === "ringback" ? 6000 : 3000;
+  const duration = kind === "calling" ? 520 : kind === "ringback" ? 1900 : 1000;
   const playBurst = () => {
     if (generation !== callToneGeneration || context.state !== "running") return;
     const startAt = context.currentTime + 0.02;
-    for (const frequency of [440, 480]) {
+    for (const frequency of (kind === "calling" ? [425] : [440, 480])) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = "sine";
@@ -170,6 +170,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
     let cancelled = false;
     const start = async () => {
       try {
+        if (isInitiator) startCallTone("calling");
         let id = config.callId || "";
         if (!config.incoming) {
           const created = await callRequest("/v1/calls", token, { kind: config.kind, participants: config.participants });
@@ -189,7 +190,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
         socketUrl.searchParams.set("ticket", ticketData.ticket);
         const socket = new WebSocket(socketUrl.toString());
         socketRef.current = socket;
-        socket.onopen = () => setStatus(config.incoming ? "Waiting for the caller…" : "Calling…");
+        socket.onopen = () => { setStatus(config.incoming ? "Waiting for the caller…" : "Calling…"); if (isInitiator) startCallTone("calling"); };
         socket.onerror = () => setStatus("Signaling connection interrupted.");
         socket.onclose = () => { if (!endingRef.current) setStatus("Call connection closed."); };
         socket.onmessage = async event => {
@@ -231,6 +232,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
       } catch (error) {
         const message = error instanceof Error ? error.message : "Could not start the call.";
         setStatus(message);
+        stopCallTone();
         onErrorRef.current(message);
         const currentCallId = callIdRef.current || config.callId;
         if (currentCallId) void callRequest("/v1/calls/" + currentCallId + "/status", tokenRef.current, { status: config.incoming ? "declined" : "ended" }).catch(() => {});
