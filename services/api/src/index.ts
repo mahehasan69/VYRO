@@ -3,7 +3,7 @@ import { handleSocial } from "./social";
 import { runModerationBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
 import { handleAdmin } from "./admin";
-import { handleDiscovery } from "./discovery";
+import { handleDiscovery, runScheduledDiscovery } from "./discovery";
 
 export interface Env {
   DB: D1Database;
@@ -25,6 +25,9 @@ export interface Env {
   CISS_REVIEWER_EMAILS?: string;
   AI?: Ai;
   X_BEARER_TOKEN?: string;
+  REDDIT_CLIENT_ID?: string;
+  REDDIT_CLIENT_SECRET?: string;
+  REDDIT_USER_AGENT?: string;
   INSTAGRAM_ACCESS_TOKEN?: string;
   INSTAGRAM_USER_ID?: string;
   FACEBOOK_ACCESS_TOKEN?: string;
@@ -110,6 +113,6 @@ export default {
     return withSecurity(response, cors);
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(runModerationBatch(env, 5));
+    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runScheduledDiscovery(env)]));
   },
 };
