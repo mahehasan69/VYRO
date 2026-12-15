@@ -382,12 +382,13 @@ function ConnectedAccountsPanel(){
  const [accounts,setAccounts]=useState<Record<string,unknown>[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState("");
  const load=async()=>{setBusy(true);try{const d=await request("/v1/admin/discovery/accounts/list");setAccounts(d.accounts||[]);setError("");}catch(e){setError(e instanceof Error?e.message:"Could not load connected accounts.");}finally{setBusy(false);}};
  useEffect(()=>{void load();const params=new URLSearchParams(window.location.search);if(params.has("connection")){setMessage("Connection result: "+params.get("connection"));window.history.replaceState({},"",window.location.pathname);}},[]);
- const disconnect=async(id:string)=>{if(!window.confirm("Disconnect this platform account?"))return;try{await request("/v1/admin/discovery/accounts/disconnect",{id});setMessage("Account disconnected.");await load();}catch(e){setError(e instanceof Error?e.message:"Could not disconnect account.");}};
+ const connect=async(provider:string)=>{setError("");try{const d=await request("/v1/admin/discovery/accounts/connect",{provider});if(typeof d.authorization_url!=="string")throw new Error("The provider did not return an authorization URL.");window.location.assign(d.authorization_url);}catch(e){setError(e instanceof Error?e.message:"Could not start account authorization.");}};
+ const disconnect=async(id:string)=>{if(!window.confirm("Disconnect this platform account?"))return;try{await request("/v1/admin/discovery/accounts/disconnect",{id});setMessage("Account disconnected. Also revoke TiazenTalk from the platform's connected-app settings.");await load();}catch(e){setError(e instanceof Error?e.message:"Could not disconnect account.");}};
  const providers=[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]];
  return <section className="admin-storage-panel">
   <div className="admin-panel-heading"><div><span className="eyebrow">AUTHORIZED SOURCES</span><h2>Connected accounts</h2><p>Authorize accounts using the platform's own consent screen. Passwords and browser cookies are never collected.</p></div></div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12}}>
-   {providers.map(([id,name])=><div key={id} className="admin-discovery-item" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><b>{name}</b><a className="outline-button" href={API+"/v1/admin/discovery/accounts/connect?provider="+id}>Connect ↗</a></div>)}
+   {providers.map(([id,name])=><div key={id} className="admin-discovery-item" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><b>{name}</b><button className="outline-button" type="button" onClick={()=>void connect(id)}>Connect ↗</button></div>)}
   </div>
   {message&&<p className="admin-security-note" role="status">{message}</p>}
   {error&&<p className="profile-error-text" role="alert">{error}</p>}
