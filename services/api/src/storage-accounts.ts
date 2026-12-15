@@ -82,6 +82,37 @@ export async function handleStorageAccounts(request: Request, env: Env, url: URL
     return json({ ok: true, account: { id, provider: "huggingface", label, namespace, bucket, is_default: isDefault, connection_status: "saved_unverified" } }, 201);
   }
 
+  const editMatch = /^\/v1\/storage\/accounts\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if (editMatch && request.method === "PATCH") {
+    const accountId = editMatch[1];
+    const body = await readBody(request);
+    if (!body) return fail("INVALID_BODY", "Send valid storage account details.", 400);
+    const current = await env.DB.prepare("SELECT label,namespace,bucket FROM storage_accounts WHERE id=? AND user_id=?").bind(accountId, user.id).first<{ label: string; namespace: string; bucket: string }>();
+    if (!current) return fail("NOT_FOUND", "Storage account not found.", 404);
+    const label = typeof body.label === "string" ? body.label.trim().slice(0, 48) : current.label;
+    const namespace = typeof body.namespace === "string" ? body.namespace.trim().toLowerCase() : current.namespace;
+    const bucket = typeof body.bucket === "string" ? body.bucket.trim() : current.bucket;
+    const accessKey = typeof body.accessKeyId === "string" ? body.accessKeyId.trim() : "";
+    const secretKey = typeof body.secretAccessKey === "string" ? body.secretAccessKey.trim() : "";
+    if (!label) return fail("INVALID_LABEL", "Give this storage connection a name.", 400);
+    if (!/^[a-z0-9][a-z0-9-]{1,38}$/.test(namespace)) return fail("INVALID_NAMESPACE", "Enter a valid Hugging Face username or organization.", 400);
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{1,95}$/.test(bucket)) return fail("INVALID_BUCKET", "Enter a valid storage bucket name.", 400);
+    if ((accessKey && (accessKey.length < 8 || accessKey.length > 256)) || (secretKey && (secretKey.length < 16 || secretKey.length > 512))) return fail("INVALID_CREDENTIALS", "The S3 access key or secret is invalid.", 400);
+    const duplicate = await env.DB.prepare("SELECT id FROM storage_accounts WHERE user_id=? AND provider=? AND namespace=? AND bucket=? AND id<>?").bind(user.id, "huggingface", namespace, bucket, accountId).first<{ id: string }>();
+    if (duplicate) return fail("ACCOUNT_EXISTS", "Another connection already uses this bucket.", 409);
+    const fields = ["label=?", "namespace=?", "bucket=?", "connection_verified_at=NULL", "updated_at=datetime(?)"];
+    const values: unknown[] = [label, namespace, bucket, "now"];
+    if (accessKey || secretKey) {
+      if (!accessKey || !secretKey) return fail("INVALID_CREDENTIALS", "Enter both keys, or leave both blank to keep the saved credentials.", 400);
+      let key: CryptoKey;
+      try { key = await encryptionKey(env); } catch { return fail("STORAGE_SETUP_REQUIRED", "Storage credential encryption is not configured.", 503); }
+      const [accessCipher, secretCipher] = await Promise.all([seal(accessKey, key), seal(secretKey, key)]);
+      fields.push("access_key_ciphertext=?", "secret_key_ciphertext=?"); values.push(accessCipher, secretCipher);
+    }
+    values.push(accountId, user.id);
+    await env.DB.prepare("UPDATE storage_accounts SET " + fields.join(",") + " WHERE id=? AND user_id=?").bind(...values).run();
+    return json({ ok: true, updated: true, account: { id: accountId, label, namespace, bucket, connection_status: "saved_unverified" } });
+  }
   const testMatch = /^\/v1\/storage\/accounts\/([0-9a-f-]{36})\/test$/.exec(url.pathname);
   if (testMatch && request.method === "POST") {
     const accountId = testMatch[1];
