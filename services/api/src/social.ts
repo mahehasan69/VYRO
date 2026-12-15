@@ -466,7 +466,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       ORDER BY ${tab === "following" ? "p.published_at DESC" : tab === "trending" ? "(recent_impressions*3 + creator_followers + like_count*2 + comment_count*3) DESC,p.published_at DESC" : "(CASE WHEN EXISTS(SELECT 1 FROM follows fx WHERE fx.follower_id=? AND fx.creator_id=p.author_id) THEN 100 ELSE 0 END) + (SELECT COUNT(*) FROM user_interests ui JOIN interests i ON i.id=ui.interest_id WHERE ui.user_id=? AND (lower(p.body) LIKE '%#'||lower(i.slug)||'%' OR lower(p.body) LIKE '%'||lower(i.label)||'%'))*8 + (1.0/(1+recent_impressions))*20 + (CASE WHEN julianday(p.published_at)>julianday('now','-7 days') THEN 8 ELSE 0 END) DESC, p.published_at DESC"}
       LIMIT ?`).bind(
         me.id, me.id, me.id, me.id, me.id, me.id, me.id,
-        ...(tab === "following" ? [me.id] : [me.id, me.id]),
+        ...(tab === "following" ? [me.id] : tab === "trending" ? [] : [me.id, me.id]),
         ...(before ? [before] : []), limit
       ).all();
     const feedItems = rows.results as Record<string, unknown>[];
@@ -874,7 +874,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       FROM bookmarks b JOIN posts p ON p.id=b.post_id JOIN profiles pr ON pr.user_id=p.author_id
       WHERE b.user_id=? AND (?='' OR b.collection_name=?) AND p.status='published' AND (p.visibility='public' OR p.author_id=?)
       AND NOT EXISTS(SELECT 1 FROM blocks x WHERE (x.blocker_id=? AND x.blocked_id=p.author_id) OR (x.blocker_id=p.author_id AND x.blocked_id=?))
-      ORDER BY b.created_at DESC LIMIT 50`).bind(me.id,collection,collection,me.id,me.id,me.id,me.id).all();
+      ORDER BY b.created_at DESC LIMIT 50`).bind(me.id,collection,collection,me.id,me.id,me.id).all();
     return json({ ok: true, posts: posts.results });
   }
 
