@@ -1529,3 +1529,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .welcome-simple .welcome-footer{margin-top:5px}
 @media(max-width:760px){.welcome-simple .welcome-page{padding:0 18px}.welcome-simple .welcome-header{height:68px}.welcome-simple .welcome-brand{width:135px}.welcome-simple-hero{padding:55px 8px 30px}.welcome-simple-hero h1{font-size:clamp(43px,11vw,58px)}.welcome-simple-hero>p{font-size:13px;max-width:330px}.welcome-simple-preview{padding:0 0 28px}.welcome-simple-window{grid-template-columns:43px minmax(0,1fr);min-height:0;border-radius:12px}.welcome-simple-sidebar{gap:14px;padding:14px 0;font-size:15px}.welcome-simple-content{padding:15px 11px}.welcome-simple-tabs{gap:16px;margin-top:17px}.welcome-simple-feed{padding:10px}.welcome-simple-art{min-height:112px;padding:15px}.welcome-simple-art b{font-size:23px}.welcome-simple-art i{width:90px;height:90px}.welcome-simple-feed-actions{gap:13px;font-size:8px}.welcome-simple .welcome-footer{flex-wrap:wrap;font-size:9px}}
 @media(prefers-reduced-motion:reduce){.welcome-simple *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* Final responsive corrections for the simplified public welcome page */
+.welcome-simple{box-sizing:border-box;width:100%;padding-left:clamp(16px,5.5vw,88px);padding-right:clamp(16px,5.5vw,88px)}
+.welcome-simple *{box-sizing:border-box}
+.welcome-simple .welcome-header{width:100%;max-width:1390px}
+.welcome-simple .welcome-footer{width:100%;max-width:1390px}
+.welcome-simple-preview{width:100%}
+.welcome-simple-window{width:100%;min-width:0}
+.welcome-simple-content,.welcome-simple-feed,.welcome-simple-feed-head{min-width:0}
+.welcome-simple-feed-head>div{min-width:0}
+.welcome-simple-feed-head b,.welcome-simple-feed-head small{overflow-wrap:anywhere}
+@media(max-width:760px){
+ .welcome-simple{padding-left:18px;padding-right:18px}
+ .welcome-simple .welcome-header{height:68px}
+ .welcome-simple .welcome-header nav{gap:14px}
+ .welcome-simple .welcome-header nav a{font-size:12px}
+ .welcome-simple .welcome-header nav .welcome-join{padding:9px 12px}
+ .welcome-simple .welcome-brand{width:clamp(112px,34vw,135px)}
+ .welcome-simple-hero{padding:48px 4px 28px}
+ .welcome-simple-preview{padding-left:0;padding-right:0}
+ .welcome-simple-window{grid-template-columns:40px minmax(0,1fr)}
+ .welcome-simple-content{padding:14px 10px}
+ .welcome-simple-tabs{gap:clamp(10px,4vw,16px);font-size:9px}
+ .welcome-simple-feed-head b{font-size:9px}
+ .welcome-simple-art{min-height:105px;padding:13px}
+ .welcome-simple-art i{right:7%;width:78px;height:78px}
+ .welcome-simple-feed-actions{gap:clamp(8px,3vw,13px)}
+ .welcome-simple .welcome-footer{gap:12px}
+ .welcome-simple .welcome-footer nav{gap:14px}
+}
+@media(max-width:360px){
+ .welcome-simple .welcome-brand{width:105px}
+ .welcome-simple .welcome-header nav{gap:10px}
+ .welcome-simple .welcome-header nav .welcome-join{padding:8px 10px}
+ .welcome-simple-hero h1{font-size:41px}
+ .welcome-simple-feed{padding:8px}
+ .welcome-simple-art b{font-size:20px}
+}
