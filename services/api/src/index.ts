@@ -5,6 +5,10 @@ import { runModerationBatch } from "./moderation-bot";
 export interface Env {
   DB: D1Database;
   MEDIA?: R2Bucket;
+  HF_NAMESPACE?: string;
+  HF_BUCKET?: string;
+  HF_ACCESS_KEY_ID?: string;
+  HF_SECRET_ACCESS_KEY?: string;
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   AUTH_PEPPER?: string;
