@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
+// Call audio cues are unlocked by the first user gesture before outgoing/incoming tones play.
 import { CallingPanel, IncomingCallBanner, fetchIncomingCalls, unlockCallAudio } from "./Calling";
 import type { CallConfig, CallRecord } from "./Calling";
 
