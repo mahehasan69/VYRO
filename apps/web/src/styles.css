@@ -1252,3 +1252,51 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 :where(button,a,input,textarea,select,[role="button"]):focus-visible{outline:2px solid #55dec6;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:650px){.messages-page .conversation-compose{padding-bottom:max(10px,env(safe-area-inset-bottom))}.messages-page .direct-chat{min-height:calc(100dvh - 64px - env(safe-area-inset-bottom))}.messages-page .conversation-compose button,.messages-page .direct-chat-header button{touch-action:manipulation}}
+
+
+/* TiazenTalk login — match the existing signed-in interface palette.
+   Preserve the current auth layout, supplied logo, copy and behavior. */
+.tiazen-auth{background:#0b1217!important;color:#edf4f4!important}
+.tiazen-auth .auth-visual{background:#0b1217!important}
+.tiazen-auth-panel{background:#0b1217!important;color:#edf4f4!important}
+.tiazen-auth-card{
+  background:#111a20!important;color:#edf4f4!important;
+  border:1px solid #293a40!important;border-radius:10px!important;
+  box-shadow:0 18px 55px #0005!important;
+}
+.tiazen-auth-card .auth-heading h2{color:#edf4f4!important}
+.tiazen-auth-card .auth-heading p{color:#a1b0b4!important}
+.tiazen-auth-card label{color:#c4d0d0!important}
+.tiazen-auth-card .tiazen-welcome{color:#2bd0b5!important}
+.tiazen-auth-card input{
+  background:#0d151a!important;color:#edf4f4!important;
+  border:1px solid #304149!important;border-radius:7px!important;
+}
+.tiazen-auth-card input::placeholder{color:#788b90!important}
+.tiazen-auth-card input:focus{
+  border-color:#2bd0b5!important;box-shadow:0 0 0 3px #2bd0b51f!important;
+}
+.tiazen-auth-card .primary-button{
+  background:#2bd0b5!important;color:#082a26!important;
+  border:0!important;box-shadow:none!important;
+}
+.tiazen-auth-card .primary-button:hover{background:#48dfc6!important}
+.tiazen-auth-card .text-button,.tiazen-auth-card .inline-link{color:#55dfc7!important}
+.tiazen-create-wrap{border-color:#26363c!important}
+.tiazen-create-button{background:#1b3038!important;color:#e6f4f0!important;border:1px solid #34534e!important}
+.tiazen-create-button:hover{background:#24443f!important}
+.tiazen-auth-card .auth-legal{border-color:#26363c!important;color:#829397!important}
+.tiazen-auth-panel .panel-bottom{color:#829397!important}
+.tiazen-auth .tiazen-kicker,.tiazen-auth .tiazen-visual-footer{color:#829397!important}
+.tiazen-auth .tiazen-hero-copy h1{color:#f1f6f5!important}
+.tiazen-auth .tiazen-hero-copy>p{color:#a1b0b4!important}
+.tiazen-auth .tiazen-proof{color:#d6e2df!important}
+.tiazen-auth .tiazen-proof b,.tiazen-auth .tiazen-hero-copy h1 em{color:#2bd0b5!important}
+.tiazen-auth .tiazen-orb{border-color:#2bd0b51c!important}
+.tiazen-auth .tiazen-orb-two{border-color:#ffad2220!important}
+@media(max-width:650px){
+  .tiazen-auth{background:#0b1217!important}
+  .tiazen-auth .auth-panel{background:#0b1217!important}
+  .tiazen-auth .mobile-brand{background:transparent!important}
+  .tiazen-auth-card{background:#111a20!important}
+}
