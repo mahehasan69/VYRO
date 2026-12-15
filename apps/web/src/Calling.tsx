@@ -167,7 +167,9 @@ export function CallingPanel({ config, token, onClose, onError }: {
             window.setTimeout(() => void finish(false), 500);
           } else if (message.type === "connected") {
             selfIdRef.current = String(message.userId || "");
-            setStatus(config.incoming ? "Connected to call room" : "Ringing…");
+            if (config.incoming) setStatus("Waiting for the caller…");
+          } else if (message.type === "recipient-ringing" && isInitiator) {
+            setStatus("Ringing…");
           }
         };
       } catch (error) {
