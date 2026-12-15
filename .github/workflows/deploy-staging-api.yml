@@ -2,6 +2,12 @@ name: Deploy VYRO Staging API
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - upgrade/complete-platform-3-7-2026-12-09
+    paths:
+      - "services/api/**"
+      - ".github/workflows/deploy-staging-api.yml"
 
 concurrency:
   group: vyro-staging-api-deploy
