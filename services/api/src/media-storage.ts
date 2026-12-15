@@ -1,3 +1,4 @@
+import { AwsClient } from "aws4fetch";
 import type { Env } from "./index";
 
 const encoder = new TextEncoder();
@@ -18,28 +19,6 @@ export function hasMediaStorage(env: Env): boolean {
   return hfConfigured(env) || Boolean(env.MEDIA);
 }
 
-function hex(bytes: ArrayBuffer | Uint8Array): string {
-  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  return Array.from(view).map((value) => value.toString(16).padStart(2, "0")).join("");
-}
-
-function asArrayBuffer(value: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(value.byteLength);
-  copy.set(value);
-  return copy.buffer;
-}
-
-async function sha256(value: string | Uint8Array): Promise<string> {
-  const data = typeof value === "string" ? encoder.encode(value) : asArrayBuffer(value);
-  return hex(await crypto.subtle.digest("SHA-256", data));
-}
-
-async function hmac(key: ArrayBuffer | Uint8Array, value: string): Promise<ArrayBuffer> {
-  const rawKey = key instanceof Uint8Array ? asArrayBuffer(key) : key;
-  const imported = await crypto.subtle.importKey("raw", rawKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return crypto.subtle.sign("HMAC", imported, encoder.encode(value));
-}
-
 function awsEncode(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (character) => "%" + character.charCodeAt(0).toString(16).toUpperCase());
 }
@@ -49,35 +28,30 @@ function objectUrl(credentials: HfCredentials, key: string): URL {
   return new URL("https://" + credentials.namespace.trim().toLowerCase() + ".s3.hf.co/" + path);
 }
 
+/**
+ * Sign S3 requests with aws4fetch rather than maintaining a partial SigV4
+ * implementation. This uses the Workers-native fetch/SubtleCrypto APIs.
+ * Keep redirects manual: a redirect changes the request target and must be
+ * re-signed for the destination instead of forwarding the original signature.
+ */
 async function signedRequest(credentials: HfCredentials, method: string, key: string, body?: Uint8Array, contentType?: string, range?: string): Promise<Response> {
   const url = objectUrl(credentials, key);
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const date = amzDate.slice(0, 8);
-  const payloadHash = await sha256(body ?? new Uint8Array());
-  const headers: Record<string, string> = { "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate };
-  if (contentType) headers["content-type"] = contentType;
-  if (range) headers.Range = range;
-  const canonicalHeaderNames = [...(contentType ? ["content-type"] : []), "host", "x-amz-content-sha256", "x-amz-date"].sort();
-  // SigV4 canonical headers are newline-separated, with exactly one
-  // newline before SignedHeaders in the canonical request. Do not leave a
-  // trailing newline here: canonicalRequest.join("\n") supplies it.
-  const canonicalHeaders = canonicalHeaderNames.map((name) => {
-    const value = name === "host" ? url.host : headers[name];
-    return name + ":" + String(value).trim().replace(/\s+/g, " ");
-  }).join("\n");
-  const signedHeaders = canonicalHeaderNames.join(";");
-  const canonicalRequest = [method, url.pathname, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
-  const scope = date + "/" + REGION + "/" + SERVICE + "/aws4_request";
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256(canonicalRequest)].join("\n");
-  const dateKey = await hmac(encoder.encode("AWS4" + credentials.secretAccessKey), date);
-  const regionKey = await hmac(dateKey, REGION);
-  const serviceKey = await hmac(regionKey, SERVICE);
-  const signingKey = await hmac(serviceKey, "aws4_request");
-  const signature = hex(await hmac(signingKey, stringToSign));
-  headers.Authorization = "AWS4-HMAC-SHA256 Credential=" + credentials.accessKeyId + "/" + scope +
-    ", SignedHeaders=" + signedHeaders + ", Signature=" + signature;
-  return fetch(url.toString(), { method, headers, ...(body ? { body: body as unknown as BodyInit } : {}), redirect: "follow" });
+  const headers = new Headers();
+  if (contentType) headers.set("content-type", contentType);
+  if (range) headers.set("range", range);
+  const client = new AwsClient({
+    accessKeyId: credentials.accessKeyId,
+    secretAccessKey: credentials.secretAccessKey,
+    service: SERVICE,
+    region: REGION,
+    retries: 0,
+  });
+  return client.fetch(url, {
+    method,
+    headers,
+    ...(body ? { body: body as unknown as BodyInit } : {}),
+    redirect: "manual",
+  });
 }
 
 function legacyCredentials(env: Env): HfCredentials {
