@@ -45,8 +45,9 @@ async function sessionUser(req: Request, env: Env) {
   return u && env.ADMIN_EMAIL && u.email.toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase() ? u : null;
 }
 function callbackUrl(request: Request) { return new URL("/v1/admin/discovery/accounts/callback", request.url).toString(); }
-function adminReturn(env: Env, request: Request, result: string) {
-  return Response.redirect(new URL("/admin/discovery?connection=" + encodeURIComponent(result), env.PUBLIC_APP_URL || request.url).toString(), 302);
+function adminReturn(env: Env, request: Request, result: string, returnOrigin?: string) {
+  const base = returnOrigin && /^https:\/\//i.test(returnOrigin) ? returnOrigin : (env.PUBLIC_APP_URL || request.url);
+  return Response.redirect(new URL("/admin/discovery?connection=" + encodeURIComponent(result), base).toString(), 302);
 }
 function decodeTokenPayload(raw: Record<string, unknown>) {
   return raw.data && typeof raw.data === "object" ? raw.data as Record<string, unknown> : raw;
@@ -78,8 +79,8 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     const state = random(32), verifier = config.pkce ? random(48) : "";
     const challenge = config.pkce ? b64(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier)))) : "";
     const redirect = callbackUrl(req);
-    await env.DB.prepare("INSERT INTO discovery_oauth_states(state_hash,owner_user_id,provider,code_verifier,redirect_uri,expires_at) VALUES(?,?,?,?,?,datetime('now','+10 minutes'))")
-      .bind(await hash(state), user.id, provider, verifier, redirect).run();
+    await env.DB.prepare("INSERT INTO discovery_oauth_states(state_hash,owner_user_id,provider,code_verifier,redirect_uri,expires_at,return_origin) VALUES(?,?,?,?,?,datetime('now','+10 minutes'),?)")
+      .bind(await hash(state), user.id, provider, verifier, redirect, origin).run();
 
     const target = new URL(config.authorize);
     target.searchParams.set("response_type", "code");
@@ -96,8 +97,8 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
   if (path === "/v1/admin/discovery/accounts/callback" && req.method === "GET") {
     const state = url.searchParams.get("state") ?? "", code = url.searchParams.get("code") ?? "";
     if (!state || !code) return adminReturn(env, req, "cancelled");
-    const record = await env.DB.prepare("SELECT state_hash,owner_user_id,provider,code_verifier,redirect_uri FROM discovery_oauth_states WHERE state_hash=? AND expires_at>datetime('now')")
-      .bind(await hash(state)).first<{ state_hash: string; owner_user_id: string; provider: Provider; code_verifier: string | null; redirect_uri: string }>();
+    const record = await env.DB.prepare("SELECT state_hash,owner_user_id,provider,code_verifier,redirect_uri,return_origin FROM discovery_oauth_states WHERE state_hash=? AND expires_at>datetime('now')")
+      .bind(await hash(state)).first<{ state_hash: string; owner_user_id: string; provider: Provider; code_verifier: string | null; redirect_uri: string; return_origin: string }>();
     if (!record) return adminReturn(env, req, "invalid_state");
     await env.DB.prepare("DELETE FROM discovery_oauth_states WHERE state_hash=?").bind(record.state_hash).run();
     const config = providerConfig(record.provider, env);
@@ -120,11 +121,11 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
       if (record.provider === "tiktok") { body.set("client_key", config.clientId!); body.set("client_secret", config.clientSecret!); }
       response = await fetch(config.token, { method: "POST", headers, body, signal: AbortSignal.timeout(15000) });
     }
-    if (!response.ok) return adminReturn(env, req, "token_exchange_failed");
+    if (!response.ok) return adminReturn(env, req, "token_exchange_failed", record.return_origin);
     const rawPayload = await response.json() as Record<string, unknown>;
     const payload = decodeTokenPayload(rawPayload);
     const access = String(payload.access_token ?? "");
-    if (!access) return adminReturn(env, req, "missing_token");
+    if (!access) return adminReturn(env, req, "missing_token", record.return_origin);
 
     const encryptedAccess = await seal(env, access);
     const encryptedRefresh = typeof payload.refresh_token === "string" ? await seal(env, payload.refresh_token) : null;
@@ -133,7 +134,7 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     const expires = Number(payload.expires_in ?? 0);
     await env.DB.prepare("INSERT INTO discovery_provider_accounts(id,owner_user_id,provider,provider_user_id,account_label,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status) VALUES(?,?,?,?,?,?,?,?,?,'connected') ON CONFLICT(owner_user_id,provider,provider_user_id) DO UPDATE SET account_label=excluded.account_label,access_token_ciphertext=excluded.access_token_ciphertext,refresh_token_ciphertext=excluded.refresh_token_ciphertext,token_expires_at=excluded.token_expires_at,scopes=excluded.scopes,status='connected',updated_at=datetime('now')")
       .bind(crypto.randomUUID(), record.owner_user_id, record.provider, providerId || null, label, encryptedAccess, encryptedRefresh, expires ? new Date(Date.now() + expires * 1000).toISOString() : null, String(payload.scope ?? config.scope)).run();
-    return adminReturn(env, req, "connected");
+    return adminReturn(env, req, "connected", record.return_origin);
   }
 
   if (path === "/v1/admin/discovery/accounts/disconnect" && req.method === "POST") {
