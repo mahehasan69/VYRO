@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/index";
-import { deleteMedia, getMedia, headMedia, putMedia } from "../src/media-storage";
+import { deleteMedia, getMedia, headMedia, putMedia, verifyHfStorage } from "../src/media-storage";
 
 const env = {
   HF_NAMESPACE: "tiazentalk-test",
@@ -61,3 +61,34 @@ describe("Hugging Face S3 media adapter", () => {
     await expect(getMedia(env, "hf:posts/missing")).resolves.toBeNull();
   });
 });
+
+
+  it("verifies write/read access with a temporary object and removes only that object", async () => {
+    const objects = new Map<string, string>();
+    const calls: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+      calls.push({ url, method });
+      if (method === "PUT") {
+        objects.set(url, new TextDecoder().decode(init?.body as Uint8Array));
+        return new Response(null, { status: 200 });
+      }
+      if (method === "GET") return new Response(objects.get(url) ?? null, { status: objects.has(url) ? 200 : 404 });
+      if (method === "DELETE") { objects.delete(url); return new Response(null, { status: 204 }); }
+      return new Response(null, { status: 405 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await verifyHfStorage({
+      namespace: "tiazentalk-test", bucket: "media",
+      accessKeyId: "HFAK_TEST_ACCESS", secretAccessKey: "test-secret-key",
+    });
+
+    expect(result).toEqual({ write: true, read: true, cleanup: true });
+    expect(calls.map((call) => call.method)).toEqual(["PUT", "GET", "DELETE"]);
+    expect(calls[0].url).toContain("/media/.tiazentalk/connection-check/");
+    expect(calls[0].url).toBe(calls[1].url);
+    expect(calls[1].url).toBe(calls[2].url);
+    expect(objects.size).toBe(0);
+  });
