@@ -4,6 +4,8 @@ const encoder = new TextEncoder();
 const REGION = "us-east-1";
 const SERVICE = "s3";
 const HF_PREFIX = "hf:";
+const HF_ACCOUNT_PREFIX = "hfa:";
+type HfCredentials = { namespace: string; bucket: string; accessKeyId: string; secretAccessKey: string };
 
 type MediaObject = {
   body: ReadableStream<Uint8Array>;
@@ -81,12 +83,12 @@ async function signedRequest(env: Env, method: string, key: string, body?: Uint8
   const scope = date + "/" + REGION + "/" + SERVICE + "/aws4_request";
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256(canonicalRequest)].join("\n");
 
-  const dateKey = await hmac(encoder.encode("AWS4" + env.HF_SECRET_ACCESS_KEY!), date);
+  const dateKey = await hmac(encoder.encode("AWS4" + credentials.secretAccessKey), date);
   const regionKey = await hmac(dateKey, REGION);
   const serviceKey = await hmac(regionKey, SERVICE);
   const signingKey = await hmac(serviceKey, "aws4_request");
   const signature = hex(await hmac(signingKey, stringToSign));
-  headers.Authorization = "AWS4-HMAC-SHA256 Credential=" + env.HF_ACCESS_KEY_ID + "/" + scope +
+  headers.Authorization = "AWS4-HMAC-SHA256 Credential=" + credentials.accessKeyId + "/" + scope +
     ", SignedHeaders=" + signedHeaders + ", Signature=" + signature;
 
   return fetch(url.toString(), {
