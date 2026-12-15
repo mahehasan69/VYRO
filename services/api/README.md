@@ -81,7 +81,7 @@ Before enabling this in production, run the adapter tests and verify one image u
 
 ## Multi-account storage manager
 
-The signed-in profile includes a **Storage accounts** panel. Users can save multiple Hugging Face bucket connections, choose one default connection, and disconnect an unused connection. Account labels, namespace and bucket metadata are returned to the browser; S3 secrets are never returned.
+The storage manager is available only from the private administrator page at `/admin/storage`. The profile no longer exposes storage credential entry. Account labels, namespace and bucket metadata are returned to the signed-in owner; S3 secrets are never returned.
 
 Before enabling the API, configure the platform-only encryption secret:
 
@@ -91,3 +91,22 @@ npx wrangler secret put STORAGE_CREDENTIALS_KEY
 ```
 
 The value must decode to exactly 32 random bytes. It is used with AES-256-GCM to encrypt each account's S3 access key and secret before storing them in D1. Do not reuse a Hugging Face token as this encryption key. Apply migration `0016_storage_accounts.sql` before deploying. Newly added credentials are marked as saved but unverified until a real S3 connection test succeeds. Only connect accounts with the owner's explicit permission; never request or store account passwords.
+
+
+## Private administrator page
+
+The `/admin/storage` page is protected by a server-side identity check. Configure the single authorized administrator email as a Cloudflare Worker secret; do not put it in frontend variables or commit it:
+
+```sh
+npx wrangler secret put ADMIN_EMAIL
+```
+
+Enter the exact email address on the administrator's TiazenTalk account. The API compares it against the authenticated, active session's database email on every access check. A hidden URL or client-side flag does not grant access; non-admin users receive HTTP 403. If the secret is absent, access fails closed with HTTP 503. The page manages only the signed-in administrator's own storage connections; it does not expose other users' credentials or account records.
+
+For staging, run the command with the staging Wrangler configuration:
+
+```sh
+npx wrangler secret put ADMIN_EMAIL --config wrangler.staging.toml
+```
+
+Never share the email secret, S3 keys, or encryption key in chat or source control.
