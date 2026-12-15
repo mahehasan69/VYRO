@@ -1568,3 +1568,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  .welcome-simple-feed{padding:8px}
  .welcome-simple-art b{font-size:20px}
 }
+
+/* Explore: community posts and creator recommendations in one flow */
+.discovery-community-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:30px 0 14px}
+.discovery-community-heading h3{margin:5px 0 0}
+.discovery-post-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.discovery-post-card{min-width:0;padding:16px;border:1px solid var(--line,rgba(150,190,180,.15));border-radius:15px;background:var(--surface,rgba(16,29,34,.72));overflow:hidden}
+.discovery-post-author{display:flex;align-items:center;gap:10px}
+.discovery-post-author .post-author-button{display:grid;text-align:left;gap:3px}
+.discovery-post-author .post-author-button b{font-size:13px}
+.discovery-post-author .post-author-button small{font-size:11px;color:var(--muted,#8da29d)}
+.discovery-post-body{margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text,#e8f0ed);font-size:13px;line-height:1.65}
+.discovery-post-card .post-image-button,.discovery-post-card .post-media-item{display:block;width:100%;max-height:260px;overflow:hidden;border-radius:10px}
+.discovery-post-actions{display:flex;align-items:center;gap:17px;margin-top:13px;padding-top:11px;border-top:1px solid var(--line,rgba(150,190,180,.12))}
+.discovery-post-actions button{border:0;background:none;color:var(--muted,#9aada7);font-size:12px;cursor:pointer}
+.discovery-post-actions button.action-on{color:var(--accent,#73dfc5)}
+@media(max-width:680px){.discovery-post-grid{grid-template-columns:minmax(0,1fr)}.discovery-post-card{padding:14px}.discovery-community-heading{margin-top:24px}}
