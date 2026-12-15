@@ -7,7 +7,7 @@ const SERVICE = "s3";
 const HF_PREFIX = "hf:";
 const HF_ACCOUNT_PREFIX = "hfa:";
 
-export type HfCredentials = { namespace: string; bucket: string; accessKeyId: string; secretAccessKey: string };
+export type HfCredentials = { namespace: string; endpointUrl?: string; bucket: string; accessKeyId: string; secretAccessKey: string };
 type MediaObject = { body: ReadableStream<Uint8Array>; size: number; httpEtag: string };
 type MediaHead = { size: number; httpEtag: string };
 
@@ -35,7 +35,11 @@ function objectUrl(credentials: HfCredentials, key: string): URL {
     : configuredBucket;
   if (!bucket || bucket.includes("/")) throw new Error("Enter the Hugging Face bucket name, or namespace/bucket-name.");
   const objectPath = [bucket, ...key.split("/")].map(awsEncode).join("/");
-  return new URL("https://" + namespace + ".s3.hf.co/" + objectPath);
+  const endpoint = new URL(credentials.endpointUrl || ("https://" + namespace + ".s3.hf.co"));
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.pathname !== "/" || endpoint.search || endpoint.hash) {
+    throw new Error("Enter a valid HTTPS S3 endpoint URL without a path, query, or credentials.");
+  }
+  return new URL(endpoint.origin + "/" + objectPath);
 }
 
 /**
@@ -66,12 +70,12 @@ async function signedRequest(credentials: HfCredentials, method: string, key: st
 
 function legacyCredentials(env: Env): HfCredentials {
   if (!hfConfigured(env)) throw new Error("Hugging Face Storage Buckets are not configured.");
-  return { namespace: env.HF_NAMESPACE!, bucket: env.HF_BUCKET!, accessKeyId: env.HF_ACCESS_KEY_ID!, secretAccessKey: env.HF_SECRET_ACCESS_KEY! };
+  return { namespace: env.HF_NAMESPACE!, endpointUrl: "https://" + env.HF_NAMESPACE!.trim().toLowerCase() + ".s3.hf.co", bucket: env.HF_BUCKET!, accessKeyId: env.HF_ACCESS_KEY_ID!, secretAccessKey: env.HF_SECRET_ACCESS_KEY! };
 }
 
 async function accountCredentials(env: Env, accountId: string): Promise<HfCredentials> {
-  const row = await env.DB.prepare("SELECT namespace,bucket,access_key_ciphertext,secret_key_ciphertext FROM storage_accounts WHERE id=?")
-    .bind(accountId).first<{ namespace: string; bucket: string; access_key_ciphertext: string; secret_key_ciphertext: string }>();
+  const row = await env.DB.prepare("SELECT namespace,endpoint_url,bucket,access_key_ciphertext,secret_key_ciphertext FROM storage_accounts WHERE id=?")
+    .bind(accountId).first<{ namespace: string; endpoint_url: string; bucket: string; access_key_ciphertext: string; secret_key_ciphertext: string }>();
   if (!row || !env.STORAGE_CREDENTIALS_KEY) throw new Error("The linked storage account is unavailable.");
   const rawKey = Uint8Array.from(atob(env.STORAGE_CREDENTIALS_KEY), (c) => c.charCodeAt(0));
   if (rawKey.byteLength !== 32) throw new Error("Storage credential encryption is not configured correctly.");
@@ -83,7 +87,7 @@ async function accountCredentials(env: Env, accountId: string): Promise<HfCreden
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data));
   };
   const [accessKeyId, secretAccessKey] = await Promise.all([open(row.access_key_ciphertext), open(row.secret_key_ciphertext)]);
-  return { namespace: row.namespace, bucket: row.bucket, accessKeyId, secretAccessKey };
+  return { namespace: row.namespace, endpointUrl: row.endpoint_url, bucket: row.bucket, accessKeyId, secretAccessKey };
 }
 
 function parseAccountKey(key: string): { accountId: string; objectKey: string } | null {
