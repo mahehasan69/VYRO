@@ -1372,3 +1372,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .network-app .messages-page .messages-back-button,
   .network-app.shorts-mode .shorts-heading .shorts-exit-button{width:38px!important;min-width:38px!important;flex-basis:38px!important;height:38px!important}
 }
+
+
+/* Unread direct-message indicator */
+.nav-item{position:relative}
+.messages-unread-dot{display:inline-block;flex:0 0 8px;width:8px;height:8px;margin-left:auto;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--surface, #111a20)}
