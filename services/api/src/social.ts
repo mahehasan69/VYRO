@@ -213,7 +213,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
 
 
   if (url.pathname === "/v1/profile/me" && method === "GET") {
-    const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable,
+    const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.cover_theme,p.discoverable,
       (SELECT COUNT(*) FROM follows f WHERE f.creator_id=p.user_id) AS followers,
       (SELECT COUNT(*) FROM follows f WHERE f.follower_id=p.user_id) AS following,
       (SELECT COUNT(*) FROM posts x WHERE x.author_id=p.user_id AND x.status='published') AS posts
@@ -224,9 +224,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
 
   if (url.pathname === "/v1/profile/me" && method === "PATCH") {
     const b = await body(req); if (!b) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
-    const display = text(b.displayName, 60), bio = text(b.bio, 280);
+    const display = text(b.displayName, 60), bio = text(b.bio, 280), coverTheme = text(b.coverTheme, 16);
     if (!display) return fail("INVALID_INPUT", "Display name is required.", 400);
-    await env.DB.prepare("UPDATE profiles SET display_name=?,bio=?,updated_at=datetime('now') WHERE user_id=?").bind(display, bio, me.id).run();
+    if (coverTheme && !["aurora","ocean","ember","forest","midnight"].includes(coverTheme)) return fail("INVALID_INPUT","Choose a valid profile cover theme.",400);
+    await env.DB.prepare("UPDATE profiles SET display_name=?,bio=?,cover_theme=COALESCE(NULLIF(?,''),cover_theme),updated_at=datetime('now') WHERE user_id=?").bind(display, bio, coverTheme, me.id).run();
     return json({ ok: true, message: "Profile updated." });
   }
 
@@ -443,9 +444,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/feed" && method === "GET") {
-    const limit = params(url), tab = url.searchParams.get("tab") === "following" ? "following" : "for-you";
+    const limit = params(url), requestedTab=url.searchParams.get("tab"), tab=requestedTab==="following"?"following":requestedTab==="trending"?"trending":"for-you";
     const before = text(url.searchParams.get("before"), 64);
-    const followClause = tab === "following" ? "AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id)" : "";
+    const followClause = tab === "following" ? "AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.creator_id=p.author_id)" : tab === "trending" ? "AND julianday(p.published_at)>julianday('now','-30 days')" : "";
     const rows = await env.DB.prepare(`SELECT p.id,p.body,p.post_type,p.visibility,p.published_at,p.author_id,
       pr.username,pr.display_name,pr.avatar_asset_id,(SELECT json_group_array(json_object('id',m.id,'type',m.media_type,'mime_type',m.mime_type,'thumbnail_url',CASE WHEN m.thumbnail_object_key IS NOT NULL THEN '/v1/media/'||m.id||'/thumbnail' ELSE NULL END,'url','/v1/media/'||m.id)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
@@ -462,7 +463,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       AND (p.visibility='public' OR (p.visibility='followers' AND EXISTS(SELECT 1 FROM follows f3 WHERE f3.follower_id=? AND f3.creator_id=p.author_id)))
       AND NOT EXISTS(SELECT 1 FROM user_feedback uf WHERE uf.user_id=? AND uf.post_id=p.id AND uf.feedback_type IN ('hide','not_interested'))
       ${followClause} ${before ? "AND p.published_at < ?" : ""}
-      ORDER BY ${tab === "following" ? "p.published_at DESC" : "(CASE WHEN EXISTS(SELECT 1 FROM follows fx WHERE fx.follower_id=? AND fx.creator_id=p.author_id) THEN 100 ELSE 0 END) + (SELECT COUNT(*) FROM user_interests ui JOIN interests i ON i.id=ui.interest_id WHERE ui.user_id=? AND (lower(p.body) LIKE '%#'||lower(i.slug)||'%' OR lower(p.body) LIKE '%'||lower(i.label)||'%'))*8 + (1.0/(1+recent_impressions))*20 + (CASE WHEN julianday(p.published_at)>julianday('now','-7 days') THEN 8 ELSE 0 END) DESC, p.published_at DESC"}
+      ORDER BY ${tab === "following" ? "p.published_at DESC" : tab === "trending" ? "(recent_impressions*3 + creator_followers + like_count*2 + comment_count*3) DESC,p.published_at DESC" : "(CASE WHEN EXISTS(SELECT 1 FROM follows fx WHERE fx.follower_id=? AND fx.creator_id=p.author_id) THEN 100 ELSE 0 END) + (SELECT COUNT(*) FROM user_interests ui JOIN interests i ON i.id=ui.interest_id WHERE ui.user_id=? AND (lower(p.body) LIKE '%#'||lower(i.slug)||'%' OR lower(p.body) LIKE '%'||lower(i.label)||'%'))*8 + (1.0/(1+recent_impressions))*20 + (CASE WHEN julianday(p.published_at)>julianday('now','-7 days') THEN 8 ELSE 0 END) DESC, p.published_at DESC"}
       LIMIT ?`).bind(
         me.id, me.id, me.id, me.id, me.id, me.id, me.id,
         ...(tab === "following" ? [me.id] : [me.id, me.id]),
@@ -586,8 +587,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return json({ ok: true, liked: false });
     }
     if (action === "bookmark" && method === "POST") {
-      await env.DB.prepare("INSERT OR IGNORE INTO bookmarks(user_id,post_id) VALUES(?,?)").bind(me.id, postId).run();
-      return json({ ok: true, bookmarked: true });
+      const b=await body(req),collection=text(b?.collection,32)||"Saved";
+      await env.DB.prepare("INSERT INTO bookmarks(user_id,post_id,collection_name) VALUES(?,?,?) ON CONFLICT(user_id,post_id) DO UPDATE SET collection_name=excluded.collection_name").bind(me.id,postId,collection).run();
+      return json({ ok: true, bookmarked: true, collection });
     }
     if (action === "bookmark" && method === "DELETE") {
       await env.DB.prepare("DELETE FROM bookmarks WHERE user_id=? AND post_id=?").bind(me.id, postId).run();
@@ -718,9 +720,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       CASE WHEN c.user_a=? THEN pb.avatar_asset_id ELSE pa.avatar_asset_id END AS avatar_asset_id,
       (SELECT CASE WHEN dm.body LIKE '[call-event:%' THEN substr(dm.body,instr(dm.body,'] ')+2) ELSE dm.body END FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message,
       (SELECT dm.created_at FROM direct_messages dm WHERE dm.conversation_id=c.id ORDER BY dm.created_at DESC LIMIT 1) AS last_message_at,
-      (SELECT COUNT(*) FROM direct_messages dm WHERE dm.conversation_id=c.id AND dm.sender_id<>? AND dm.read_at IS NULL) AS unread_count
+      (SELECT COUNT(*) FROM direct_messages dm WHERE dm.conversation_id=c.id AND dm.sender_id<>? AND dm.read_at IS NULL) AS unread_count,
+      EXISTS(SELECT 1 FROM conversation_pins cp WHERE cp.user_id=? AND cp.conversation_id=c.id) AS is_pinned
       FROM conversations c JOIN profiles pa ON pa.user_id=c.user_a JOIN profiles pb ON pb.user_id=c.user_b
-      WHERE (c.user_a=? OR c.user_b=?) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id=? AND b.blocked_id=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocked_id=? AND b.blocker_id=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END) ORDER BY c.updated_at DESC LIMIT 100`).bind(me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id).all();
+      WHERE (c.user_a=? OR c.user_b=?) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id=? AND b.blocked_id=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocked_id=? AND b.blocker_id=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END) ORDER BY is_pinned DESC,c.updated_at DESC LIMIT 100`).bind(me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id).all();
     return json({ok:true,conversations:rows.results});
   }
   if (url.pathname === "/v1/conversations" && method === "POST") {
@@ -736,7 +739,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE user_a=? AND user_b=?").bind(userA,userB).first<{id:string}>();
     return json({ok:true,conversation_id:conversation?.id},201);
   }
-  const conversationMatch = /^\/v1\/conversations\/([0-9a-f-]{36})(?:\/(messages|read|presence|typing))?$/.exec(url.pathname);
+  const conversationMatch = /^\/v1\/conversations\/([0-9a-f-]{36})(?:\/(messages|read|presence|typing|pin))?$/.exec(url.pathname);
   if (conversationMatch) {
     const conversationId = conversationMatch[1], action = conversationMatch[2] || "";
     const conversation = await env.DB.prepare("SELECT id,user_a,user_b FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(conversationId,me.id,me.id).first<{id:string;user_a:string;user_b:string}>();
@@ -744,6 +747,11 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const otherId = conversation.user_a===me.id ? conversation.user_b : conversation.user_a;
     const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)").bind(me.id,otherId,otherId,me.id).first();
     if (blocked) return fail("NOT_FOUND","Conversation not found.",404);
+    if (action==="pin" && (method==="POST" || method==="DELETE")) {
+      if(method==="POST") await env.DB.prepare("INSERT OR IGNORE INTO conversation_pins(user_id,conversation_id) VALUES(?,?)").bind(me.id,conversationId).run();
+      else await env.DB.prepare("DELETE FROM conversation_pins WHERE user_id=? AND conversation_id=?").bind(me.id,conversationId).run();
+      return json({ok:true,pinned:method==="POST"});
+    }
     if (action==="presence" && method==="GET") {
       const [presence,typing] = await Promise.all([
         env.DB.prepare("SELECT last_seen_at FROM user_presence WHERE user_id=?").bind(otherId).first<{last_seen_at:string}>(),
@@ -828,7 +836,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (!target || (!target.discoverable && target.user_id !== me.id)) return fail("NOT_FOUND", "Creator not found.", 404);
     const relation = await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)) AS blocked,EXISTS(SELECT 1 FROM follows WHERE follower_id=? AND creator_id=?) AS is_following").bind(me.id,target.user_id,target.user_id,me.id,me.id,target.user_id).first<{blocked:number;is_following:number}>();
     if (relation?.blocked && target.user_id !== me.id) return fail("NOT_FOUND", "Creator not found.", 404);
-    const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.discoverable,
+    const profile = await env.DB.prepare(`SELECT p.username,p.display_name,p.bio,p.avatar_asset_id,p.cover_theme,p.discoverable,
       (SELECT COUNT(*) FROM follows f WHERE f.creator_id=p.user_id) AS followers,
       (SELECT COUNT(*) FROM follows f WHERE f.follower_id=p.user_id) AS following,
       (SELECT COUNT(*) FROM posts x WHERE x.author_id=p.user_id AND x.status='published' AND x.visibility='public') AS posts
@@ -860,12 +868,13 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (url.pathname === "/v1/bookmarks" && method === "GET") {
-    const posts = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,p.author_id,pr.username,pr.display_name,
+    const collection=text(url.searchParams.get("collection"),32);
+    const posts = await env.DB.prepare(`SELECT p.id,p.body,p.published_at,p.author_id,b.collection_name,pr.username,pr.display_name,
       (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count
       FROM bookmarks b JOIN posts p ON p.id=b.post_id JOIN profiles pr ON pr.user_id=p.author_id
-      WHERE b.user_id=? AND p.status='published' AND (p.visibility='public' OR p.author_id=?)
+      WHERE b.user_id=? AND (?='' OR b.collection_name=?) AND p.status='published' AND (p.visibility='public' OR p.author_id=?)
       AND NOT EXISTS(SELECT 1 FROM blocks x WHERE (x.blocker_id=? AND x.blocked_id=p.author_id) OR (x.blocker_id=p.author_id AND x.blocked_id=?))
-      ORDER BY b.created_at DESC LIMIT 50`).bind(me.id,me.id,me.id,me.id).all();
+      ORDER BY b.created_at DESC LIMIT 50`).bind(me.id,collection,collection,me.id,me.id,me.id,me.id).all();
     return json({ ok: true, posts: posts.results });
   }
 
