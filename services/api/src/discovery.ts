@@ -67,11 +67,26 @@ async function persistItems(env:Env, items:Item[]) {
   }
   return {added,duplicates,manual,analyzed};
 }
-async function redditSearch(query:string,limit:number):Promise<Item[]> {
-  const url=new URL("https://www.reddit.com/search.json");
+async function redditAccessToken(env:Env):Promise<string> {
+  if(!env.REDDIT_CLIENT_ID||!env.REDDIT_CLIENT_SECRET)throw new Error("credentials_required");
+  const credentials=btoa(env.REDDIT_CLIENT_ID+":"+env.REDDIT_CLIENT_SECRET);
+  const response=await fetch("https://www.reddit.com/api/v1/access_token",{
+    method:"POST",
+    headers:{"Authorization":"Basic "+credentials,"Content-Type":"application/x-www-form-urlencoded","User-Agent":env.REDDIT_USER_AGENT||"TiazenTalkDiscovery/1.0"},
+    body:"grant_type=client_credentials",
+    signal:AbortSignal.timeout(12000)
+  });
+  if(!response.ok)throw new Error("Reddit OAuth token request failed (HTTP "+response.status+"). Check app credentials and Reddit API access.");
+  const data=await response.json() as {access_token?:string};
+  if(!data.access_token)throw new Error("Reddit OAuth returned no access token.");
+  return data.access_token;
+}
+async function redditSearch(query:string,limit:number,env:Env):Promise<Item[]> {
+  const token=await redditAccessToken(env);
+  const url=new URL("https://oauth.reddit.com/search");
   url.searchParams.set("q",query);url.searchParams.set("sort","new");url.searchParams.set("limit",String(limit));url.searchParams.set("type","link");
-  const response=await fetch(url,{headers:{"User-Agent":"TiazenTalkDiscovery/1.0 (public content discovery)"}});
-  if(!response.ok)throw new Error("Reddit public search returned HTTP "+response.status);
+  const response=await fetch(url,{headers:{"Authorization":"Bearer "+token,"User-Agent":env.REDDIT_USER_AGENT||"TiazenTalkDiscovery/1.0"},signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error("Reddit OAuth search returned HTTP "+response.status+". Check app type, scopes and API access.");
   const data=await response.json() as {data?:{children?:Array<{data?:Record<string,unknown>}>}};
   return (data.data?.children??[]).flatMap(child=>{
     const p=child.data??{};const permalink=String(p.permalink??"");if(!permalink)return[];
@@ -103,7 +118,7 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
     {id:"facebook",name:"Facebook",status:env.FACEBOOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized public Page content; not unrestricted global search"},
     {id:"tiktok",name:"TikTok",status:env.TIKTOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized API scope; public discovery depends on approved API access"},
     {id:"x",name:"X",status:env.X_BEARER_TOKEN?"configured":"credentials_required",mode:"Recent public-post search API"},
-    {id:"reddit",name:"Reddit",status:"public_search",mode:"Public Reddit search endpoint; subject to Reddit rate limits and terms"}
+    {id:"reddit",name:"Reddit",status:env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET?"configured":"credentials_required",mode:"OAuth app-only public search; subject to Reddit API approval, rate limits and terms"}
   ]});
   if(path==="/v1/admin/discovery/queue"&&request.method==="GET"){
     const status=url.searchParams.get("status")??"manual_review";
@@ -138,7 +153,7 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
   await Promise.all(selected.map(async platform=>{
     try{
       let items:Item[]=[];
-      if(platform==="reddit")items=await redditSearch(query,limit);
+      if(platform==="reddit")items=await redditSearch(query,limit,env);
       else if(platform==="x"&&env.X_BEARER_TOKEN)items=await xSearch(query,limit,env.X_BEARER_TOKEN);
       else if(platform==="x")providers.x="credentials_required";
       else providers[platform]=platform==="instagram"?"requires authorized Instagram professional-account API access":platform==="facebook"?"requires authorized Page access; unrestricted public search is unavailable":"requires approved TikTok API access for discovery";
@@ -148,4 +163,55 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
   results.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
   const pipeline=await persistItems(env,results.slice(0,40));
   return json({ok:true,query,results:results.slice(0,40),pipeline,providers,notice:"New source records are deduplicated and AI-triaged. Uncertain analysis goes to manual review. No third-party media is downloaded or republished without documented reuse rights."});
+}
+
+
+/**
+ * One category is scanned per cron tick to keep requests bounded. The source cursor
+ * is stored in D1, so a Worker restart does not reset category rotation.
+ */
+export async function runScheduledDiscovery(env:Env):Promise<void> {
+  const source=await env.DB.prepare(
+    "SELECT s.id,s.category,s.query FROM discovery_scan_sources s WHERE s.enabled=1 ORDER BY s.id LIMIT 1 OFFSET (SELECT next_index % MAX(1,(SELECT COUNT(*) FROM discovery_scan_sources WHERE enabled=1)) FROM discovery_scan_state WHERE id=1)"
+  ).first<{id:string;category:string;query:string}>();
+  if(!source) return;
+  await env.DB.prepare(
+    "UPDATE discovery_scan_state SET next_index=next_index+1 WHERE id=1"
+  ).run();
+  const providers:Record<string,string>={};
+  let fetched=0;
+  try {
+    if(env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET) {
+      const items=await redditSearch(source.query,10,env);
+      const saved=await persistItems(env,items);
+      fetched+=items.length;
+      providers.reddit="ok";
+      await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=NULL WHERE id=?").bind(source.id).run();
+      await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_result=? ,last_error=NULL WHERE id=1")
+        .bind(JSON.stringify({category:source.category,source:"reddit",fetched,...saved})).run();
+    } else {
+      providers.reddit="credentials_required";
+    }
+    if(env.X_BEARER_TOKEN) {
+      try {
+        const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
+        const saved=await persistItems(env,items);
+        fetched+=items.length;
+        providers.x="ok";
+        await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=NULL WHERE id=?").bind(source.id).run();
+        await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_result=? WHERE id=1")
+          .bind(JSON.stringify({category:source.category,source:"x",fetched,...saved})).run();
+      } catch(error) {
+        providers.x=error instanceof Error?error.message:"provider_error";
+      }
+    } else providers.x="credentials_required";
+    if(!env.REDDIT_CLIENT_ID&&!env.X_BEARER_TOKEN) {
+      await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_result=?,last_error=NULL WHERE id=1")
+        .bind(JSON.stringify({category:source.category,fetched:0,providers})).run();
+    }
+  } catch(error) {
+    const message=error instanceof Error?error.message:"scheduled_discovery_failed";
+    await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=? WHERE id=?").bind(message.slice(0,300),source.id).run();
+    await env.DB.prepare("UPDATE discovery_scan_state SET last_run_at=datetime('now'),last_error=? WHERE id=1").bind(message.slice(0,300)).run();
+  }
 }
