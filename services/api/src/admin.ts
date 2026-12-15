@@ -6,7 +6,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 const digest = async (value: string) => {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(value)));
-  return btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 };
 
 export async function handleAdmin(request: Request, env: Env, url: URL): Promise<Response | null> {
