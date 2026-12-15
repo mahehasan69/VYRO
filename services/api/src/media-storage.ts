@@ -64,7 +64,7 @@ async function signedRequest(credentials: HfCredentials, method: string, key: st
   // trailing newline here: canonicalRequest.join("\n") supplies it.
   const canonicalHeaders = canonicalHeaderNames.map((name) => {
     const value = name === "host" ? url.host : headers[name];
-    return name + ":" + String(value).trim().replace(/\\s+/g, " ");
+    return name + ":" + String(value).trim().replace(/\s+/g, " ");
   }).join("\n");
   const signedHeaders = canonicalHeaderNames.join(";");
   const canonicalRequest = [method, url.pathname, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
