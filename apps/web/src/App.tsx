@@ -491,7 +491,8 @@ function CuriosityEngine(){
  {error?<div className="curiosity-state"><p>{error}</p><button onClick={()=>void load(mode,topic)}>Try again</button></div>:loading?<div className="curiosity-loading"><span className="spinner"/><p>Finding something worth your time…</p></div>:posts.length===0?<div className="curiosity-state"><h2>The room is quiet for now.</h2><p>There aren't public posts to explore yet. Check back soon.</p></div>:<section className="curiosity-grid">{posts.map((p:any,i:number)=>{let media:any[]=[];try{media=JSON.parse(p.media||"[]");}catch{}const tags=[...String(p.body||"").matchAll(/#([a-zA-Z0-9_]{2,30})/g)].map(x=>x[1]).slice(0,3);return <article className={"curiosity-card "+(!i?"curiosity-featured":"")} key={p.id}><div className="curiosity-card-meta"><span>DISCOVERY {String(i+1).padStart(2,"0")}</span><time>{new Date(p.published_at).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</time></div><p className="curiosity-body">{p.body}</p>{media[0]&&<a className="curiosity-media" href={"/post/"+p.id}>{media[0].type==="image"?<img src={API+"/v1/public/media/"+media[0].id} alt="Public post"/>:<span>▶ Video in this conversation</span>}</a>}<div className="curiosity-card-footer"><a href={"/post/"+p.id} className="curiosity-author"><b>{p.display_name}</b><small>@{p.username}</small></a><span>♡ {p.like_count} · ◷ {p.comment_count}</span></div>{tags.length>0&&<div className="curiosity-tags">{tags.map(tag=><button key={tag} onClick={()=>void load("topic",tag)}>#{tag} ↗</button>)}</div>}<a className="curiosity-follow-link" href={"/post/"+p.id}>Follow this conversation ↗</a></article>;})}</section>}
  <section className="curiosity-bottom"><span className="eyebrow">YOUR NEXT CONVERSATION STARTS HERE</span><h2>Found something worth saying?</h2><p>Don't just watch the conversation. Become part of it.</p><a href="/register">Create your space ↗</a><small>Explore freely. Join when you're ready.</small></section><footer className="curiosity-footer"><span>© TiazenTalk</span><nav><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer></main>;
 }
-\nfunction SharedPostPage({postId}:{postId:string}) {
+
+function SharedPostPage({postId}:{postId:string}) {
   const [post,setPost]=useState<Post|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [videoUrls,setVideoUrls]=useState<Record<string,string>>({});
   useEffect(()=>{
@@ -560,5 +561,5 @@ export default function App() {
   const sharedPostMatch=/^\/post\/([0-9a-f-]{36})\/?$/.exec(window.location.pathname);
   if(sharedPostMatch)return <SharedPostPage postId={sharedPostMatch[1]}/>;
   if(checking)return <div className="loading-screen"><Brand/><div className="spinner large-spinner"/></div>;
-  if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>; const route=window.location.pathname.replace(/\\/+$/,""); if(route==="/login")return <AuthScreen initialMode="login"/>; if(route==="/register")return <AuthScreen initialMode="register"/>; return <CuriosityEngine/>;
+  if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>; const route=window.location.pathname; if(route==="/login")return <AuthScreen initialMode="login"/>; if(route==="/register")return <AuthScreen initialMode="register"/>; return <CuriosityEngine/>;
 }
