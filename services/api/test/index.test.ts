@@ -57,6 +57,20 @@ describe("VYRO API foundation", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
+  it("reports database readiness when D1 responds", async () => {
+    const db = { prepare() { return { async first() { return { ok: 1 }; } }; } } as unknown as D1Database;
+    const response = await worker.fetch(new Request("https://api.vyro.test/v1/ready"), fakeEnv(db));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, database: "connected" });
+  });
+
+  it("fails readiness when D1 is unavailable", async () => {
+    const db = { prepare() { return { async first() { throw new Error("D1 unavailable"); } }; } } as unknown as D1Database;
+    const response = await worker.fetch(new Request("https://api.vyro.test/v1/ready"), fakeEnv(db));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, database: "unavailable" });
+  });
+
   it("allows only configured browser origins", async () => {
     const allowed = await worker.fetch(
       new Request("https://api.vyro.test/v1/health", { headers: { Origin: "http://localhost:5173" } }),
