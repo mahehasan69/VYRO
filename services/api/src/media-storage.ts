@@ -59,10 +59,13 @@ async function signedRequest(credentials: HfCredentials, method: string, key: st
   if (contentType) headers["content-type"] = contentType;
   if (range) headers.Range = range;
   const canonicalHeaderNames = ["host", ...(contentType ? ["content-type"] : []), "x-amz-content-sha256", "x-amz-date"];
+  // SigV4 canonical headers are newline-separated, with exactly one
+  // newline before SignedHeaders in the canonical request. Do not leave a
+  // trailing newline here: canonicalRequest.join("\\n") supplies it.
   const canonicalHeaders = canonicalHeaderNames.map((name) => {
     const value = name === "host" ? url.host : headers[name];
-    return name + ":" + String(value).trim().replace(/\s+/g, " ") + "\n";
-  }).join("");
+    return name + ":" + String(value).trim().replace(/\\s+/g, " ");
+  }).join("\\n");
   const signedHeaders = canonicalHeaderNames.join(";");
   const canonicalRequest = [method, url.pathname, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const scope = date + "/" + REGION + "/" + SERVICE + "/aws4_request";
