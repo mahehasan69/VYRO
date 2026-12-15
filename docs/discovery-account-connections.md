@@ -4,7 +4,7 @@ TiazenTalk connects external social accounts through each provider's documented 
 
 ## Implemented routes
 
-- `GET /v1/admin/discovery/accounts/connect?provider=instagram|facebook|tiktok|x|reddit` — administrator-only OAuth redirect.
+- `GET /v1/admin/discovery/accounts/connect?provider=instagram|facebook|tiktok|x|youtube` — administrator-only OAuth redirect.
 - `GET /v1/admin/discovery/accounts/callback` — validates one-time, expiring state and exchanges the authorization code server-side.
 - `GET /v1/admin/discovery/accounts/list` — lists the administrator's connected accounts without exposing tokens.
 - `POST /v1/admin/discovery/accounts/disconnect` — removes the stored connection.
@@ -18,7 +18,7 @@ Configure these as **encrypted secrets** on the API Worker (staging first, then 
 
 - `DISCOVERY_TOKEN_ENCRYPTION_KEY`: base64 encoding of exactly 32 random bytes.
 - `X_OAUTH_CLIENT_ID` and `X_OAUTH_CLIENT_SECRET`.
-- `REDDIT_OAUTH_CLIENT_ID` and `REDDIT_OAUTH_CLIENT_SECRET`.
+- `YOUTUBE_OAUTH_CLIENT_ID` and `YOUTUBE_OAUTH_CLIENT_SECRET` (Google OAuth web client for YouTube account connection).\n- `YOUTUBE_API_KEY` (YouTube Data API v3 public video search).
 - `META_APP_ID` and `META_APP_SECRET` (used for both Facebook and Instagram OAuth).
 - `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`.
 
@@ -41,12 +41,12 @@ For production, register the production API Worker's matching callback URL separ
 ## Provider limitations
 
 - **X:** OAuth 2.0 authorization-code with PKCE. API products, app permissions, and scopes must be enabled in the X developer project.
-- **Reddit:** OAuth authorization-code flow. Reddit app registration, Data API access and rate limits apply.
+- **YouTube:** Google OAuth connects a channel with the read-only YouTube scope. Public video search uses the separate YouTube Data API v3 API key and is subject to quota, API enablement and terms.
 - **Facebook / Instagram:** Meta OAuth only grants approved permissions and assets. Instagram discovery is limited to eligible professional accounts and approved Graph API functionality; it is not unrestricted search.
 - **TikTok:** Login Kit web OAuth. `video.list` requires the relevant TikTok product/scope approval. A successful login alone does not grant Research API access or general public-content search.
 
 ## Important current scope
 
-The connection UI and OAuth authorization/token-exchange foundation are implemented. Provider app credentials, redirect URI registration, and Cloudflare secrets must be configured by the administrator before live connections can succeed. The current discovery scanner does not yet consume these per-user encrypted tokens to fetch provider media; existing X/Reddit discovery still uses its separate server-level API credentials. This work does not download or republish media. Media reuse still requires a documented legal basis and manual rights review.
+The connection UI and OAuth authorization/token-exchange foundation are implemented. Provider app credentials, redirect URI registration, and Cloudflare secrets must be configured by the administrator before live connections can succeed. The current discovery scanner does not yet consume these per-user encrypted tokens to fetch provider media; X and YouTube discovery use separate server-level API credentials. This work does not download or republish media. Media reuse still requires a documented legal basis and manual rights review.
 
 Disconnect currently deletes the encrypted token record from TiazenTalk; revoke the app from the provider's connected-app settings as well. Provider-side token revocation and automated token refresh are follow-up work.
