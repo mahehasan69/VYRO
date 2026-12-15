@@ -413,7 +413,7 @@ function DiscoveryAdminPage(){
   <form onSubmit={search} className="admin-discovery-form">
    <label>Search keywords or hashtags<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="e.g. technology, #gaming, football" minLength={2} required/></label>
    <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(x=><option key={x}>{x}</option>)}</select></label>
-   <div className="admin-discovery-platforms"><b>Platforms</b><div>{[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]].map(([id,name])=><label key={id}><input type="checkbox" checked={platforms.includes(id)} onChange={()=>toggle(id)}/>{name}<small>{status[id]||"checking"}</small></label>)}</div></div>
+   <div className="admin-discovery-platforms"><b>Platforms</b><div>{[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["youtube","YouTube"]].map(([id,name])=><label key={id}><input type="checkbox" checked={platforms.includes(id)} onChange={()=>toggle(id)}/>{name}<small>{status[id]||"checking"}</small></label>)}</div></div>
    <button className="primary-button" disabled={busy||query.trim().length<2||!platforms.length}>{busy?"Searching…":"Discover content →"}</button>
   </form>
   <p className="admin-security-note">Scheduled scanner: every minute, one of 16 categories rotates. Last run: {scanner.last_run_at||"waiting for first cron tick"}.{scanner.last_error?" Last error: "+scanner.last_error:""} Credentials marked as set are not verified until a real API request succeeds.</p>
