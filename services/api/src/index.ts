@@ -3,6 +3,7 @@ import { handleSocial } from "./social";
 import { runModerationBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
 import { handleAdmin } from "./admin";
+import { handleDiscovery } from "./discovery";
 
 export interface Env {
   DB: D1Database;
@@ -23,6 +24,11 @@ export interface Env {
   PUBLIC_APP_URL?: string;
   CISS_REVIEWER_EMAILS?: string;
   AI?: Ai;
+  X_BEARER_TOKEN?: string;
+  INSTAGRAM_ACCESS_TOKEN?: string;
+  INSTAGRAM_USER_ID?: string;
+  FACEBOOK_ACCESS_TOKEN?: string;
+  TIKTOK_ACCESS_TOKEN?: string;
 }
 
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -73,6 +79,8 @@ export default {
     const url = new URL(request.url);
     let response: Response;
     try {
+      const discoveryResponse = await handleDiscovery(request, env, url);
+      if (discoveryResponse) return withSecurity(discoveryResponse, cors);
       const adminResponse = await handleAdmin(request, env, url);
       if (adminResponse) return withSecurity(adminResponse, cors);
       const storageResponse = await handleStorageAccounts(request, env, url);
