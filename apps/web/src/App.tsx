@@ -47,7 +47,6 @@ async function request(path: string, body?: unknown, token?: string, methodOverr
 
 function DiagnosticsPanel() {
   const [history, setHistory] = useState<Diagnostic[]>([]);
-  const last = history[0] || null;
   const [check, setCheck] = useState("Not run");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
