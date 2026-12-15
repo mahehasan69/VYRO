@@ -168,7 +168,18 @@ export async function runScheduledDiscovery(env:Env):Promise<void> {
   await env.DB.prepare("UPDATE discovery_scan_state SET next_index=next_index+1 WHERE id=1").run();
   const providers:Record<string,string>={};
   let fetched=0, added=0, duplicates=0, manual=0, analyzed=0;
-  if(env.YOUTUBE_API_KEY) {\n    try {\n      const items=await youtubeSearch(source.query,10,env.YOUTUBE_API_KEY);\n      const saved=await persistItems(env,items);\n      fetched+=items.length;added+=saved.added;duplicates+=saved.duplicates;manual+=saved.manual;analyzed+=saved.analyzed;\n      providers.youtube="ok";\n    } catch(error) {\n      providers.youtube=error instanceof Error?error.message:"provider_error";\n      await env.DB.prepare("UPDATE discovery_scan_sources SET last_error=? WHERE id=?").bind(providers.youtube.slice(0,300),source.id).run();\n    }\n  } else providers.youtube="credentials_required";\n  if(env.X_BEARER_TOKEN) {
+  if(env.YOUTUBE_API_KEY) {
+    try {
+      const items=await youtubeSearch(source.query,10,env.YOUTUBE_API_KEY);
+      const saved=await persistItems(env,items);
+      fetched+=items.length;added+=saved.added;duplicates+=saved.duplicates;manual+=saved.manual;analyzed+=saved.analyzed;
+      providers.youtube="ok";
+    } catch(error) {
+      providers.youtube=error instanceof Error?error.message:"provider_error";
+      await env.DB.prepare("UPDATE discovery_scan_sources SET last_error=? WHERE id=?").bind(providers.youtube.slice(0,300),source.id).run();
+    }
+  } else providers.youtube="credentials_required";
+  if(env.X_BEARER_TOKEN) {
     try {
       const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
       const saved=await persistItems(env,items);
