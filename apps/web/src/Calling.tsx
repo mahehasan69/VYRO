@@ -52,7 +52,13 @@ export function startCallTone(kind: CallToneKind) {
       oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
     }
   };
-  playBurst();
+  if (context.state === "suspended") {
+    void context.resume().then(() => {
+      if (generation === callToneGeneration) playBurst();
+    }).catch(() => {});
+  } else {
+    playBurst();
+  }
   callToneTimer = window.setInterval(playBurst, period);
 }
 
