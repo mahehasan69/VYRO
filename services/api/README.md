@@ -77,3 +77,17 @@ R2 remains configured as a fallback while Hugging Face credentials are absent an
 All media reads continue through authenticated API routes. The Hugging Face bucket must remain private; do not make it public or expose S3 credentials in the web client. The adapter supports PUT, GET (including byte ranges), HEAD and DELETE. Multipart uploads are not currently implemented; the current application upload limits (10 MB images / 25 MB MP4 videos) use single-object PUT requests.
 
 Before enabling this in production, run the adapter tests and verify one image upload, one video upload/seek, private-access denial, thumbnail delivery and deletion against the actual bucket.
+
+
+## Multi-account storage manager
+
+The signed-in profile includes a **Storage accounts** panel. Users can save multiple Hugging Face bucket connections, choose one default connection, and disconnect an unused connection. Account labels, namespace and bucket metadata are returned to the browser; S3 secrets are never returned.
+
+Before enabling the API, configure the platform-only encryption secret:
+
+```sh
+openssl rand -base64 32
+npx wrangler secret put STORAGE_CREDENTIALS_KEY
+```
+
+The value must decode to exactly 32 random bytes. It is used with AES-256-GCM to encrypt each account's S3 access key and secret before storing them in D1. Do not reuse a Hugging Face token as this encryption key. Apply migration `0012_storage_accounts.sql` before deploying. Newly added credentials are marked as saved but unverified until a real S3 connection test succeeds. Only connect accounts with the owner's explicit permission; never request or store account passwords.
