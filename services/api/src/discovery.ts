@@ -168,7 +168,7 @@ export async function runScheduledDiscovery(env:Env):Promise<void> {
   await env.DB.prepare("UPDATE discovery_scan_state SET next_index=next_index+1 WHERE id=1").run();
   const providers:Record<string,string>={};
   let fetched=0, added=0, duplicates=0, manual=0, analyzed=0;
-  if(env.YOUTUBE_API_KEY) {
+  if(env.YOUTUBE_API_KEY && new Date().getUTCMinutes() === 0) {
     try {
       const items=await youtubeSearch(source.query,10,env.YOUTUBE_API_KEY);
       const saved=await persistItems(env,items);
