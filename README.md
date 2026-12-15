@@ -22,7 +22,7 @@ An original, media-first social platform built around organic discovery, fair cr
 - **Android:** Kotlin + Jetpack Compose.
 - **API:** Cloudflare Workers (TypeScript).
 - **Relational data:** Cloudflare D1.
-- **Media:** Cloudflare R2 (private-by-default upload and delivery design).
+- **Media:** Hugging Face Storage Buckets for new uploads (private S3-compatible API); Cloudflare R2 remains the legacy media store during migration.
 - **Async processing:** Cloudflare Queues.
 - **Realtime coordination:** Durable Objects when required.
 - **Contracts:** shared versioned HTTP API.

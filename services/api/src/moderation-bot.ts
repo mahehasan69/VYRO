@@ -1,4 +1,5 @@
 import type { Env } from "./index";
+import { getMedia, hasMediaStorage } from "./media-storage";
 
 type QueueItem = { id: string; post_id: string; attempts: number };
 type PostRow = { id: string; author_id: string; body: string; case_id: string | null };
@@ -64,24 +65,24 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
     "SELECT m.object_key,m.media_type,m.mime_type,m.thumbnail_object_key,m.thumbnail_mime_type,m.byte_size,m.duration_ms FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=? AND m.status='ready' ORDER BY pm.position LIMIT 4"
   ).bind(post.id).all<MediaRow>();
 
-  if (media.results.length && !env.MEDIA) throw new Error("MEDIA_BUCKET_NOT_CONFIGURED");
+  if (media.results.length && !hasMediaStorage(env)) throw new Error("MEDIA_BUCKET_NOT_CONFIGURED");
   const images: string[] = [];
   const videos: string[] = [];
   const videoThumbnails: string[] = [];
   let skippedLargeImage = false;
 
   for (const item of media.results) {
-    if (!env.MEDIA) break;
+    if (!hasMediaStorage(env)) break;
     if (item.media_type === "video") {
       if (item.byte_size <= VIDEO_LIMIT && videos.length < 2 && (!item.duration_ms || item.duration_ms <= 60000)) {
-        const object = await env.MEDIA.get(item.object_key);
+        const object = await getMedia(env,item.object_key);
         if (object) {
-          const bytes = new Uint8Array(await object.arrayBuffer());
+          const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
           videos.push("data:video/mp4;base64," + base64(bytes));
           if (item.thumbnail_object_key && item.thumbnail_mime_type) {
-            const thumb = await env.MEDIA.get(item.thumbnail_object_key);
+            const thumb = await getMedia(env,item.thumbnail_object_key);
             if (thumb) {
-              const thumbBytes = new Uint8Array(await thumb.arrayBuffer());
+              const thumbBytes = new Uint8Array(await new Response(thumb.body).arrayBuffer());
               if (thumbBytes.length <= IMAGE_LIMIT && videoThumbnails.length < 4) {
                 videoThumbnails.push("data:" + item.thumbnail_mime_type + ";base64," + base64(thumbBytes));
               }
@@ -93,9 +94,9 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
       // A thumbnail is only a partial inspection of a video; record the uncertainty without blocking publication.
       skippedLargeImage = true;
       if (item.thumbnail_object_key && item.thumbnail_mime_type) {
-        const thumb = await env.MEDIA.get(item.thumbnail_object_key);
+        const thumb = await getMedia(env,item.thumbnail_object_key);
         if (thumb) {
-          const bytes = new Uint8Array(await thumb.arrayBuffer());
+          const bytes = new Uint8Array(await new Response(thumb.body).arrayBuffer());
           if (bytes.length <= IMAGE_LIMIT && images.length < 4) images.push("data:" + item.thumbnail_mime_type + ";base64," + base64(bytes));
         }
       }
@@ -105,12 +106,12 @@ async function inspectPost(env: Env, post: PostRow): Promise<{ sexual: boolean; 
       skippedLargeImage = true;
       continue;
     }
-    const object = await env.MEDIA.get(item.object_key);
+    const object = await getMedia(env,item.object_key);
     if (!object) {
       skippedLargeImage = true;
       continue;
     }
-    const bytes = new Uint8Array(await object.arrayBuffer());
+    const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
     if (bytes.length > IMAGE_LIMIT) {
       skippedLargeImage = true;
       continue;

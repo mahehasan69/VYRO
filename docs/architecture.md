@@ -8,7 +8,7 @@ VYRO serves a shared versioned API to a React/TypeScript web client and a native
 
 - Workers: API, authentication boundary, authorization, validation, feed orchestration.
 - D1: users, profiles, posts, social graph, preferences, ranking events, moderation and appeals.
-- R2: original and derived media objects. Objects are private by default; delivery must use authorization-aware URLs or a controlled public derivative.
+- Hugging Face Storage Buckets: new media uploads through the private S3-compatible gateway. R2 remains the legacy media store during migration. Objects are private by default; delivery uses authorization-aware API routes.
 - Queues: asynchronous media inspection, thumbnail/transcode jobs, classification and event aggregation.
 - Durable Objects: only for features requiring ordered realtime coordination (for example live presence or chat); do not introduce them for ordinary CRUD.
 

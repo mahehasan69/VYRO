@@ -1,10 +1,16 @@
 import { handleAuth } from "./auth";
 import { handleSocial } from "./social";
 import { runModerationBatch } from "./moderation-bot";
+import { handleStorageAccounts } from "./storage-accounts";
 
 export interface Env {
   DB: D1Database;
   MEDIA?: R2Bucket;
+  HF_NAMESPACE?: string;
+  HF_BUCKET?: string;
+  HF_ACCESS_KEY_ID?: string;
+  HF_SECRET_ACCESS_KEY?: string;
+  STORAGE_CREDENTIALS_KEY?: string;
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   AUTH_PEPPER?: string;
@@ -65,6 +71,8 @@ export default {
     const url = new URL(request.url);
     let response: Response;
     try {
+      const storageResponse = await handleStorageAccounts(request, env, url);
+      if (storageResponse) return withSecurity(storageResponse, cors);
       const authResponse = await handleAuth(request, env, url);
       if (authResponse) return withSecurity(authResponse, cors);
       const socialResponse = await handleSocial(request, env, url);
