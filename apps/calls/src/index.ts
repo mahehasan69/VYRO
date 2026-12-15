@@ -167,6 +167,8 @@ export class CallRoom extends DurableObject<Env> {
       this.env.DB.prepare("UPDATE calls SET status='missed',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=? AND status='ringing'").bind(callId),
       this.env.DB.prepare("UPDATE call_participants SET status='missed',left_at=datetime('now') WHERE call_id=? AND status IN ('invited','ringing') AND EXISTS(SELECT 1 FROM calls WHERE id=? AND status IN ('active','missed','ended'))").bind(callId, callId)
     ]);
+    await this.env.DB.prepare("UPDATE direct_messages SET body=? WHERE body LIKE ?")
+      .bind("[call-event:"+callId+"] Call · Missed","[call-event:"+callId+"]%").run();
     const state = await this.env.DB.prepare("SELECT status FROM calls WHERE id=?").bind(callId).first<{ status: string }>();
     if (state?.status === "missed") {
       for (const socket of this.ctx.getWebSockets()) {
@@ -255,7 +257,18 @@ export default {
         env.DB.prepare("INSERT INTO calls(id,initiator_id,kind,status) VALUES(?,?,?,'ringing')").bind(callId, user.id, kind),
         env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status,joined_at) VALUES(?,?,'accepted',datetime('now'))").bind(callId, user.id),
         ...ids.map(id => env.DB.prepare("INSERT INTO call_participants(call_id,user_id,status) VALUES(?,?,'invited')").bind(callId, id))
-      ]);
+      ]); 
+      // Add a call event to each one-to-one chat so both people can see the call in their message history.
+      for (const recipientId of ids) {
+        const [userA,userB] = user.id < recipientId ? [user.id,recipientId] : [recipientId,user.id];
+        await env.DB.prepare("INSERT OR IGNORE INTO conversations(id,user_a,user_b) VALUES(?,?,?)").bind(crypto.randomUUID(),userA,userB).run();
+        const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE user_a=? AND user_b=?").bind(userA,userB).first<{id:string}>();
+        if (conversation) {
+          await env.DB.prepare("INSERT INTO direct_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)")
+            .bind(crypto.randomUUID(),conversation.id,user.id,"[call-event:"+callId+"] "+(kind==="video"?"Video call":"Voice call")+" · Calling…").run();
+          await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversation.id).run();
+        }
+      }
       const room = env.CALL_ROOMS.getByName(callId);
       const initUrl = new URL("https://call-room.internal/init");
       initUrl.searchParams.set("callId", callId);
@@ -289,6 +302,10 @@ export default {
         const participantStatus = status === "ended" ? "left" : String(status);
         await env.DB.prepare("UPDATE call_participants SET status=?,joined_at=CASE WHEN ?='accepted' THEN COALESCE(joined_at,datetime('now')) ELSE joined_at END,left_at=CASE WHEN ? IN ('left','declined') THEN datetime('now') ELSE left_at END WHERE call_id=? AND user_id=?")
           .bind(participantStatus, participantStatus, participantStatus, callId, user.id).run();
+        const callInfo = await env.DB.prepare("SELECT kind FROM calls WHERE id=?").bind(callId).first<{kind:string}>();
+        const eventLabel = status === "accepted" ? "Connected" : status === "declined" ? "Declined" : status === "missed" ? "Missed" : status === "ended" || status === "left" ? "Ended" : status === "ringing" ? "Calling…" : status;
+        const eventBody = "[call-event:"+callId+"] "+(callInfo?.kind==="video"?"Video call":"Voice call")+" · "+eventLabel;
+        await env.DB.prepare("UPDATE direct_messages SET body=? WHERE body LIKE ?").bind(eventBody,"[call-event:"+callId+"]%").run();
         if (status === "accepted") await env.DB.prepare("UPDATE calls SET status='active',started_at=COALESCE(started_at,datetime('now')) WHERE id=? AND status='ringing'").bind(callId).run();
         if (status === "ended") {
           await env.DB.prepare("UPDATE calls SET status='ended',ended_at=COALESCE(ended_at,datetime('now')) WHERE id=?").bind(callId).run();
