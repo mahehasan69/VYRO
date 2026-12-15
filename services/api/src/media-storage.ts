@@ -29,12 +29,20 @@ function hex(bytes: ArrayBuffer | Uint8Array): string {
   return Array.from(view).map((value) => value.toString(16).padStart(2, "0")).join("");
 }
 
+function asArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(value.byteLength);
+  copy.set(value);
+  return copy.buffer;
+}
+
 async function sha256(value: string | Uint8Array): Promise<string> {
-  return hex(await crypto.subtle.digest("SHA-256", typeof value === "string" ? encoder.encode(value) : value));
+  const data = typeof value === "string" ? encoder.encode(value) : asArrayBuffer(value);
+  return hex(await crypto.subtle.digest("SHA-256", data));
 }
 
 async function hmac(key: ArrayBuffer | Uint8Array, value: string): Promise<ArrayBuffer> {
-  const imported = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const rawKey = key instanceof Uint8Array ? asArrayBuffer(key) : key;
+  const imported = await crypto.subtle.importKey("raw", rawKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return crypto.subtle.sign("HMAC", imported, encoder.encode(value));
 }
 
