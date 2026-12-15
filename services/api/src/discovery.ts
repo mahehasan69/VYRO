@@ -142,7 +142,8 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
   await Promise.all(selected.map(async platform=>{
     try{
       let items:Item[]=[];
-      if(platform==="reddit")items=await redditSearch(query,limit,env);
+      if(platform==="youtube"&&env.YOUTUBE_API_KEY)items=await youtubeSearch(query,limit,env.YOUTUBE_API_KEY);
+      else if(platform==="youtube")providers.youtube="credentials_required";
       else if(platform==="x"&&env.X_BEARER_TOKEN)items=await xSearch(query,limit,env.X_BEARER_TOKEN);
       else if(platform==="x")providers.x="credentials_required";
       else providers[platform]=platform==="instagram"?"requires authorized Instagram professional-account API access":platform==="facebook"?"requires authorized Page access; unrestricted public search is unavailable":"requires approved TikTok API access for discovery";
