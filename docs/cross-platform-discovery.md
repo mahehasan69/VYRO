@@ -41,3 +41,5 @@ Admin endpoints:
 - Reject with `{ "id": "...", "decision": "reject", "reason": "..." }`
 
 An approved record has documented reuse evidence and is ready for the next publishing phase; this phase does not download media, upload to Hugging Face, or publish a post. No production deployment is made by this feature branch.
+
+The admin dashboard exposes the queue filters and rights-evidence review controls in this phase.
