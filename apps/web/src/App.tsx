@@ -378,6 +378,26 @@ function AdminStoragePage({user,onLogout}:{user:User;onLogout:()=>void}) {
 }
 
 
+function ConnectedAccountsPanel(){
+ const [accounts,setAccounts]=useState<Record<string,unknown>[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState("");
+ const load=async()=>{setBusy(true);try{const d=await request("/v1/admin/discovery/accounts/list");setAccounts(d.accounts||[]);setError("");}catch(e){setError(e instanceof Error?e.message:"Could not load connected accounts.");}finally{setBusy(false);}};
+ useEffect(()=>{void load();const params=new URLSearchParams(window.location.search);if(params.has("connection")){setMessage("Connection result: "+params.get("connection"));window.history.replaceState({},"",window.location.pathname);}},[]);
+ const connect=async(provider:string)=>{setError("");try{const d=await request("/v1/admin/discovery/accounts/connect",{provider});if(typeof d.authorization_url!=="string")throw new Error("The provider did not return an authorization URL.");window.location.assign(d.authorization_url);}catch(e){setError(e instanceof Error?e.message:"Could not start account authorization.");}};
+ const disconnect=async(id:string)=>{if(!window.confirm("Disconnect this platform account?"))return;try{await request("/v1/admin/discovery/accounts/disconnect",{id});setMessage("Account disconnected. Also revoke TiazenTalk from the platform's connected-app settings.");await load();}catch(e){setError(e instanceof Error?e.message:"Could not disconnect account.");}};
+ const providers=[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]];
+ return <section className="admin-storage-panel">
+  <div className="admin-panel-heading"><div><span className="eyebrow">AUTHORIZED SOURCES</span><h2>Connected accounts</h2><p>Authorize accounts using the platform's own consent screen. Passwords and browser cookies are never collected.</p></div></div>
+  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12}}>
+   {providers.map(([id,name])=><div key={id} className="admin-discovery-item" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><b>{name}</b><button className="outline-button" type="button" onClick={()=>void connect(id)}>Connect ↗</button></div>)}
+  </div>
+  {message&&<p className="admin-security-note" role="status">{message}</p>}
+  {error&&<p className="profile-error-text" role="alert">{error}</p>}
+  <div className="admin-panel-heading"><div><span className="eyebrow">YOUR AUTHORIZATIONS</span><h3>Active connections</h3></div><button className="outline-button" type="button" onClick={()=>void load()} disabled={busy}>{busy?"Loading…":"Refresh"}</button></div>
+  {busy?<p className="diagnostic-hint">Loading accounts…</p>:accounts.length===0?<p className="diagnostic-hint">No platform accounts connected yet.</p>:accounts.map(a=><article className="admin-discovery-item" key={String(a.id)} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}><div><b>{String(a.account_label||a.provider)}</b><p>{String(a.provider)} · {String(a.status)} · scopes: {String(a.scopes||"not reported")}</p></div><button className="outline-button" type="button" onClick={()=>void disconnect(String(a.id))}>Disconnect</button></article>)}
+  <p className="admin-security-note">Connections only authorize the scopes shown by each platform. A login does not grant unrestricted scraping or media-reuse rights. Provider credentials and the token-encryption key must be configured as Cloudflare Worker secrets before connecting.</p>
+ </section>;
+}
+
 function DiscoveryAdminPage(){
  const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","reddit"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[scanner,setScanner]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [queue,setQueue]=useState<Record<string,unknown>[]>([]),[queueStatus,setQueueStatus]=useState("manual_review"),[queueBusy,setQueueBusy]=useState(false),[rights,setRights]=useState<Record<string,{basis:string;evidence:string}>>({});
@@ -451,7 +471,7 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
       {section==="overview"&&<div className="admin-console-welcome"><h3>Welcome to your control panel</h3><p>Choose an administration tool above. Storage management is available in the Storage section.</p><button type="button" className="primary-button" onClick={()=>setSection("storage")}>Open storage →</button></div>}
     </section>
     {section==="storage"&&<AdminStoragePage user={user} onLogout={onLogout}/>}
-    {section==="discovery"&&<DiscoveryAdminPage/>}
+    {section==="discovery"&&<><ConnectedAccountsPanel/><DiscoveryAdminPage/></> }
     <footer className="admin-storage-footer"><span>Private admin area · TiazenTalk</span><button type="button" className="danger-action" onClick={onLogout}>Log out</button></footer>
   </main>;
 }

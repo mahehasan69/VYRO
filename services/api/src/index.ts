@@ -4,6 +4,7 @@ import { runModerationBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
 import { handleAdmin } from "./admin";
 import { handleDiscovery, runScheduledDiscovery } from "./discovery";
+import { handleDiscoveryAccounts } from "./discovery-accounts";
 
 export interface Env {
   DB: D1Database;
@@ -32,6 +33,15 @@ export interface Env {
   INSTAGRAM_USER_ID?: string;
   FACEBOOK_ACCESS_TOKEN?: string;
   TIKTOK_ACCESS_TOKEN?: string;
+  DISCOVERY_TOKEN_ENCRYPTION_KEY?: string;
+  X_OAUTH_CLIENT_ID?: string;
+  X_OAUTH_CLIENT_SECRET?: string;
+  REDDIT_OAUTH_CLIENT_ID?: string;
+  REDDIT_OAUTH_CLIENT_SECRET?: string;
+  META_APP_ID?: string;
+  META_APP_SECRET?: string;
+  TIKTOK_CLIENT_KEY?: string;
+  TIKTOK_CLIENT_SECRET?: string;
 }
 
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -82,6 +92,8 @@ export default {
     const url = new URL(request.url);
     let response: Response;
     try {
+      const accountResponse = await handleDiscoveryAccounts(request, env, url);
+      if (accountResponse) return withSecurity(accountResponse, cors);
       const discoveryResponse = await handleDiscovery(request, env, url);
       if (discoveryResponse) return withSecurity(discoveryResponse, cors);
       const adminResponse = await handleAdmin(request, env, url);
