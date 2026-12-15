@@ -22,7 +22,7 @@ describe("Hugging Face S3 media adapter", () => {
     const [request] = fetchMock.mock.calls[0] as unknown as [Request];
     expect(request.url).toBe("https://tiazentalk-test.s3.hf.co/media/posts/user-1/image-1");
     expect(request.method).toBe("PUT");
-    expect(request.headers.toMatch(/^AWS4-HMAC-SHA256 Credential=HFAK_TEST_ACCESS\//);
+    expect(request.headers.get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=HFAK_TEST_ACCESS\//);
     expect(request.headers.get("content-type")).toBe("image/jpeg");
     expect(request.headers.get("authorization")).toContain("SignedHeaders=");
     expect(request.redirect).toBe("manual");
