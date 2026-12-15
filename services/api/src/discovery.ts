@@ -11,7 +11,7 @@ const digest = async (value: string) => {
 };
 async function admin(request: Request, env: Env) {
   const bearer = /^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(request.headers.get("Authorization") ?? "");
-  const cookie = (request.headers.get("Cookie") ?? "").split(";").map(v => v.trim()).find(v => v.startsWith("__Host-vyro_session="))?.slice(22) ?? "";
+  const cookie = (request.headers.get("Cookie") ?? "").split(";").map(v => v.trim()).find(v => v.startsWith("__Host-vyro_session="))?.slice("__Host-vyro_session=".length) ?? "";
   const token = bearer?.[1] ?? (/^[A-Za-z0-9_-]{30,100}$/.test(cookie) ? cookie : "");
   if (!token || !env.ADMIN_EMAIL) return false;
   const user = await env.DB.prepare("SELECT u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active' LIMIT 1").bind(await digest(token)).first<{email:string}>();
