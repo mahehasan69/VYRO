@@ -27,7 +27,7 @@ async function encryptionKey(env: Env, usages: KeyUsage[]) {
   try { raw = Uint8Array.from(atob(env.DISCOVERY_TOKEN_ENCRYPTION_KEY), c => c.charCodeAt(0)); }
   catch { throw new Error("Token encryption key must be valid base64"); }
   if (raw.length !== 32) throw new Error("Token encryption key must be base64-encoded 32-byte key");
-  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, usages);
+  return crypto.subtle.importKey("raw", raw as BufferSource, { name: "AES-GCM" }, false, usages);
 }
 async function seal(env: Env, value: string) {
   const key = await encryptionKey(env, ["encrypt"]), iv = new Uint8Array(12);
