@@ -38,7 +38,7 @@ async function sessionUser(req:Request,env:Env){
  const u=await env.DB.prepare("SELECT u.id,u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(digest).first<{id:string;email:string}>();
  return u&&env.ADMIN_EMAIL&&u.email.toLowerCase()===env.ADMIN_EMAIL.trim().toLowerCase()?u:null;
 }
-function callbackUrl(request:Request,env:Env){return new URL("/v1/admin/discovery/accounts/callback",request.url).toString();}\nfunction adminReturn(env:Env,request:Request,result:string){return Response.redirect(new URL("/admin/discovery?connection="+encodeURIComponent(result),env.PUBLIC_APP_URL||request.url).toString(),302);}
+function callbackUrl(request:Request){return new URL("/v1/admin/discovery/accounts/callback",request.url).toString();}\nfunction adminReturn(env:Env,request:Request,result:string){return Response.redirect(new URL("/admin/discovery?connection="+encodeURIComponent(result),env.PUBLIC_APP_URL||request.url).toString(),302);}
 export async function handleDiscoveryAccounts(req:Request,env:Env,url:URL):Promise<Response|null>{
  const path=url.pathname;
  if(!path.startsWith("/v1/admin/discovery/accounts/"))return null;
@@ -53,7 +53,7 @@ export async function handleDiscoveryAccounts(req:Request,env:Env,url:URL):Promi
   if(!["instagram","facebook","tiktok","x","reddit"].includes(p))return fail("INVALID_PROVIDER","Unknown provider.");
   const c=providerConfig(p,env);if(!c)return fail("PROVIDER_NOT_CONFIGURED","Add this provider's OAuth client ID and secret as encrypted Worker secrets.",503);
   const state=random(32),verifier=c.pkce?random(48):"",challenge=c.pkce?b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier)))):"";
-  const redirect=callbackUrl(req,env);
+  const redirect=callbackUrl(req);
   await env.DB.prepare("INSERT INTO discovery_oauth_states(state_hash,owner_user_id,provider,code_verifier,redirect_uri,expires_at) VALUES(?,?,?,?,?,datetime('now','+10 minutes'))").bind(await hash(state),user.id,p,verifier,redirect).run();
   const target=new URL(c.authorize);
   target.searchParams.set("client_id",c.clientId!);target.searchParams.set("redirect_uri",redirect);target.searchParams.set("response_type","code");target.searchParams.set("scope",c.scope);target.searchParams.set("state",state);
@@ -90,7 +90,7 @@ export async function handleDiscoveryAccounts(req:Request,env:Env,url:URL):Promi
   const label=record.provider+" account";
   const expires=Number(payload.expires_in??0);
   await env.DB.prepare("INSERT INTO discovery_provider_accounts(id,owner_user_id,provider,provider_user_id,account_label,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status) VALUES(?,?,?,?,?,?,?,?,?,'connected') ON CONFLICT(owner_user_id,provider,provider_user_id) DO UPDATE SET account_label=excluded.account_label,access_token_ciphertext=excluded.access_token_ciphertext,refresh_token_ciphertext=excluded.refresh_token_ciphertext,token_expires_at=excluded.token_expires_at,scopes=excluded.scopes,status='connected',updated_at=datetime('now')")
-   .bind(crypto.randomUUID(),record.owner_user_id,record.provider,providerId||null,label,encrypted,null,expires?new Date(Date.now()+expires*1000).toISOString():null,String(payload.scope??c.scope)).run();
+   .bind(crypto.randomUUID(),record.owner_user_id,record.provider,providerId||null,label,encrypted,refresh,expires?new Date(Date.now()+expires*1000).toISOString():null,String(payload.scope??c.scope)).run();
   return adminReturn(env,req,"connected");
  }
  if(path==="/v1/admin/discovery/accounts/disconnect"&&req.method==="POST"){
