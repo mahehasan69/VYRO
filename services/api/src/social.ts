@@ -588,7 +588,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if (action === "bookmark" && method === "POST") {
       const b=await body(req),collection=text(b?.collection,32)||"Saved";
-      await env.DB.prepare("INSERT INTO bookmarks(user_id,post_id,collection_name) VALUES(?,?,?) ON CONFLICT(user_id,post_id) DO UPDATE SET collection_name=excluded.collection_name").bind(me.id,postId,collection).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO bookmarks(user_id,post_id) VALUES(?,?)").bind(me.id,postId).run();
+      await env.DB.prepare("UPDATE bookmarks SET collection_name=? WHERE user_id=? AND post_id=?").bind(collection,me.id,postId).run();
       return json({ ok: true, bookmarked: true, collection });
     }
     if (action === "bookmark" && method === "DELETE") {
