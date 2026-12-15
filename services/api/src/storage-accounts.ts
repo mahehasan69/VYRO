@@ -1,4 +1,5 @@
 import type { Env } from "./index";
+import { verifyAccountStorage } from "./media-storage";
 
 const enc = new TextEncoder();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -50,7 +51,7 @@ export async function handleStorageAccounts(request: Request, env: Env, url: URL
   if (!user) return fail("UNAUTHENTICATED", "Sign in to manage storage accounts.", 401);
 
   if (url.pathname === "/v1/storage/accounts" && request.method === "GET") {
-    const rows = await env.DB.prepare("SELECT id,provider,label,namespace,bucket,is_default,created_at FROM storage_accounts WHERE user_id=? ORDER BY is_default DESC,created_at ASC")
+    const rows = await env.DB.prepare("SELECT id,provider,label,namespace,bucket,is_default,created_at,connection_verified_at FROM storage_accounts WHERE user_id=? ORDER BY is_default DESC,created_at ASC")
       .bind(user.id).all();
     return json({ ok: true, accounts: rows.results });
   }
@@ -79,6 +80,23 @@ export async function handleStorageAccounts(request: Request, env: Env, url: URL
     await env.DB.prepare("INSERT INTO storage_accounts(id,user_id,provider,label,namespace,bucket,access_key_ciphertext,secret_key_ciphertext,is_default) VALUES(?,?,'huggingface',?,?,?,?,?,?)")
       .bind(id, user.id, label, namespace, bucket, accessCipher, secretCipher, isDefault).run();
     return json({ ok: true, account: { id, provider: "huggingface", label, namespace, bucket, is_default: isDefault, connection_status: "saved_unverified" } }, 201);
+  }
+
+  const testMatch = /^\/v1\/storage\/accounts\/([0-9a-f-]{36})\/test$/.exec(url.pathname);
+  if (testMatch && request.method === "POST") {
+    const accountId = testMatch[1];
+    const account = await env.DB.prepare("SELECT id FROM storage_accounts WHERE id=? AND user_id=?")
+      .bind(accountId, user.id).first<{ id: string }>();
+    if (!account) return fail("NOT_FOUND", "Storage account not found.", 404);
+    try {
+      const checks = await verifyAccountStorage(env, accountId);
+      const checkedAt = new Date().toISOString();
+      await env.DB.prepare("UPDATE storage_accounts SET connection_verified_at=?,updated_at=datetime('now') WHERE id=? AND user_id=?")
+        .bind(checkedAt, accountId, user.id).run();
+      return json({ ok: true, verified: true, checks, checked_at: checkedAt });
+    } catch (error) {
+      return fail("STORAGE_TEST_FAILED", error instanceof Error ? error.message : "Hugging Face storage verification failed.", 502);
+    }
   }
 
   const defaultMatch = /^\/v1\/storage\/accounts\/([0-9a-f-]{36})\/default$/.exec(url.pathname);
