@@ -25,8 +25,8 @@ export function hasMediaStorage(env: Env): boolean {
 }
 
 function hex(bytes: ArrayBuffer | Uint8Array): string {
-  return Array.from(new Uint8Array(bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)))
-    .map((value) => value.toString(16).padStart(2, "0")).join("");
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return Array.from(view).map((value) => value.toString(16).padStart(2, "0")).join("");
 }
 
 async function sha256(value: string | Uint8Array): Promise<string> {
@@ -84,7 +84,7 @@ async function signedRequest(env: Env, method: string, key: string, body?: Uint8
   return fetch(url.toString(), {
     method,
     headers,
-    ...(body ? { body: body as BodyInit } : {}),
+    ...(body ? { body: body as unknown as BodyInit } : {}),
     redirect: "follow",
   });
 }
