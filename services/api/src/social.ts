@@ -93,6 +93,23 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
   const streamMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream$/.exec(url.pathname);
   if(streamMatch&&method==="GET")return streamVideo(req,env,streamMatch[1],url.searchParams.get("token")||"");
+  if(url.pathname==="/v1/public/discover"&&method==="GET"){
+    const mode=url.searchParams.get("mode")==="trending"?"trending":url.searchParams.get("mode")==="topic"?"topic":"surprise";
+    const topic=text(url.searchParams.get("topic"),40).replace(/^#/,"").toLowerCase();
+    const where=mode==="topic"&&topic?"AND lower(p.body) LIKE ?":"";
+    const order=mode==="trending"?"(like_count*2+comment_count*3+recent_impressions*2) DESC,p.published_at DESC":"p.published_at DESC";
+    const rows=await env.DB.prepare(`SELECT p.id,p.body,p.published_at,pr.username,pr.display_name,
+      (SELECT json_group_array(json_object('id',m.id,'type',m.media_type)) FROM post_media pm JOIN media_assets m ON m.id=pm.media_id WHERE pm.post_id=p.id AND m.status='ready' ORDER BY pm.position) AS media,
+      (SELECT COUNT(*) FROM reactions r WHERE r.post_id=p.id) AS like_count,
+      (SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id AND cm.status='visible') AS comment_count,
+      (SELECT COUNT(*) FROM ranking_events re WHERE re.post_id=p.id AND re.event_type='impression' AND julianday(re.created_at)>julianday('now','-7 days')) AS recent_impressions
+      FROM posts p JOIN profiles pr ON pr.user_id=p.author_id WHERE p.status='published' AND p.visibility='public' AND pr.discoverable=1
+      AND (p.community_id IS NULL OR EXISTS(SELECT 1 FROM communities cp WHERE cp.id=p.community_id AND cp.visibility='public'))
+      ${where} ORDER BY ${order} LIMIT 36`).bind(...(where?["%"+topic+"%"]:[])).all();
+    let items=rows.results as Record<string,unknown>[];
+    if(mode==="surprise"&&items.length>1){const pool=items.slice(0,24);for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}items=pool;}
+    return json({ok:true,mode,posts:items.slice(0,12)});
+  }
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
 
