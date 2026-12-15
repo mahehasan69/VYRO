@@ -181,9 +181,9 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     if (mediaType === "image" && file.size > 10 * 1024 * 1024) return fail("FILE_TOO_LARGE","Images must be 10 MB or smaller.",413);
     if(thumbnailBytes&&mediaType!=="video")return fail("INVALID_THUMBNAIL","Only video uploads can include a thumbnail.",400);
     const assetId=id();let key="posts/"+me.id+"/"+assetId,thumbnailKey=thumbnailBytes?"thumbnails/"+me.id+"/"+assetId+(thumbnailMime==="image/png"?".png":thumbnailMime==="image/webp"?".webp":".jpg"):null;
-    key=await putMedia(env,key,bytes,mime);
+    key=await putMedia(env,key,bytes,mime,me.id);
     try {
-      if(thumbnailBytes&&thumbnailKey)thumbnailKey=await putMedia(env,thumbnailKey,thumbnailBytes,thumbnailMime||"image/jpeg");
+      if(thumbnailBytes&&thumbnailKey)thumbnailKey=await putMedia(env,thumbnailKey,thumbnailBytes,thumbnailMime||"image/jpeg",me.id);
       await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,thumbnail_object_key,thumbnail_mime_type,status) VALUES(?,?,?,?,?,?,?,?,'ready')").bind(assetId,me.id,key,mediaType,mime,file.size,thumbnailKey,thumbnailMime||null).run();
     } catch(error) { await deleteMedia(env,key);if(thumbnailKey)await deleteMedia(env,thumbnailKey);throw error; }
     return json({ok:true,media:{id:assetId,type:mediaType,mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId,thumbnail_url:thumbnailKey?"/v1/media/"+assetId+"/thumbnail":null}},201);
