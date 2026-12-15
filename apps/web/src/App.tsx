@@ -70,8 +70,8 @@ function DiagnosticsPanel() {
     "Connection check: " + check,
     "Last request: " + (last ? JSON.stringify(last, null, 2) : "No API request recorded"),
   ].join("\n");
-  return <details className="diagnostics-panel">
-    <summary><span>Connection diagnostics</span><small>Help us trace login and registration errors</small></summary>
+  return <details open className="diagnostics-panel">
+    <summary><span>Login troubleshooting · Connection diagnostics</span><small>Open by default — run checks, then copy the safe report</small></summary>
     <div className="diagnostics-content">
       <div className="diagnostics-actions">
         <button type="button" className="outline-button" onClick={()=>void runChecks()} disabled={busy}>{busy ? "Checking…" : "Run connection checks"}</button>
