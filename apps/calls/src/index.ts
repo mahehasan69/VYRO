@@ -111,6 +111,7 @@ export class CallRoom extends DurableObject<Env> {
       if (!call || call.status !== "ringing") return json({ok:false});
       const invited = await this.env.DB.prepare("SELECT 1 AS ok FROM call_participants WHERE call_id=? AND user_id=? AND status='invited'").bind(callId,userId).first();
       if (!invited) return fail("FORBIDDEN", "Not an invited participant.", 403);
+      await this.ctx.storage.put("recipientRinging:"+userId,true);
       for (const socket of this.ctx.getWebSockets()) {
         const peer = socket.deserializeAttachment() as SignalAttachment | null;
         if (peer?.userId === call.initiator_id) {
@@ -141,6 +142,15 @@ export class CallRoom extends DurableObject<Env> {
     const attachment: SignalAttachment = { userId: ticketRow.user_id, callId, username: profile?.username || "member" };
     server.serializeAttachment(attachment);
     server.send(JSON.stringify({ type: "connected", userId: attachment.userId }));
+    const callOwner = await this.env.DB.prepare("SELECT initiator_id FROM calls WHERE id=?").bind(callId).first<{initiator_id:string}>();
+    if (callOwner?.initiator_id === attachment.userId) {
+      const invited = await this.env.DB.prepare("SELECT user_id FROM call_participants WHERE call_id=? AND status='invited'").bind(callId).all<{user_id:string}>();
+      for (const recipient of invited.results) {
+        if (await this.ctx.storage.get<boolean>("recipientRinging:"+recipient.user_id)) {
+          server.send(JSON.stringify({type:"recipient-ringing",userId:recipient.user_id}));
+        }
+      }
+    }
     for (const peer of this.ctx.getWebSockets()) {
       if (peer === server) continue;
       peer.send(JSON.stringify({ type: "peer-joined", userId: attachment.userId, username: attachment.username }));
