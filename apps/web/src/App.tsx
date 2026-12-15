@@ -75,8 +75,8 @@ function DiagnosticsPanel() {
     "Connection check: " + check,
     "Last request: " + (last ? JSON.stringify(last, null, 2) : "No API request recorded"),
   ].join("\n");
-  return <details className="diagnostics-panel">
-    <summary><span>Connection diagnostics</span><small>Help us trace login and registration errors</small></summary>
+  return <details open className="diagnostics-panel">
+    <summary><span>Connection diagnostics</span><small>Inspect API requests and copy a safe diagnostic report</small></summary>
     <div className="diagnostics-content">
       <div className="diagnostics-actions">
         <button type="button" className="outline-button" onClick={()=>void runChecks()} disabled={busy}>{busy ? "Checking…" : "Run connection checks"}</button>
@@ -355,6 +355,10 @@ function AdminStoragePage({user,onLogout}:{user:User;onLogout:()=>void}) {
       </section>
       {message&&<p className="admin-success" role="status">{message}</p>}
       {error&&<p className="profile-error-text" role="alert">{error}</p>}
+      <section className="admin-storage-panel" aria-label="Storage diagnostics">
+        <div className="admin-panel-heading"><div><span className="eyebrow">TROUBLESHOOTING</span><h2>Connection diagnostics</h2><p>After testing a storage account, copy the report to inspect the exact API response. Secret values are excluded.</p></div></div>
+        <DiagnosticsPanel/>
+      </section>
       <footer className="admin-storage-footer"><span>Private admin area · TiazenTalk</span><button type="button" className="danger-action" onClick={onLogout}>Log out</button></footer>
     </>}
   </main>;
