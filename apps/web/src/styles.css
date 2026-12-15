@@ -1446,3 +1446,41 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:1050px){.welcome-hero{grid-template-columns:minmax(300px,.8fr) minmax(420px,1.2fr);gap:25px}.welcome-copy h1{font-size:clamp(43px,5.3vw,62px)}.welcome-preview{transform:none}.welcome-preview-float{right:-8px}}
 @media(max-width:760px){.welcome-page{padding:0 20px}.welcome-header{height:72px}.welcome-brand{width:145px}.welcome-hero{display:flex;flex-direction:column;align-items:stretch;gap:34px;padding:54px 0 48px}.welcome-copy h1{font-size:clamp(46px,10vw,68px)}.welcome-copy>p{font-size:14px}.welcome-trust{margin-top:35px}.welcome-preview-wrap{padding:5px 0 20px}.welcome-preview{max-width:600px;min-height:0;grid-template-columns:48px minmax(0,1fr);border-radius:14px}.welcome-preview-sidebar{gap:15px;padding:15px 0;border-radius:14px 0 0 14px}.welcome-preview-main{padding:15px 12px}.welcome-preview-search{display:none}.welcome-preview-tabs{gap:17px;margin-top:18px}.welcome-preview-post{padding:11px}.welcome-post-art{min-height:120px}.welcome-post-art b{font-size:23px}.welcome-preview-float{right:-4px;bottom:0;padding:10px 12px}.welcome-bottom{align-items:flex-start;flex-direction:column;gap:12px;padding:30px 0}.welcome-bottom>p{margin:0}.welcome-footer{flex-wrap:wrap}.welcome-footer>span:last-child{display:none}}
 @media(max-width:430px){.welcome-header nav{gap:14px}.welcome-header nav a{font-size:12px}.welcome-header nav .welcome-join{padding:10px 12px}.welcome-preview-main{padding:12px 9px}.welcome-preview-top b{font-size:15px}.welcome-preview-tabs{font-size:9px;gap:13px}.welcome-post-art{min-height:105px;padding:15px}.welcome-post-art b{font-size:20px}.welcome-preview-float{transform:scale(.9);transform-origin:right bottom}.welcome-actions{gap:16px}.welcome-actions a{font-size:12px}}
+
+
+/* Welcome page experience: all rules are scoped to the public landing page. */
+.welcome-hero-v3{grid-template-columns:minmax(340px,.82fr) minmax(480px,1.18fr);gap:clamp(28px,4vw,68px)}
+.welcome-stage{isolation:isolate}
+.welcome-living-network{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;opacity:.7}
+.welcome-network-lines{fill:none;stroke:rgba(105,217,194,.25);stroke-width:1.2;stroke-dasharray:4 8}
+.welcome-network-nodes{fill:#78e4ce;filter:drop-shadow(0 0 7px rgba(105,217,194,.8))}
+.welcome-network-nodes circle:nth-child(3n){animation:welcome-node-pulse 4s ease-in-out infinite}
+@keyframes welcome-node-pulse{0%,100%{opacity:.45}50%{opacity:1}}
+.welcome-preview-v3{min-height:430px;max-width:650px;overflow:hidden}
+.welcome-preview-v3 .welcome-preview-main{padding:25px}
+.welcome-demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.welcome-demo-tile{min-height:112px;padding:15px;border:1px solid rgba(163,205,194,.13);border-radius:11px;background:linear-gradient(145deg,#14272b,#101d22);display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.welcome-demo-tile>span{display:grid;place-items:center;width:29px;height:29px;border-radius:9px;background:rgba(108,224,199,.12);color:#78e4ce;font-size:16px}
+.welcome-demo-tile b{font:600 12px "Space Grotesk",sans-serif;color:#e2efeb}
+.welcome-demo-tile small{font-size:9px;line-height:1.5;color:#8ba69d}
+.welcome-preview-note{display:flex;align-items:center;gap:8px;margin-top:17px;color:#77938a;font-size:9px}
+.welcome-preview-note i{width:6px;height:6px;border-radius:50%;background:#70d9c2}
+.welcome-inside{max-width:1390px;margin:0 auto;padding:64px 0 72px;border-top:1px solid rgba(180,216,207,.1)}
+.welcome-section-heading>span,.welcome-final-cta>span{font-size:9px;font-weight:800;letter-spacing:.2em;color:#75d9c5}
+.welcome-section-heading h2,.welcome-final-cta h2{font:600 clamp(30px,4vw,46px)/1.1 "Space Grotesk",sans-serif;letter-spacing:-.045em;margin:13px 0 10px;color:#edf6f3}
+.welcome-section-heading>p{margin:0;color:#91a9a1;font-size:13px;line-height:1.7}
+.welcome-feature-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:30px}
+.welcome-feature-grid article{min-height:205px;padding:21px;border:1px solid rgba(180,216,207,.12);border-radius:13px;background:linear-gradient(145deg,rgba(20,39,43,.8),rgba(12,24,29,.8));transition:transform .2s,border-color .2s}
+.welcome-feature-grid article:hover{transform:translateY(-4px);border-color:rgba(108,224,199,.35)}
+.welcome-feature-grid article>span{font-size:8px;font-weight:800;letter-spacing:.15em;color:#71cdb9}
+.welcome-feature-icon{display:grid;place-items:center;width:37px;height:37px;margin:20px 0 14px;border:1px solid rgba(108,224,199,.2);border-radius:11px;background:rgba(108,224,199,.08);color:#7ce4ce;font-size:19px}
+.welcome-feature-grid h3{margin:0 0 8px;color:#e4f0ec;font:600 16px "Space Grotesk",sans-serif}
+.welcome-feature-grid p{margin:0;color:#91a9a1;font-size:11px;line-height:1.7}
+.welcome-manifesto{padding-top:44px;padding-bottom:48px}
+.welcome-final-cta{max-width:1390px;margin:0 auto 25px;padding:48px 30px;text-align:center;border:1px solid rgba(108,224,199,.16);border-radius:16px;background:radial-gradient(ellipse at 50% 110%,rgba(46,190,164,.16),transparent 55%),#0d191e}
+.welcome-final-cta h2{margin:14px 0 24px}
+.welcome-final-cta .welcome-primary{display:inline-flex}
+@media(max-width:1050px){.welcome-hero-v3{grid-template-columns:minmax(290px,.8fr) minmax(390px,1.2fr)}.welcome-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.welcome-hero-v3{display:flex}.welcome-preview-v3{min-height:0}.welcome-preview-v3 .welcome-preview-main{padding:15px 12px}.welcome-demo-grid{gap:8px;margin-top:14px}.welcome-demo-tile{min-height:105px;padding:11px}.welcome-preview-note{font-size:8px}.welcome-inside{padding:42px 0}.welcome-feature-grid{grid-template-columns:1fr 1fr;gap:9px}.welcome-feature-grid article{min-height:190px;padding:14px}.welcome-feature-grid h3{font-size:14px}.welcome-feature-grid p{font-size:10px}.welcome-final-cta{padding:38px 18px;margin-bottom:20px}.welcome-living-network{opacity:.42}}
+@media(max-width:390px){.welcome-feature-grid{grid-template-columns:1fr}.welcome-demo-tile{min-height:95px}}
+@media(prefers-reduced-motion:reduce){.welcome-network-nodes circle,.welcome-feature-grid article,.welcome-primary{animation:none!important;transition:none!important}}
