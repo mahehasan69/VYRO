@@ -178,6 +178,22 @@ export async function deleteMedia(env: Env, key: string): Promise<void> {
 }
 
 
+async function storageResponseError(response: Response, operation: string): Promise<Error> {
+  let body = "";
+  try { body = await response.text(); } catch { /* response body unavailable */ }
+  const readTag = (name: string) => {
+    const match = new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">", "i").exec(body);
+    return match?.[1]?.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/\\s+/g, " ").trim().slice(0, 240) || "";
+  };
+  const code = readTag("Code");
+  const message = readTag("Message");
+  const requestId = readTag("RequestId") || readTag("RequestID");
+  const detail = [operation + " failed (HTTP " + response.status + (code ? ", " + code : "") + ").",
+    message, requestId ? "Request ID: " + requestId : ""].filter(Boolean).join(" ");
+  return new Error(detail);
+}
+
 /** Verify bucket write/read access with an isolated temporary object. */
 export async function verifyHfStorage(credentials: HfCredentials): Promise<{ write: true; read: true; cleanup: true }> {
   const key = ".tiazentalk/connection-check/" + crypto.randomUUID() + ".txt";
@@ -187,16 +203,16 @@ export async function verifyHfStorage(credentials: HfCredentials): Promise<{ wri
   let failure: unknown = null;
   try {
     const put = await signedRequest(credentials, "PUT", key, bytes, "text/plain; charset=utf-8");
-    if (!put.ok) throw new Error("Bucket write check failed (HTTP " + put.status + ").");
+    if (!put.ok) throw await storageResponseError(put, "Bucket write check");
     uploaded = true;
     const get = await signedRequest(credentials, "GET", key);
-    if (!get.ok) throw new Error("Bucket read check failed (HTTP " + get.status + ").");
+    if (!get.ok) throw await storageResponseError(get, "Bucket read check");
     if (await get.text() !== marker) throw new Error("Bucket read check returned unexpected test data.");
   } catch (error) { failure = error; }
   if (uploaded) {
     try {
       const remove = await signedRequest(credentials, "DELETE", key);
-      if (!remove.ok && remove.status !== 404) throw new Error("cleanup rejected");
+      if (!remove.ok && remove.status !== 404) throw await storageResponseError(remove, "Bucket cleanup");
     } catch {
       throw new Error("Connection test could not clean up its temporary test file. Check bucket delete permission before using this storage account.");
     }
