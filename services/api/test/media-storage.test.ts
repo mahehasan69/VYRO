@@ -29,7 +29,14 @@ describe("Hugging Face S3 media adapter", () => {
   });
 
   it("normalizes a Hub-style namespace/bucket ID to the S3 bucket path", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const objects = new Map<string, string>();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (request.method === "PUT") { objects.set(request.url, await request.clone().text()); return new Response(null, { status: 200 }); }
+      if (request.method === "GET") return new Response(objects.get(request.url) ?? null, { status: objects.has(request.url) ? 200 : 404 });
+      if (request.method === "DELETE") { objects.delete(request.url); return new Response(null, { status: 204 }); }
+      return new Response(null, { status: 405 });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     await verifyHfStorage({
