@@ -6,7 +6,7 @@ const SERVICE = "s3";
 const HF_PREFIX = "hf:";
 const HF_ACCOUNT_PREFIX = "hfa:";
 
-type HfCredentials = { namespace: string; bucket: string; accessKeyId: string; secretAccessKey: string };
+export type HfCredentials = { namespace: string; bucket: string; accessKeyId: string; secretAccessKey: string };
 type MediaObject = { body: ReadableStream<Uint8Array>; size: number; httpEtag: string };
 type MediaHead = { size: number; httpEtag: string };
 
@@ -175,4 +175,36 @@ export async function deleteMedia(env: Env, key: string): Promise<void> {
   }
   if (!env.MEDIA) throw new Error("Media storage is not configured.");
   await env.MEDIA.delete(key);
+}
+
+
+/** Verify bucket write/read access with an isolated temporary object. */
+export async function verifyHfStorage(credentials: HfCredentials): Promise<{ write: true; read: true; cleanup: true }> {
+  const key = ".tiazentalk/connection-check/" + crypto.randomUUID() + ".txt";
+  const marker = "tiazentalk-storage-check:" + crypto.randomUUID();
+  const bytes = encoder.encode(marker);
+  let uploaded = false;
+  let failure: unknown = null;
+  try {
+    const put = await signedRequest(credentials, "PUT", key, bytes, "text/plain; charset=utf-8");
+    if (!put.ok) throw new Error("Bucket write check failed (HTTP " + put.status + ").");
+    uploaded = true;
+    const get = await signedRequest(credentials, "GET", key);
+    if (!get.ok) throw new Error("Bucket read check failed (HTTP " + get.status + ").");
+    if (await get.text() !== marker) throw new Error("Bucket read check returned unexpected test data.");
+  } catch (error) { failure = error; }
+  if (uploaded) {
+    try {
+      const remove = await signedRequest(credentials, "DELETE", key);
+      if (!remove.ok && remove.status !== 404) throw new Error("cleanup rejected");
+    } catch {
+      throw new Error("Connection test could not clean up its temporary test file. Check bucket delete permission before using this storage account.");
+    }
+  }
+  if (failure) throw failure instanceof Error ? failure : new Error("Hugging Face storage verification failed.");
+  return { write: true, read: true, cleanup: true };
+}
+
+export async function verifyAccountStorage(env: Env, accountId: string): Promise<{ write: true; read: true; cleanup: true }> {
+  return verifyHfStorage(await accountCredentials(env, accountId));
 }
