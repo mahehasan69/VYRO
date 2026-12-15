@@ -21,5 +21,10 @@ enabled = true
 binding = "MEDIA"
 bucket_name = "vyro-media"
 
+# Hugging Face Storage Bucket settings are configured per environment:
+# Variables: HF_NAMESPACE, HF_BUCKET
+# Secrets: HF_ACCESS_KEY_ID, HF_SECRET_ACCESS_KEY
+# Keep this R2 binding until the legacy-media migration is fully verified.
+
 [triggers]
 crons = ["*/1 * * * *"]
