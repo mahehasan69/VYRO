@@ -24,8 +24,8 @@ function awsEncode(value: string): string {
 }
 
 function objectUrl(credentials: HfCredentials, key: string): URL {
-  const namespace = credentials.namespace.trim().replace(/^\\/+|\\/+$/g, "").toLowerCase();
-  const configuredBucket = credentials.bucket.trim().replace(/^\\/+|\\/+$/g, "");
+  const namespace = credentials.namespace.trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+  const configuredBucket = credentials.bucket.trim().replace(/^\/+|\/+$/g, "");
   // The namespace is already encoded in the endpoint hostname. Accept both
   // `bucket-name` and Hub-style `namespace/bucket-name` configuration, but
   // send only the bucket name as the first S3 path segment.
