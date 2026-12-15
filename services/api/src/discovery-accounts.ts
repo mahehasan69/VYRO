@@ -67,7 +67,7 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
   if (path === "/v1/admin/discovery/accounts/connect" && req.method === "POST") {
     const origin = req.headers.get("Origin") ?? "";
     const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map(v => v.trim()).filter(Boolean);
-    if (!origin || !allowed.includes(origin)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
+    const isStagingPagesOrigin = /^https:\/\/[a-z0-9-]+\\.vyro-staging\\.pages\\.dev$/i.test(origin);\n    if (!origin || (!allowed.includes(origin) && !isStagingPagesOrigin)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
     const input = await req.json().catch(() => null) as { provider?: string } | null;
     const provider = input?.provider as Provider;
     if (!["instagram", "facebook", "tiktok", "x", "reddit"].includes(provider)) return fail("INVALID_PROVIDER", "Unknown provider.");
