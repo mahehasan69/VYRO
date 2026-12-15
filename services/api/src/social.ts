@@ -89,7 +89,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       return new Response(thumb.body,{headers:{"Content-Type":asset.thumbnail_mime_type,"Cache-Control":"public, max-age=300","X-Content-Type-Options":"nosniff"}});
     }
     if(asset.media_type==="video")return fail("INVALID_MEDIA","Use the video stream URL.",400);
-    const object=await env.MEDIA.get(asset.object_key);if(!object)return fail("NOT_FOUND","Media not found.",404);
+    const object=await getMedia(env,asset.object_key);if(!object)return fail("NOT_FOUND","Media not found.",404);
     return new Response(object.body,{headers:{"Content-Type":asset.mime_type,"Cache-Control":"public, max-age=300","ETag":object.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
   }
   const streamMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream$/.exec(url.pathname);
@@ -118,16 +118,16 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   const thumbnailMatch=/^\/v1\/media\/([0-9a-f-]{36})\/thumbnail$/.exec(url.pathname);
   const streamUrlMatch=/^\/v1\/media\/([0-9a-f-]{36})\/stream-url$/.exec(url.pathname);
   if(mediaMatch&&method==="DELETE"){
-    if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
+    if(!hasMediaStorage(env))return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
     const eligible=`m.id=? AND m.owner_id=? AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.media_id=m.id) AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)`;
     let asset=await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted' WHERE ${eligible} AND m.status='ready' RETURNING object_key,thumbnail_object_key`).bind(mediaMatch[1],me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
     if(!asset)asset=await env.DB.prepare(`SELECT m.object_key,m.thumbnail_object_key FROM media_assets m WHERE ${eligible} AND m.status='deleted'`).bind(mediaMatch[1],me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
     if(!asset)return fail("NOT_FOUND","Unused media not found.",404);
-    try{await deleteMedia(env,asset.object_key);if(asset.thumbnail_object_key)await env.MEDIA.delete(asset.thumbnail_object_key);}catch{return fail("MEDIA_DELETE_FAILED","The unused upload could not be deleted. Please retry.",503);}
+    try{await deleteMedia(env,asset.object_key);if(asset.thumbnail_object_key)await deleteMedia(env,asset.thumbnail_object_key);}catch{return fail("MEDIA_DELETE_FAILED","The unused upload could not be deleted. Please retry.",503);}
     return json({ok:true,deleted:true});
   }
   if((mediaMatch||thumbnailMatch||streamUrlMatch)&&method==="GET"){
-    if(!env.MEDIA)return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
+    if(!hasMediaStorage(env))return fail("MEDIA_UNAVAILABLE","Media storage is temporarily unavailable.",503);
     const assetId=(mediaMatch||thumbnailMatch||streamUrlMatch)![1];
     const reviewer=(env.CISS_REVIEWER_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).includes(me.email.toLowerCase());
     const asset=await mediaAccess(env,assetId,me.id,reviewer);
@@ -141,10 +141,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     }
     if(thumbnailMatch){
       if(!asset.thumbnail_object_key||!asset.thumbnail_mime_type)return fail("NOT_FOUND","Video thumbnail not found.",404);
-      const thumb=await env.MEDIA.get(asset.thumbnail_object_key);if(!thumb)return fail("NOT_FOUND","Video thumbnail not found.",404);
+      const thumb=await getMedia(env,asset.thumbnail_object_key);if(!thumb)return fail("NOT_FOUND","Video thumbnail not found.",404);
       return new Response(thumb.body,{headers:{"Content-Type":asset.thumbnail_mime_type,"Cache-Control":"private, max-age=300","X-Content-Type-Options":"nosniff"}});
     }
-    const object=await env.MEDIA.get(asset.object_key);if(!object)return fail("NOT_FOUND","Media not found.",404);
+    const object=await getMedia(env,asset.object_key);if(!object)return fail("NOT_FOUND","Media not found.",404);
     return new Response(object.body,{headers:{"Content-Type":asset.mime_type,"Cache-Control":"private, max-age=300","ETag":object.httpEtag,"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
   }
 
@@ -185,13 +185,13 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     try {
       if(thumbnailBytes&&thumbnailKey)thumbnailKey=await putMedia(env,thumbnailKey,thumbnailBytes,thumbnailMime||"image/jpeg");
       await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,thumbnail_object_key,thumbnail_mime_type,status) VALUES(?,?,?,?,?,?,?,?,'ready')").bind(assetId,me.id,key,mediaType,mime,file.size,thumbnailKey,thumbnailMime||null).run();
-    } catch(error) { await env.MEDIA.delete(key);if(thumbnailKey)await env.MEDIA.delete(thumbnailKey);throw error; }
+    } catch(error) { await deleteMedia(env,key);if(thumbnailKey)await deleteMedia(env,thumbnailKey);throw error; }
     return json({ok:true,media:{id:assetId,type:mediaType,mime_type:mime,byte_size:file.size,preview_url:"/v1/media/"+assetId,thumbnail_url:thumbnailKey?"/v1/media/"+assetId+"/thumbnail":null}},201);
   }
 
   if (url.pathname === "/v1/profile/avatar" && method === "POST") {
     if (await overSocialLimit(env,me.id,"avatar-upload",3,600)) return fail("RATE_LIMITED","You can change your profile photo up to 3 times every 10 minutes.",429);
-    if (!env.MEDIA) return fail("MEDIA_UNAVAILABLE", "Profile photo storage is temporarily unavailable.", 503);
+    if (!hasMediaStorage(env)) return fail("MEDIA_UNAVAILABLE", "Profile photo storage is temporarily unavailable.", 503);
     const declared = Number(req.headers.get("content-length") || 0);
     if (declared > 5 * 1024 * 1024) return fail("FILE_TOO_LARGE", "Profile photos must be 5 MB or smaller.", 413);
     const form = await req.formData();
@@ -211,7 +211,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       await env.DB.prepare("INSERT INTO media_assets(id,owner_id,object_key,media_type,mime_type,byte_size,status) VALUES(?,?,?,'image',?,?,'ready')").bind(assetId,me.id,key,mime,file.size).run();
       await env.DB.prepare("UPDATE profiles SET avatar_asset_id=?,updated_at=datetime('now') WHERE user_id=?").bind(assetId,me.id).run();
     } catch (error) {
-      await env.MEDIA.delete(key);
+      await deleteMedia(env,key);
       throw error;
     }
     if (previousAvatar?.avatar_asset_id) {
@@ -221,7 +221,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
         AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
         RETURNING object_key,thumbnail_object_key`).bind(previousAvatar.avatar_asset_id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
       if (orphan) {
-        try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* The retired asset is inaccessible; storage cleanup can be retried. */ }
+        try { await deleteMedia(env,orphan.object_key); if(orphan.thumbnail_object_key) await deleteMedia(env,orphan.thumbnail_object_key); } catch { /* The retired asset is inaccessible; storage cleanup can be retried. */ }
       }
     }
     return json({ ok: true, avatar_asset_id: assetId, avatar_url: "/v1/media/" + assetId });
@@ -547,7 +547,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
             AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
             RETURNING object_key,thumbnail_object_key`).bind(oldMedia.id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
           if (orphan) {
-            try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* Deleted metadata prevents further reads; retry is available via DELETE /v1/media/:id. */ }
+            try { await deleteMedia(env,orphan.object_key); if(orphan.thumbnail_object_key) await deleteMedia(env,orphan.thumbnail_object_key); } catch { /* Deleted metadata prevents further reads; retry is available via DELETE /v1/media/:id. */ }
           }
         }
       }
@@ -573,7 +573,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
         env.DB.prepare("UPDATE moderation_cases SET status='closed',decision='withdrawn',decision_reason='Author deleted the post before review.',updated_at=datetime('now') WHERE post_id=? AND status IN ('open','reviewing')").bind(postId),
         env.DB.prepare("DELETE FROM post_media WHERE post_id=?").bind(postId)
       ]);
-      if (env.MEDIA) {
+      if (hasMediaStorage(env)) {
         for (const oldMedia of attached.results) {
           const orphan = await env.DB.prepare(`UPDATE media_assets AS m SET status='deleted'
             WHERE m.id=? AND m.owner_id=? AND m.status='ready'
@@ -581,7 +581,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
             AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.avatar_asset_id=m.id)
             RETURNING object_key,thumbnail_object_key`).bind(oldMedia.id,me.id).first<{object_key:string;thumbnail_object_key:string|null}>();
           if (orphan) {
-            try { await env.MEDIA.delete(orphan.object_key); if(orphan.thumbnail_object_key) await env.MEDIA.delete(orphan.thumbnail_object_key); } catch { /* Owner can retry with DELETE /v1/media/:id. */ }
+            try { await deleteMedia(env,orphan.object_key); if(orphan.thumbnail_object_key) await deleteMedia(env,orphan.thumbnail_object_key); } catch { /* Owner can retry with DELETE /v1/media/:id. */ }
           }
         }
       }
