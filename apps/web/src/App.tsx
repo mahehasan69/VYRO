@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { CallingPanel, IncomingCallBanner, fetchIncomingCalls } from "./Calling";
+import { CallingPanel, IncomingCallBanner, fetchIncomingCalls, unlockCallAudio } from "./Calling";
 import type { CallConfig, CallRecord } from "./Calling";
 
 const API = import.meta.env.VITE_TiazenTalk_API_URL || import.meta.env.VITE_VYRO_API_URL || "";
@@ -369,6 +369,7 @@ type Creator = {username:string;display_name:string;bio:string;avatar_asset_id?:
 type BlockedAccount = {blocked_id:string;username:string;display_name:string;created_at:string};
 type ProfileData = {username:string;display_name:string;bio:string;avatar_asset_id:string|null;discoverable:number;followers:number;following:number;posts:number};
 function NetworkShell({user,onLogout,callToken}:{user:User;onLogout:()=>void;callToken:string|null}) {
+  useEffect(() => { const unlock = () => unlockCallAudio(); window.addEventListener("pointerdown", unlock, { passive: true }); window.addEventListener("keydown", unlock); return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); }; }, []);
   const [active,setActive]=useState("Home"),[tab,setTab]=useState("for-you"),[posts,setPosts]=useState<Post[]>([]),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[query,setQuery]=useState(""),[creators,setCreators]=useState<Creator[]>([]),[openPostMenu,setOpenPostMenu]=useState("");
   const [activeCall,setActiveCall]=useState<CallConfig|null>(null),[incomingCalls,setIncomingCalls]=useState<CallRecord[]>([]);
   const [mobileMoreOpen,setMobileMoreOpen]=useState(false);
