@@ -1403,3 +1403,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .conversation-inbox-item[title^="Pinned"]{border-color:rgba(43,208,181,.3)}
 .conversation-inbox-item[title^="Double-tap"]{touch-action:manipulation}
 .conversation-inbox-item b{display:flex;align-items:center;gap:5px}
+
+
+.conversation-inbox-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.conversation-inbox-row .conversation-inbox-item{flex:1;min-width:0;width:100%;text-align:left}
+.conversation-pin-button{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid var(--tt-border);border-radius:11px;background:rgba(255,255,255,.035);color:#91aaa2;font-size:16px;cursor:pointer}
+.conversation-pin-button:hover,.conversation-pin-button.is-pinned{border-color:rgba(43,208,181,.42);background:rgba(43,208,181,.1);color:#a5f1d3}
+.bookmark-collection-filter{display:flex;align-items:center;gap:12px;margin:0 0 16px;color:var(--muted);font-size:13px}
+.bookmark-collection-filter select{min-width:140px;padding:9px 12px;border:1px solid var(--tt-border);border-radius:10px;background:#101b20;color:#eaf5f2}
+@media(max-width:600px){.conversation-pin-button{width:36px;height:36px;flex-basis:36px}}
