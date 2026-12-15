@@ -533,7 +533,7 @@ export default function App() {
     window.addEventListener("vyro-auth",sync);window.addEventListener("storage",storage);
     return()=>{window.removeEventListener("vyro-auth",sync);window.removeEventListener("storage",storage);};
   },[]);
-  useEffect(()=>{if(!session){setChecking(false);setUser(null);setCallToken(null);return;}let alive=true;setChecking(true);request("/v1/auth/me",undefined).then(data=>{if(alive){setUser(data.user as User);}}).catch(()=>{if(alive){setSession(null);setUser(null);setCallToken(null);}}).finally(()=>{if(alive)setChecking(false);});return()=>{alive=false;};},[session]);
+  useEffect(()=>{if(!session){setChecking(false);setUser(null);setCallToken(null);return;}let alive=true;setChecking(true);const timeout=window.setTimeout(()=>{if(alive){setSession(null);setUser(null);setCallToken(null);setChecking(false);}},10000);request("/v1/auth/me",undefined).then(data=>{if(alive){setUser(data.user as User);}}).catch(()=>{if(alive){setSession(null);setUser(null);setCallToken(null);}}).finally(()=>{window.clearTimeout(timeout);if(alive)setChecking(false);});return()=>{alive=false;window.clearTimeout(timeout);};},[session]);
   useEffect(()=>{
     if(!user){setCallToken(null);return;}
     let alive=true;
