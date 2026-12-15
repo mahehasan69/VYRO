@@ -568,6 +568,11 @@ export default function App() {
   },[]);
   useEffect(()=>{if(!session){setChecking(false);setUser(null);setCallToken(null);return;}let alive=true;setChecking(true);const timeout=window.setTimeout(()=>{if(alive){setSession(null);setUser(null);setCallToken(null);setChecking(false);}},10000);request("/v1/auth/me",undefined).then(data=>{if(alive){setUser(data.user as User);}}).catch(()=>{if(alive){setSession(null);setUser(null);setCallToken(null);}}).finally(()=>{window.clearTimeout(timeout);if(alive)setChecking(false);});return()=>{alive=false;window.clearTimeout(timeout);};},[session]);
   useEffect(()=>{
+    if(user && (window.location.pathname==="/login" || window.location.pathname==="/register")){
+      window.history.replaceState(window.history.state,"","/");
+    }
+  },[user]);
+  useEffect(()=>{
     if(!user){setCallToken(null);return;}
     let alive=true;
     const refresh=async()=>{try{const result=await request("/v1/auth/call-token",{});if(alive&&typeof result.token==="string")setCallToken(result.token);}catch{if(alive)setCallToken(null);}};
