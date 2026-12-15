@@ -45,7 +45,7 @@ describe("Hugging Face S3 media adapter", () => {
     });
 
     const [request] = fetchMock.mock.calls[0] as unknown as [Request];
-    expect(new URL(request.url).pathname).toMatch(/^\\/tiazentalk-media\\/\\.tiazentalk\\/connection-check\\//);
+    expect(new URL(request.url).pathname).toMatch(/^\/tiazentalk-media\/\.tiazentalk\/connection-check\//);
   });
 
   it("downloads private objects and supports byte ranges", async () => {
