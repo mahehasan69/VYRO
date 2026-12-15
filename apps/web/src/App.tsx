@@ -384,7 +384,7 @@ function ConnectedAccountsPanel(){
  useEffect(()=>{void load();const params=new URLSearchParams(window.location.search);if(params.has("connection")){setMessage("Connection result: "+params.get("connection"));window.history.replaceState({},"",window.location.pathname);}},[]);
  const connect=async(provider:string)=>{setError("");try{const d=await request("/v1/admin/discovery/accounts/connect",{provider});if(typeof d.authorization_url!=="string")throw new Error("The provider did not return an authorization URL.");window.location.assign(d.authorization_url);}catch(e){setError(e instanceof Error?e.message:"Could not start account authorization.");}};
  const disconnect=async(id:string)=>{if(!window.confirm("Disconnect this platform account?"))return;try{await request("/v1/admin/discovery/accounts/disconnect",{id});setMessage("Account disconnected. Also revoke TiazenTalk from the platform's connected-app settings.");await load();}catch(e){setError(e instanceof Error?e.message:"Could not disconnect account.");}};
- const providers=[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]];
+ const providers=[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["youtube","YouTube"]];
  return <section className="admin-storage-panel">
   <div className="admin-panel-heading"><div><span className="eyebrow">AUTHORIZED SOURCES</span><h2>Connected accounts</h2><p>Authorize accounts using the platform's own consent screen. Passwords and browser cookies are never collected.</p></div></div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12}}>
@@ -399,7 +399,7 @@ function ConnectedAccountsPanel(){
 }
 
 function DiscoveryAdminPage(){
- const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","reddit"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[scanner,setScanner]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","youtube"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[scanner,setScanner]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [queue,setQueue]=useState<Record<string,unknown>[]>([]),[queueStatus,setQueueStatus]=useState("manual_review"),[queueBusy,setQueueBusy]=useState(false),[rights,setRights]=useState<Record<string,{basis:string;evidence:string}>>({});
  const categories=["All categories","Technology","Gaming","Entertainment","Memes","Sports","News","Music","Fashion","Food","Travel","Education","Lifestyle","Science","Business","Art"];
  useEffect(()=>{request("/v1/admin/discovery/status").then(d=>{setStatus(Object.fromEntries((d.platforms||[]).map((p:Record<string,string>)=>[p.id,p.status])));setScanner(d.scanner||{});}).catch(e=>setError(e instanceof Error?e.message:"Could not load provider status."));void loadQueue();},[]);
