@@ -1234,14 +1234,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* The auth-check splash uses the same supplied horizontal brand asset. */
 .loading-screen>.brand-logo{display:block;width:min(220px,65vw);max-width:220px;height:auto;max-height:none;object-fit:contain;object-position:center;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 auto 4px;}
 
-/* TiazenTalk supplied logo: transparent, proportional, consistent on auth and reload. */
+/* TiazenTalk original logo: separate sizing rules prevent the splash from inheriting auth sizing. */
 .mobile-brand,.loading-screen{background:transparent!important;}
 .mobile-brand .brand-logo,.loading-screen>.brand-logo{
- display:block!important;width:min(100%,300px)!important;max-width:300px!important;
- height:auto!important;max-height:none!important;object-fit:contain!important;
- object-position:center!important;background:transparent!important;
- border:0!important;border-radius:0!important;box-shadow:none!important;
- padding:0!important;margin:0 auto!important;
+ display:block!important;height:auto!important;max-height:none!important;
+ object-fit:contain!important;object-position:center!important;
+ background:transparent!important;border:0!important;border-radius:0!important;
+ box-shadow:none!important;padding:0!important;margin:0 auto!important;
 }
 .mobile-brand{width:min(100%,300px)!important;margin:0 auto 38px!important;}
+.mobile-brand .brand-logo{width:100%!important;max-width:300px!important;}
+.loading-screen>.brand-logo{width:min(220px,58vw)!important;max-width:220px!important;}
 .loading-screen{gap:20px!important;}
