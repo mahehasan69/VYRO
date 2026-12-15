@@ -6,6 +6,56 @@ export type CallConfig = { kind: CallKind; participants: string[]; callId?: stri
 export type CallRecord = { id: string; kind: CallKind; status: string; caller_username: string; caller_display_name: string };
 type PeerMap = Map<string, RTCPeerConnection>;
 
+type CallToneKind = "ringback" | "incoming";
+let callAudioContext: AudioContext | null = null;
+let callToneTimer: number | null = null;
+let callToneGeneration = 0;
+
+export function unlockCallAudio() {
+  if (typeof window === "undefined") return;
+  try {
+    if (!callAudioContext) callAudioContext = new AudioContext();
+    if (callAudioContext.state === "suspended") void callAudioContext.resume().catch(() => {});
+  } catch { /* Audio is optional; calls must still work if the browser blocks it. */ }
+}
+
+export function stopCallTone() {
+  callToneGeneration++;
+  if (callToneTimer !== null) window.clearInterval(callToneTimer);
+  callToneTimer = null;
+}
+
+export function startCallTone(kind: CallToneKind) {
+  stopCallTone();
+  const context = callAudioContext;
+  if (!context || context.state === "closed") return;
+  if (context.state === "suspended") void context.resume().catch(() => {});
+  const generation = callToneGeneration;
+  const period = kind === "ringback" ? 6000 : 3000;
+  const duration = kind === "ringback" ? 1900 : 1000;
+  const playBurst = () => {
+    if (generation !== callToneGeneration || context.state !== "running") return;
+    const startAt = context.currentTime + 0.02;
+    for (const frequency of [440, 480]) {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.075, startAt + 0.04);
+      gain.gain.setValueAtTime(0.075, startAt + duration / 1000 - 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration / 1000);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration / 1000 + 0.02);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    }
+  };
+  playBurst();
+  callToneTimer = window.setInterval(playBurst, period);
+}
+
 async function callRequest(path: string, token: string, body?: unknown) {
   const response = await fetch(CALLS_API + path, {
     method: body === undefined ? "GET" : "POST",
@@ -26,6 +76,7 @@ export function IncomingCallBanner({ call, token, onAccept, onDismiss }: {
   call: CallRecord; token: string; onAccept: () => void; onDismiss: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  useEffect(() => { startCallTone("incoming"); return () => stopCallTone(); }, [call.id]);
   const respond = async (status: "accepted" | "declined") => {
     setBusy(true);
     try { await callRequest("/v1/calls/" + call.id + "/status", token, { status }); if (status === "accepted") onAccept(); else onDismiss(); }
@@ -85,6 +136,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
       if (stream) setRemoteStreams(current => ({ ...current, [peerId]: stream }));
     };
     peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "connected") stopCallTone();
       if (peer.connectionState === "failed") setStatus("Connection failed — check your network or TURN availability.");
       else if (peer.connectionState === "connected") setStatus("Connected");
     };
@@ -97,6 +149,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
   const finish = useCallback(async (notify = true) => {
     if (endingRef.current) return;
     endingRef.current = true;
+    stopCallTone();
     const currentCallId = callIdRef.current;
     if (notify && currentCallId) {
       void callRequest("/v1/calls/" + currentCallId + "/status", tokenRef.current, { status: isInitiator ? "ended" : "left" }).catch(() => {});
@@ -144,6 +197,7 @@ export function CallingPanel({ config, token, onClose, onError }: {
           try { message = JSON.parse(String(event.data)); } catch { return; }
           const peerId = String(message.from || message.userId || "");
           if (message.type === "peer-joined" && peerId && peerId !== "undefined") {
+            stopCallTone();
             remoteNamesRef.current[peerId] = String(message.username || "Participant");
             if (selfIdRef.current && selfIdRef.current.localeCompare(peerId) < 0) makePeer(peerId, true);
           } else if (message.type === "offer" && peerId && message.sdp) {
@@ -166,10 +220,12 @@ export function CallingPanel({ config, token, onClose, onError }: {
             setStatus("The call has ended.");
             window.setTimeout(() => void finish(false), 500);
           } else if (message.type === "connected") {
+            if (isInitiator && peersRef.current.size) stopCallTone();
             selfIdRef.current = String(message.userId || "");
             if (config.incoming) setStatus("Waiting for the caller…");
           } else if (message.type === "recipient-ringing" && isInitiator) {
             setStatus("Ringing…");
+            startCallTone("ringback");
           }
         };
       } catch (error) {
