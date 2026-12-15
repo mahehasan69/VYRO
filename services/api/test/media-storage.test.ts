@@ -19,13 +19,13 @@ describe("Hugging Face S3 media adapter", () => {
     const storedKey = await putMedia(env, "posts/user-1/image-1", new Uint8Array([1, 2, 3]), "image/jpeg");
 
     expect(storedKey).toBe("hf:posts/user-1/image-1");
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://tiazentalk-test.s3.hf.co/media/posts/user-1/image-1");
-    expect(init.method).toBe("PUT");
-    expect(new Headers(init.headers).get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=HFAK_TEST_ACCESS\//);
-    expect(new Headers(init.headers).get("content-type")).toBe("image/jpeg");
-    expect(new Headers(init.headers).get("authorization")).toContain("SignedHeaders=");
-    expect(init.redirect).toBe("manual");
+    const [request] = fetchMock.mock.calls[0] as unknown as [Request];
+    expect(request.url).toBe("https://tiazentalk-test.s3.hf.co/media/posts/user-1/image-1");
+    expect(request.method).toBe("PUT");
+    expect(request.headers.toMatch(/^AWS4-HMAC-SHA256 Credential=HFAK_TEST_ACCESS\//);
+    expect(request.headers.get("content-type")).toBe("image/jpeg");
+    expect(request.headers.get("authorization")).toContain("SignedHeaders=");
+    expect(request.redirect).toBe("manual");
   });
 
   it("downloads private objects and supports byte ranges", async () => {
@@ -39,8 +39,8 @@ describe("Hugging Face S3 media adapter", () => {
 
     expect(object?.size).toBe(2);
     expect(object?.httpEtag).toBe("etag-value");
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(new Headers(init.headers).get("range")).toBe("bytes=10-11");
+    const [request] = fetchMock.mock.calls[0] as unknown as [Request];
+    expect(request.headers.get("range")).toBe("bytes=10-11");
   });
 
   it("checks object size and deletes the exact stored key", async () => {
@@ -53,9 +53,9 @@ describe("Hugging Face S3 media adapter", () => {
     await deleteMedia(env, "hf:avatars/user-1/avatar-1");
 
     expect(head).toEqual({ size: 123, httpEtag: "head-etag" });
-    expect(fetchMock.mock.calls[0][1]?.method).toBe("HEAD");
-    expect(fetchMock.mock.calls[1][1]?.method).toBe("DELETE");
-    expect(fetchMock.mock.calls[1][0]).toBe("https://tiazentalk-test.s3.hf.co/media/avatars/user-1/avatar-1");
+    expect((fetchMock.mock.calls[0][0] as Request).method).toBe("HEAD");
+    expect((fetchMock.mock.calls[1][0] as Request).method).toBe("DELETE");
+    expect((fetchMock.mock.calls[1][0] as Request).url).toBe("https://tiazentalk-test.s3.hf.co/media/avatars/user-1/avatar-1");
   });
 
   it("returns null when an object does not exist", async () => {
@@ -69,11 +69,12 @@ describe("Hugging Face S3 media adapter", () => {
     const objects = new Map<string, string>();
     const calls: Array<{ url: string; method: string }> = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      const method = init?.method || "GET";
+      const request = input instanceof Request ? input : new Request(input, init);
+      const url = request.url;
+      const method = request.method;
       calls.push({ url, method });
       if (method === "PUT") {
-        objects.set(url, new TextDecoder().decode(init?.body as Uint8Array));
+        objects.set(url, await request.clone().text());
         return new Response(null, { status: 200 });
       }
       if (method === "GET") return new Response(objects.get(url) ?? null, { status: objects.has(url) ? 200 : 404 });
