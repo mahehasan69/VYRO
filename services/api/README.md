@@ -47,3 +47,33 @@ Apply migrations `0002_auth_security.sql` and `0003_auth_otp.sql` before deployi
 - `GET /v1/health`: process health.
 - `GET /v1/ready`: D1 connectivity check.
 
+
+
+## Hugging Face Storage Buckets
+
+The API supports Hugging Face Storage Buckets through the documented S3-compatible gateway. Create a **private** Storage Bucket first, then generate S3 credentials from a fine-grained Hugging Face access token scoped to that bucket/namespace.
+
+Required Worker variables:
+- `HF_NAMESPACE`: Hugging Face username or organization that owns the bucket.
+- `HF_BUCKET`: existing Storage Bucket name.
+
+Required Cloudflare Worker secrets:
+- `HF_ACCESS_KEY_ID`: generated S3 access key (starts with `HFAK`).
+- `HF_SECRET_ACCESS_KEY`: generated S3 secret key (shown only once).
+
+Set them without committing credentials:
+
+```sh
+npx wrangler secret put HF_ACCESS_KEY_ID
+npx wrangler secret put HF_SECRET_ACCESS_KEY
+```
+
+Set `HF_NAMESPACE` and `HF_BUCKET` as Worker variables in the Cloudflare dashboard or environment configuration. The S3 gateway endpoint is `https://<namespace>.s3.hf.co`, region `us-east-1`, using path-style bucket addressing.
+
+When all four Hugging Face settings are present, **new uploads** (post images, MP4 videos, video thumbnails and profile avatars) are stored in Hugging Face. Existing R2 objects continue to be read and deleted from R2 because their database object keys have no `hf:` provider prefix. New Hugging Face object keys are tagged internally with `hf:` in D1; this prefix is never exposed as a public URL.
+
+R2 remains configured as a fallback while Hugging Face credentials are absent and as the legacy store for existing uploads. Do not remove the R2 binding or bucket until a separate verified migration has copied every existing object and validated its checksum and access behavior.
+
+All media reads continue through authenticated API routes. The Hugging Face bucket must remain private; do not make it public or expose S3 credentials in the web client. The adapter supports PUT, GET (including byte ranges), HEAD and DELETE. Multipart uploads are not currently implemented; the current application upload limits (10 MB images / 25 MB MP4 videos) use single-object PUT requests.
+
+Before enabling this in production, run the adapter tests and verify one image upload, one video upload/seek, private-access denial, thumbnail delivery and deletion against the actual bucket.
