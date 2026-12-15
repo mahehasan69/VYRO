@@ -1252,3 +1252,80 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 :where(button,a,input,textarea,select,[role="button"]):focus-visible{outline:2px solid #55dec6;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:650px){.messages-page .conversation-compose{padding-bottom:max(10px,env(safe-area-inset-bottom))}.messages-page .direct-chat{min-height:calc(100dvh - 64px - env(safe-area-inset-bottom))}.messages-page .conversation-compose button,.messages-page .direct-chat-header button{touch-action:manipulation}}
+
+
+/* TiazenTalk main interface — align the signed-in experience with the official
+   navy / turquoise / orange identity used by the untouched authentication UI.
+   Layout and feature behavior are intentionally unchanged. */
+.network-app{
+  --tt-navy:#0b1220;--tt-panel:#111c2b;--tt-panel-raised:#162335;
+  --tt-border:#26394b;--tt-border-soft:#1c2d3e;
+  --tt-text:#f1f5f9;--tt-muted:#aab6c4;--tt-subtle:#8293a5;
+  --tt-teal:#2bd0b5;--tt-teal-soft:#159f8b;--tt-orange:#ffad22;
+  background:var(--tt-navy)!important;color:var(--tt-text)!important;
+}
+.network-app .sidebar,.network-app .mobile-nav{background:#0d1928!important;border-color:var(--tt-border)!important}
+.network-app .network-main{color:var(--tt-text)}
+.network-app .brand{color:var(--tt-text)}
+.network-app .sidebar-label,.network-app .network-header .eyebrow{color:var(--tt-subtle)}
+.network-app .nav-item{color:#b4c1cf}
+.network-app .nav-item:hover,.network-app .nav-item.active{background:#2bd0b516!important;color:#55dfc7!important}
+.network-app .nav-item.active{border-color:#2bd0b52b}
+.network-app .nav-item span{color:inherit}
+.network-app .network-header{border-color:var(--tt-border-soft)}
+.network-app .network-header h1,.network-app .section-heading h3,.network-app .feed-toolbar h3,.network-app .page-intro h2{color:var(--tt-text)}
+.network-app .welcome-banner{background:linear-gradient(115deg,#122238,#142b36)!important;border-color:#244657}
+.network-app .welcome-banner h2 em,.network-app .home-intro .eyebrow{color:var(--tt-teal)}
+.network-app .welcome-banner p,.network-app .home-intro p{color:var(--tt-muted)}
+.network-app .banner-art>span{color:var(--tt-teal);text-shadow:0 0 42px #2bd0b52e}
+.network-app .banner-ring{border-color:#2bd0b54a}
+.network-app .ring-b{border-color:#ffad2240}
+.network-app .composer,.network-app .post-card,.network-app .rail-card,
+.network-app .creator-card,.network-app .notification-card,
+.network-app .conversation-inbox-item,.network-app .moderation-case-card,
+.network-app .conversation-inbox,.network-app .direct-chat,
+.network-app .profile-edit-card,.network-app .community-card,
+.network-app .community-create-card,.network-app .interest-panel{
+  background:var(--tt-panel)!important;border-color:var(--tt-border)!important;
+}
+.network-app .composer textarea,.network-app .post-body,.network-app .post-author b,
+.network-app .mini-user b,.network-app .profile-row b{color:var(--tt-text)}
+.network-app .post-author small,.network-app .mini-user small,
+.network-app .profile-row small,.network-app .rail-card>p,
+.network-app .principles p,.network-app .page-intro p{color:var(--tt-muted)}
+.network-app .post-card:hover,.network-app .creator-card:hover,
+.network-app .community-card:hover{background:#142234!important;border-color:#315164!important}
+.network-app .primary-button,.network-app .mini-primary{
+  background:var(--tt-teal)!important;color:#062d29!important;border-color:transparent!important;
+}
+.network-app .primary-button:hover,.network-app .mini-primary:hover{background:#48dfc6!important}
+.network-app .outline-button{border-color:#32665f!important;background:#2bd0b510!important;color:#74e4d1!important}
+.network-app .outline-button:hover{border-color:var(--tt-teal)!important;background:#2bd0b51c!important}
+.network-app .feed-tabs{background:transparent!important;border-color:var(--tt-border)!important}
+.network-app .feed-tabs button{color:var(--tt-muted)}
+.network-app .feed-tabs button.selected{background:#2bd0b516!important;color:#61e2cb!important;border-bottom-color:var(--tt-teal)}
+.network-app .post-actions button:hover,.network-app .post-actions button.action-on,
+.network-app .home-compose-link{color:var(--tt-teal)!important}
+.network-app .home-compose-link{border-color:#2bd0b57a}
+.network-app .empty-feed{background:#101d2b!important;border-color:#345064}
+.network-app .empty-icon{background:#2bd0b516!important;color:var(--tt-teal)!important}
+.network-app .live-pill,.network-app .soft-tag{border-color:#2bd0b53a;color:#8cdbc9}
+.network-app .live-pill i,.network-app .profile-status i{background:var(--tt-teal)}
+.network-app .profile-status{color:var(--tt-teal)}
+.network-app .avatar{background:#173c42!important;color:#7ce8d5!important;border-color:#2bd0b538}
+.network-app input,.network-app textarea,.network-app select{
+  background:#0c1725!important;border-color:#304456!important;color:var(--tt-text)!important;
+}
+.network-app input:focus,.network-app textarea:focus,.network-app select:focus{
+  border-color:var(--tt-teal)!important;box-shadow:0 0 0 3px #2bd0b51c!important;
+}
+.network-app input::placeholder,.network-app textarea::placeholder{color:#8293a5!important}
+.network-app .direct-message{background:#1b2b3a!important;border-color:#30485a!important}
+.network-app .direct-message-own{background:#16443f!important;border-color:#28776a!important}
+.network-app .mobile-nav button{color:#aab6c4}
+.network-app .mobile-nav button.active{color:var(--tt-teal)!important}
+.network-app .network-footer{border-color:var(--tt-border-soft);color:var(--tt-subtle)}
+.network-app .app-notice{border-color:#2bd0b54d;background:#2bd0b510;color:#8cebd9}
+.network-app .profile-cover{background:linear-gradient(120deg,#123044,#14534e)}
+.network-app .interest-chip{background:#142334;border-color:#304456;color:#c4d3df}
+.network-app .interest-chip.selected{background:#2bd0b51c;border-color:#2bd0b5;color:#83ebd8}
