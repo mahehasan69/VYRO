@@ -1,0 +1,97 @@
+import type { Env } from "./index";
+
+type Provider = "instagram"|"facebook"|"tiktok"|"x"|"reddit";
+type Config = { authorize:string; token:string; clientId?:string; clientSecret?:string; scope:string; pkce:boolean; extra?:Record<string,string> };
+const enc=new TextEncoder();
+const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const fail=(code:string,message:string,status=400)=>json({error:{code,message}},status);
+const b64=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+const random=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return b64(a);};
+const hash=async(v:string)=>b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(v))));
+function providerConfig(p:Provider,env:Env):Config|null{
+ const configs:Record<Provider,Config>={
+  x:{authorize:"https://x.com/i/oauth2/authorize",token:"https://api.x.com/2/oauth2/token",clientId:env.X_OAUTH_CLIENT_ID,clientSecret:env.X_OAUTH_CLIENT_SECRET,scope:"tweet.read users.read offline.access",pkce:true},
+  reddit:{authorize:"https://www.reddit.com/api/v1/authorize",token:"https://www.reddit.com/api/v1/access_token",clientId:env.REDDIT_OAUTH_CLIENT_ID,clientSecret:env.REDDIT_OAUTH_CLIENT_SECRET,scope:"identity read",pkce:true,extra:{duration:"permanent"}},
+  instagram:{authorize:"https://www.facebook.com/v22.0/dialog/oauth",token:"https://graph.facebook.com/v22.0/oauth/access_token",clientId:env.META_APP_ID,clientSecret:env.META_APP_SECRET,scope:"instagram_basic,instagram_manage_insights,pages_show_list,pages_read_engagement",pkce:false},
+  facebook:{authorize:"https://www.facebook.com/v22.0/dialog/oauth",token:"https://graph.facebook.com/v22.0/oauth/access_token",clientId:env.META_APP_ID,clientSecret:env.META_APP_SECRET,scope:"pages_show_list,pages_read_engagement,pages_read_user_content",pkce:false},
+  tiktok:{authorize:"https://www.tiktok.com/v2/auth/authorize/",token:"https://open.tiktokapis.com/v2/oauth/token/",clientId:env.TIKTOK_CLIENT_KEY,clientSecret:env.TIKTOK_CLIENT_SECRET,scope:"user.info.basic,video.list",pkce:true}
+ };
+ const c=configs[p];return c.clientId&&c.clientSecret?c:null;
+}
+async function encryptionKey(env:Env){
+ if(!env.DISCOVERY_TOKEN_ENCRYPTION_KEY)throw new Error("DISCOVERY_TOKEN_ENCRYPTION_KEY is not configured");
+ const raw=Uint8Array.from(atob(env.DISCOVERY_TOKEN_ENCRYPTION_KEY),c=>c.charCodeAt(0));
+ if(raw.length!==32)throw new Error("Token encryption key must be base64-encoded 32-byte key");
+ return crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt"]);
+}
+async function seal(env:Env,value:string){
+ const key=await encryptionKey(env),iv=new Uint8Array(12);crypto.getRandomValues(iv);
+ const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(value));
+ return "v1."+b64(iv)+"."+b64(new Uint8Array(cipher));
+}
+async function sessionUser(req:Request,env:Env){
+ const bearer=/^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(req.headers.get("Authorization")??"");
+ const cookie=(req.headers.get("Cookie")??"").split(";").map(x=>x.trim()).find(x=>x.startsWith("__Host-vyro_session="))?.slice(20)??"";
+ const token=bearer?.[1]??cookie;
+ if(!token)return null;
+ const digest=await hash(token);
+ const u=await env.DB.prepare("SELECT u.id,u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active'").bind(digest).first<{id:string;email:string}>();
+ return u&&env.ADMIN_EMAIL&&u.email.toLowerCase()===env.ADMIN_EMAIL.trim().toLowerCase()?u:null;
+}
+function callbackUrl(request:Request){return new URL("/v1/admin/discovery/accounts/callback",request.url).toString();}
+export async function handleDiscoveryAccounts(req:Request,env:Env,url:URL):Promise<Response|null>{
+ const path=url.pathname;
+ if(!path.startsWith("/v1/admin/discovery/accounts/"))return null;
+ const user=await sessionUser(req,env);
+ if(!user)return fail("FORBIDDEN","Administrator access is required.",403);
+ if(path==="/v1/admin/discovery/accounts/list"&&req.method==="GET"){
+  const rows=await env.DB.prepare("SELECT id,provider,provider_user_id,account_label,token_expires_at,scopes,status,connected_at,updated_at FROM discovery_provider_accounts WHERE owner_user_id=? ORDER BY provider").bind(user.id).all();
+  return json({ok:true,accounts:rows.results});
+ }
+ if(path==="/v1/admin/discovery/accounts/connect"&&req.method==="GET"){
+  const p=url.searchParams.get("provider") as Provider;
+  if(!["instagram","facebook","tiktok","x","reddit"].includes(p))return fail("INVALID_PROVIDER","Unknown provider.");
+  const c=providerConfig(p,env);if(!c)return fail("PROVIDER_NOT_CONFIGURED","Add this provider's OAuth client ID and secret as encrypted Worker secrets.",503);
+  const state=random(32),verifier=c.pkce?random(48):"",challenge=c.pkce?b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier)))):"";
+  const redirect=callbackUrl(req);
+  await env.DB.prepare("INSERT INTO discovery_oauth_states(state_hash,owner_user_id,provider,code_verifier,redirect_uri,expires_at) VALUES(?,?,?,?,?,datetime('now','+10 minutes'))").bind(await hash(state),user.id,p,verifier,redirect).run();
+  const target=new URL(c.authorize);
+  target.searchParams.set("client_id",c.clientId!);target.searchParams.set("redirect_uri",redirect);target.searchParams.set("response_type","code");target.searchParams.set("scope",c.scope);target.searchParams.set("state",state);
+  if(p==="reddit")target.searchParams.set("duration","permanent");
+  if(c.pkce){target.searchParams.set("code_challenge",challenge);target.searchParams.set("code_challenge_method","S256");}
+  if(p==="tiktok")target.searchParams.set("client_key",c.clientId!);
+  return Response.redirect(target.toString(),302);
+ }
+ if(path==="/v1/admin/discovery/accounts/callback"&&req.method==="GET"){
+  const state=url.searchParams.get("state")??"",code=url.searchParams.get("code")??"";
+  if(!state||!code)return Response.redirect(new URL("/admin/discovery?connection=cancelled",url.origin),302);
+  const record=await env.DB.prepare("SELECT state_hash,owner_user_id,provider,code_verifier,redirect_uri FROM discovery_oauth_states WHERE state_hash=? AND expires_at>datetime('now')").bind(await hash(state)).first<{state_hash:string;owner_user_id:string;provider:Provider;code_verifier:string|null;redirect_uri:string}>();
+  if(!record)return Response.redirect(new URL("/admin/discovery?connection=invalid_state",url.origin),302);
+  await env.DB.prepare("DELETE FROM discovery_oauth_states WHERE state_hash=?").bind(record.state_hash).run();
+  const c=providerConfig(record.provider,env);if(!c)return Response.redirect(new URL("/admin/discovery?connection=provider_not_configured",url.origin),302);
+  const body=new URLSearchParams({grant_type:record.provider==="reddit"?"authorization_code":"authorization_code",code,redirect_uri:record.redirect_uri,client_id:c.clientId!});
+  if(record.code_verifier)body.set("code_verifier",record.code_verifier);
+  const headers=new Headers({"content-type":"application/x-www-form-urlencoded","accept":"application/json"});
+  if(record.provider==="reddit"||record.provider==="x")headers.set("authorization","Basic "+btoa(c.clientId+":"+c.clientSecret));
+  else body.set("client_secret",c.clientSecret!);
+  if(record.provider==="tiktok"){body.set("client_key",c.clientId!);body.set("client_secret",c.clientSecret!);body.delete("client_id");}
+  const response=await fetch(c.token,{method:"POST",headers,body,signal:AbortSignal.timeout(15000)});
+  if(!response.ok)return Response.redirect(new URL("/admin/discovery?connection=token_exchange_failed",url.origin),302);
+  const payload=await response.json() as Record<string,unknown>;
+  const access=String(payload.access_token??"");if(!access)return Response.redirect(new URL("/admin/discovery?connection=missing_token",url.origin),302);
+  const encrypted=await seal(env,JSON.stringify(payload));
+  const providerId=String(payload.user_id??payload.open_id??"");
+  const label=record.provider+" account";
+  const expires=Number(payload.expires_in??0);
+  await env.DB.prepare("INSERT INTO discovery_provider_accounts(id,owner_user_id,provider,provider_user_id,account_label,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status) VALUES(?,?,?,?,?,?,?,?,?,'connected') ON CONFLICT(owner_user_id,provider,provider_user_id) DO UPDATE SET account_label=excluded.account_label,access_token_ciphertext=excluded.access_token_ciphertext,refresh_token_ciphertext=excluded.refresh_token_ciphertext,token_expires_at=excluded.token_expires_at,scopes=excluded.scopes,status='connected',updated_at=datetime('now')")
+   .bind(crypto.randomUUID(),record.owner_user_id,record.provider,providerId||null,label,encrypted,null,expires?new Date(Date.now()+expires*1000).toISOString():null,String(payload.scope??c.scope)).run();
+  return Response.redirect(new URL("/admin/discovery?connection=connected",url.origin),302);
+ }
+ if(path==="/v1/admin/discovery/accounts/disconnect"&&req.method==="POST"){
+  const b=await req.json().catch(()=>null) as {id?:string}|null;
+  if(!b?.id)return fail("INVALID_ACCOUNT","Account ID is required.");
+  await env.DB.prepare("DELETE FROM discovery_provider_accounts WHERE id=? AND owner_user_id=?").bind(b.id,user.id).run();
+  return json({ok:true,disconnected:true});
+ }
+ return fail("NOT_FOUND","Account connection route not found.",404);
+}
