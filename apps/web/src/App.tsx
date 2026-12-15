@@ -378,8 +378,33 @@ function AdminStoragePage({user,onLogout}:{user:User;onLogout:()=>void}) {
 }
 
 
-function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onLogout:()=>void;initialSection?:"overview"|"storage"}) {
-  const [section,setSection]=useState<"overview"|"storage">(initialSection);
+function DiscoveryAdminPage(){
+ const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","reddit"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const categories=["All categories","Technology","Gaming","Entertainment","Memes","Sports","News","Music","Fashion","Food","Travel","Education","Lifestyle","Science","Business","Art"];
+ useEffect(()=>{request("/v1/admin/discovery/status").then(d=>setStatus(Object.fromEntries((d.platforms||[]).map((p:Record<string,string>)=>[p.id,p.status])))).catch(e=>setError(e instanceof Error?e.message:"Could not load provider status."));},[]);
+ const toggle=(id:string)=>setPlatforms(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+ const search=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");setNotice("");setResults([]);try{const searchTerm=category==="All categories"?query:category+" "+query;const q=new URLSearchParams({q:searchTerm,platforms:platforms.join(","),limit:"10"});const d=await request("/v1/admin/discovery/search?"+q.toString());setResults(d.results||[]);setNotice(d.notice||"Search completed.");setStatus(old=>({...old,...d.providers}));}catch(e){setError(e instanceof Error?e.message:"Discovery search failed.");}finally{setBusy(false);}};
+ return <section className="admin-storage-panel">
+  <div className="admin-panel-heading"><div><span className="eyebrow">CONTENT INTELLIGENCE</span><h2>Cross-platform discovery</h2><p>Search public content across five platforms. Results remain source links until reuse permission is confirmed.</p></div></div>
+  <form onSubmit={search} className="admin-discovery-form">
+   <label>Search keywords or hashtags<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="e.g. technology, #gaming, football" minLength={2} required/></label>
+   <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(x=><option key={x}>{x}</option>)}</select></label>
+   <div className="admin-discovery-platforms"><b>Platforms</b><div>{[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]].map(([id,name])=><label key={id}><input type="checkbox" checked={platforms.includes(id)} onChange={()=>toggle(id)}/>{name}<small>{status[id]||"checking"}</small></label>)}</div></div>
+   <button className="primary-button" disabled={busy||query.trim().length<2||!platforms.length}>{busy?"Searching…":"Discover content →"}</button>
+  </form>
+  {error&&<p className="profile-error-text" role="alert">{error}</p>}
+  {notice&&<p className="admin-security-note" role="status">{notice}</p>}
+  <div className="admin-discovery-results"><div className="admin-panel-heading"><div><span className="eyebrow">DISCOVERY RESULTS</span><h3>{results.length} source results</h3></div></div>
+   {results.map((item,i)=><article className="admin-discovery-item" key={String(item.platform)+String(item.id||i)}><div><b>{String(item.platform||"").toUpperCase()} · {String(item.author||"")}</b><p>{String(item.text||"").slice(0,420)}</p><small>{String(item.created_at||"")} · {String(item.media_type||"text")}</small></div><a href={String(item.url)} target="_blank" rel="noreferrer">Open source ↗</a></article>)}
+   {!results.length&&!busy&&<p className="diagnostic-hint">Search to find available public posts. Platform results depend on API access and rate limits.</p>}
+  </div>
+  <p className="admin-security-note">Creator attribution is retained. Do not download or republish another person's media without permission or a valid reuse licence. This first release discovers source posts; it does not copy media or auto-publish.</p>
+ </section>;
+}
+
+
+function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onLogout:()=>void;initialSection?:"overview"|"storage"|"discovery"}) {
+  const [section,setSection]=useState<"overview"|"storage"|"discovery">(initialSection);
   const [authorized,setAuthorized]=useState<"checking"|"allowed"|"denied"|"error">("checking");
   const [error,setError]=useState("");
   useEffect(()=>{
@@ -393,11 +418,11 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
     return()=>{alive=false;};
   },[]);
   useEffect(()=>{
-    const path=section==="storage"?"/admin/storage":"/admin";
+    const path=section==="storage"?"/admin/storage":section==="discovery"?"/admin/discovery":"/admin";
     if(window.location.pathname!==path)window.history.pushState({adminSection:section},"",path);
   },[section]);
   useEffect(()=>{
-    const onPop=()=>setSection(window.location.pathname==="/admin/storage"?"storage":"overview");
+    const onPop=()=>setSection(window.location.pathname==="/admin/storage"?"storage":window.location.pathname==="/admin/discovery"?"discovery":"overview");
     window.addEventListener("popstate",onPop);
     return()=>window.removeEventListener("popstate",onPop);
   },[]);
@@ -410,10 +435,12 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
       <div className="admin-console-grid">
         <button type="button" className={"admin-console-option "+(section==="overview"?"is-active":"")} onClick={()=>setSection("overview")}><span className="admin-console-icon">⌂</span><b>Overview</b><small>Admin home</small></button>
         <button type="button" className={"admin-console-option "+(section==="storage"?"is-active":"")} onClick={()=>setSection("storage")}><span className="admin-console-icon">▣</span><b>Storage</b><small>Hugging Face connections</small></button>
+        <button type="button" className={"admin-console-option "+(section==="discovery"?"is-active":"")} onClick={()=>setSection("discovery")}><span className="admin-console-icon">⌕</span><b>Discovery</b><small>Five source platforms</small></button>
       </div>
       {section==="overview"&&<div className="admin-console-welcome"><h3>Welcome to your control panel</h3><p>Choose an administration tool above. Storage management is available in the Storage section.</p><button type="button" className="primary-button" onClick={()=>setSection("storage")}>Open storage →</button></div>}
     </section>
     {section==="storage"&&<AdminStoragePage user={user} onLogout={onLogout}/>}
+    {section==="discovery"&&<DiscoveryAdminPage/>}
     <footer className="admin-storage-footer"><span>Private admin area · TiazenTalk</span><button type="button" className="danger-action" onClick={onLogout}>Log out</button></footer>
   </main>;
 }
@@ -699,8 +726,8 @@ export default function App() {
   if(sharedPostMatch)return <SharedPostPage postId={sharedPostMatch[1]}/>;
   const route=window.location.pathname;
   // Public entry and auth routes render immediately; session detection must never blank the first visit.
-  if(user && (route==="/admin" || route==="/admin/" || route==="/admin/storage"))return <AdminPanelPage user={user} onLogout={logout} initialSection={route==="/admin/storage"?"storage":"overview"}/>;
-  if(!user && (route==="/admin" || route==="/admin/" || route==="/admin/storage"))return <AuthScreen initialMode="login"/>;
+  if(user && (route==="/admin" || route==="/admin/" || route==="/admin/storage" || route==="/admin/discovery"))return <AdminPanelPage user={user} onLogout={logout} initialSection={route==="/admin/storage"?"storage":route==="/admin/discovery"?"discovery":"overview"}/>;
+  if(!user && (route==="/admin" || route==="/admin/" || route==="/admin/storage" || route==="/admin/discovery"))return <AuthScreen initialMode="login"/>;
   if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>;
   // Keep the public/auth UI hidden until an existing cookie session has been restored.
   if(checking)return null;

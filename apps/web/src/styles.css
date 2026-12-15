@@ -1584,3 +1584,22 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .discovery-post-actions button{border:0;background:none;color:var(--muted,#9aada7);font-size:12px;cursor:pointer}
 .discovery-post-actions button.action-on{color:var(--accent,#73dfc5)}
 @media(max-width:680px){.discovery-post-grid{grid-template-columns:minmax(0,1fr)}.discovery-post-card{padding:14px}.discovery-community-heading{margin-top:24px}}
+
+
+/* TiazenTalk cross-platform discovery console */
+.admin-discovery-form{display:grid;gap:16px;margin:22px 0}
+.admin-discovery-form>label{display:grid;gap:8px;color:#d9dbe5;font-size:13px;font-weight:600}
+.admin-discovery-form input:not([type=checkbox]),.admin-discovery-form select{width:100%;min-height:46px;border:1px solid #292d3b;border-radius:9px;background:#111520;color:#f4f5fa;padding:0 13px;outline:none}
+.admin-discovery-form input:focus,.admin-discovery-form select:focus{border-color:#9b85ff;box-shadow:0 0 0 3px #9b85ff1c}
+.admin-discovery-platforms{display:grid;gap:10px;color:#d9dbe5;font-size:13px}
+.admin-discovery-platforms>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px}
+.admin-discovery-platforms label{display:grid;grid-template-columns:18px 1fr;align-items:center;gap:6px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#111520}
+.admin-discovery-platforms label input{accent-color:#a997ff}
+.admin-discovery-platforms label small{grid-column:2;color:#9298aa;font-size:10px}
+.admin-discovery-results{margin-top:25px}
+.admin-discovery-item{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;padding:15px 0;border-top:1px solid var(--line)}
+.admin-discovery-item b{font-size:11px;letter-spacing:.7px;color:#b7a9ff}
+.admin-discovery-item p{margin:7px 0;color:#e3e4ed;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.admin-discovery-item small{color:#9298aa;font-size:10px}
+.admin-discovery-item a{white-space:nowrap;color:#b7a9ff;font-size:12px;text-decoration:none}
+@media(max-width:560px){.admin-discovery-item{display:grid}.admin-discovery-item a{justify-self:start}}
