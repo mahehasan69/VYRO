@@ -32,3 +32,12 @@
 .admin-denied p{color:var(--muted,#9da4ad);line-height:1.55}
 .admin-storage-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted,#8d949e);font-size:.8rem;padding:14px 2px}
 @media(max-width:560px){.admin-storage-page{width:min(100% - 22px,760px);padding-top:22px}.admin-storage-panel{padding:16px;border-radius:15px}.admin-panel-heading{flex-direction:column}.admin-storage-header{padding-top:10px}.admin-storage-footer{align-items:flex-start}}
+
+
+.admin-console-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}
+.admin-console-option{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:132px;padding:20px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:16px;background:rgba(255,255,255,.025);color:inherit;text-align:left;cursor:pointer;transition:border-color .18s,background .18s,transform .18s}
+.admin-console-option:hover,.admin-console-option.is-active{border-color:var(--accent,#78e0c2);background:rgba(120,224,194,.07);transform:translateY(-1px)}
+.admin-console-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:rgba(120,224,194,.12);font-size:20px}
+.admin-console-option b{font-size:15px}.admin-console-option small{color:var(--muted,#9aa4a2);font-size:12px}
+.admin-console-welcome{padding:22px 0 4px;border-top:1px solid var(--line,rgba(255,255,255,.1))}
+.admin-console-welcome h3{margin:0 0 8px}.admin-console-welcome p{color:var(--muted,#9aa4a2);margin:0 0 18px;line-height:1.6}

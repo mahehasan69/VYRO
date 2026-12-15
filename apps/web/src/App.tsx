@@ -341,7 +341,7 @@ function AdminStoragePage({user,onLogout}:{user:User;onLogout:()=>void}) {
   }catch(e){setError(e instanceof Error?e.message:"Could not save storage account.");}finally{setBusy(false);}};
   const makeDefault=async(id:string)=>{setBusy(true);setError("");try{await request("/v1/storage/accounts/"+id+"/default",{} ,undefined,"POST");await load();setMessage("Default storage updated.");}catch(e){setError(e instanceof Error?e.message:"Could not update default storage.");}finally{setBusy(false);}};
   const disconnect=async(id:string)=>{if(!window.confirm("Disconnect this storage account? Existing media must be moved first."))return;setBusy(true);setError("");try{await request("/v1/storage/accounts/"+id,undefined,undefined,"DELETE");await load();setMessage("Storage account disconnected.");}catch(e){setError(e instanceof Error?e.message:"Could not disconnect storage account.");}finally{setBusy(false);}};
-  return <main className="admin-storage-page"><header className="admin-storage-header"><a href="/feed" className="admin-back-link">← Back to TiazenTalk</a><div className="admin-lock-mark">⌑</div><span className="eyebrow">PRIVATE CONTROL ROOM</span><h1>Admin storage</h1><p>Manage your private media-storage connections. Secret keys are write-only and never displayed.</p></header>
+  return <main className="admin-storage-page"><header className="admin-storage-header"><a href="/admin" className="admin-back-link">← Admin panel</a><div className="admin-lock-mark">⌑</div><span className="eyebrow">PRIVATE CONTROL ROOM</span><h1>Storage management</h1><p>Manage your private media-storage connections. Secret keys are write-only and never displayed.</p></header>
     {authorized==="checking"?<section className="admin-storage-panel"><div className="spinner"/><p>Verifying administrator access…</p></section>:authorized!=="allowed"?<section className="admin-storage-panel admin-denied"><h2>{authorized==="denied"?"Access denied":"Admin access unavailable"}</h2><p>{error||"This account is not authorized to open the private admin page."}</p><button className="outline-button" onClick={()=>window.location.assign("/feed")}>Return to TiazenTalk</button></section>:<>
       <section className="admin-storage-panel"><div className="admin-panel-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Storage connections</h2><p>Signed in as @{user.username||user.email}</p></div><span className="admin-secure-pill">● Admin verified</span></div>
         {accounts.length===0?<p className="admin-empty">No storage accounts connected yet.</p>:accounts.map((account:any)=><article className="storage-account-row" key={account.id}><div><b>{account.label}</b><small>{account.namespace}/{account.bucket}</small><small>Credentials saved · connection not yet verified</small></div><div className="storage-account-actions">{account.is_default?<span className="community-member-state">Default</span>:<button type="button" className="outline-button" disabled={busy} onClick={()=>void makeDefault(account.id)}>Make default</button>}<button type="button" className="danger-action" disabled={busy} onClick={()=>void disconnect(account.id)}>Disconnect</button></div></article>)}
@@ -353,6 +353,47 @@ function AdminStoragePage({user,onLogout}:{user:User;onLogout:()=>void}) {
       {error&&<p className="profile-error-text" role="alert">{error}</p>}
       <footer className="admin-storage-footer"><span>Private admin area · TiazenTalk</span><button type="button" className="danger-action" onClick={onLogout}>Log out</button></footer>
     </>}
+  </main>;
+}
+
+
+function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onLogout:()=>void;initialSection?:"overview"|"storage"}) {
+  const [section,setSection]=useState<"overview"|"storage">(initialSection);
+  const [authorized,setAuthorized]=useState<"checking"|"allowed"|"denied"|"error">("checking");
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    let alive=true;
+    request("/v1/admin/access").then(()=>{if(alive)setAuthorized("allowed");}).catch(e=>{
+      if(!alive)return;
+      const message=e instanceof Error?e.message:"Admin verification failed.";
+      setError(message);
+      setAuthorized(message.toLowerCase().includes("permission")||message.includes("403")?"denied":"error");
+    });
+    return()=>{alive=false;};
+  },[]);
+  useEffect(()=>{
+    const path=section==="storage"?"/admin/storage":"/admin";
+    if(window.location.pathname!==path)window.history.pushState({adminSection:section},"",path);
+  },[section]);
+  useEffect(()=>{
+    const onPop=()=>setSection(window.location.pathname==="/admin/storage"?"storage":"overview");
+    window.addEventListener("popstate",onPop);
+    return()=>window.removeEventListener("popstate",onPop);
+  },[]);
+  if(authorized==="checking")return <main className="admin-storage-page"><section className="admin-storage-panel"><div className="spinner"/><p>Verifying administrator access…</p></section></main>;
+  if(authorized!=="allowed")return <main className="admin-storage-page"><section className="admin-storage-panel admin-denied"><h1>{authorized==="denied"?"Access denied":"Admin access unavailable"}</h1><p>{error||"This account is not authorized to open the private admin panel."}</p><button className="outline-button" onClick={()=>window.location.assign("/feed")}>Return to TiazenTalk</button></section></main>;
+  return <main className="admin-storage-page">
+    <header className="admin-storage-header"><a href="/feed" className="admin-back-link">← Back to TiazenTalk</a><div className="admin-lock-mark">⌑</div><span className="eyebrow">PRIVATE CONTROL ROOM</span><h1>TiazenTalk Admin</h1><p>Platform administration and protected tools.</p></header>
+    <section className="admin-storage-panel">
+      <div className="admin-panel-heading"><div><span className="eyebrow">ADMINISTRATION</span><h2>Control panel</h2><p>Signed in as @{user.username||user.email}</p></div><span className="admin-secure-pill">● Admin verified</span></div>
+      <div className="admin-console-grid">
+        <button type="button" className={"admin-console-option "+(section==="overview"?"is-active":"")} onClick={()=>setSection("overview")}><span className="admin-console-icon">⌂</span><b>Overview</b><small>Admin home</small></button>
+        <button type="button" className={"admin-console-option "+(section==="storage"?"is-active":"")} onClick={()=>setSection("storage")}><span className="admin-console-icon">▣</span><b>Storage</b><small>Hugging Face connections</small></button>
+      </div>
+      {section==="overview"&&<div className="admin-console-welcome"><h3>Welcome to your control panel</h3><p>Choose an administration tool above. Storage management is available in the Storage section.</p><button type="button" className="primary-button" onClick={()=>setSection("storage")}>Open storage →</button></div>}
+    </section>
+    {section==="storage"&&<AdminStoragePage user={user} onLogout={onLogout}/>}
+    <footer className="admin-storage-footer"><span>Private admin area · TiazenTalk</span><button type="button" className="danger-action" onClick={onLogout}>Log out</button></footer>
   </main>;
 }
 
@@ -637,8 +678,8 @@ export default function App() {
   if(sharedPostMatch)return <SharedPostPage postId={sharedPostMatch[1]}/>;
   const route=window.location.pathname;
   // Public entry and auth routes render immediately; session detection must never blank the first visit.
-  if(user && route==="/admin/storage")return <AdminStoragePage user={user} onLogout={logout}/>;
-  if(!user && route==="/admin/storage")return <AuthScreen initialMode="login"/>;
+  if(user && (route==="/admin" || route==="/admin/" || route==="/admin/storage"))return <AdminPanelPage user={user} onLogout={logout} initialSection={route==="/admin/storage"?"storage":"overview"}/>;
+  if(!user && (route==="/admin" || route==="/admin/" || route==="/admin/storage"))return <AuthScreen initialMode="login"/>;
   if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>;
   // Keep the public/auth UI hidden until an existing cookie session has been restored.
   if(checking)return null;
