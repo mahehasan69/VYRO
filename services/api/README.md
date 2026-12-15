@@ -90,4 +90,4 @@ openssl rand -base64 32
 npx wrangler secret put STORAGE_CREDENTIALS_KEY
 ```
 
-The value must decode to exactly 32 random bytes. It is used with AES-256-GCM to encrypt each account's S3 access key and secret before storing them in D1. Do not reuse a Hugging Face token as this encryption key. Apply migration `0012_storage_accounts.sql` before deploying. Newly added credentials are marked as saved but unverified until a real S3 connection test succeeds. Only connect accounts with the owner's explicit permission; never request or store account passwords.
+The value must decode to exactly 32 random bytes. It is used with AES-256-GCM to encrypt each account's S3 access key and secret before storing them in D1. Do not reuse a Hugging Face token as this encryption key. Apply migration `0016_storage_accounts.sql` before deploying. Newly added credentials are marked as saved but unverified until a real S3 connection test succeeds. Only connect accounts with the owner's explicit permission; never request or store account passwords.
