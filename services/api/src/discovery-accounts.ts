@@ -48,7 +48,7 @@ export async function handleDiscoveryAccounts(req:Request,env:Env,url:URL):Promi
   const rows=await env.DB.prepare("SELECT id,provider,provider_user_id,account_label,token_expires_at,scopes,status,connected_at,updated_at FROM discovery_provider_accounts WHERE owner_user_id=? ORDER BY provider").bind(user.id).all();
   return json({ok:true,accounts:rows.results});
  }
- if(path==="/v1/admin/discovery/accounts/connect"&&req.method==="GET"){
+ if(path==="/v1/admin/discovery/accounts/connect"&&req.method==="POST"){\n  const origin=req.headers.get("Origin")??"";\n  const allowed=(env.ALLOWED_ORIGINS??"").split(",").map(v=>v.trim()).filter(Boolean);\n  if(!origin||!allowed.includes(origin))return fail("ORIGIN_NOT_ALLOWED","This app origin is not allowed.",403);\n  const input=await req.json().catch(()=>null) as {provider?:string}|null;
   const p=url.searchParams.get("provider") as Provider;
   if(!["instagram","facebook","tiktok","x","reddit"].includes(p))return fail("INVALID_PROVIDER","Unknown provider.");
   const c=providerConfig(p,env);if(!c)return fail("PROVIDER_NOT_CONFIGURED","Add this provider's OAuth client ID and secret as encrypted Worker secrets.",503);
