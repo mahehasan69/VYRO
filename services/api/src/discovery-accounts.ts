@@ -11,10 +11,10 @@ const hash=async(v:string)=>b64(new Uint8Array(await crypto.subtle.digest("SHA-2
 function providerConfig(p:Provider,env:Env):Config|null{
  const configs:Record<Provider,Config>={
   x:{authorize:"https://x.com/i/oauth2/authorize",token:"https://api.x.com/2/oauth2/token",clientId:env.X_OAUTH_CLIENT_ID,clientSecret:env.X_OAUTH_CLIENT_SECRET,scope:"tweet.read users.read offline.access",pkce:true},
-  reddit:{authorize:"https://www.reddit.com/api/v1/authorize",token:"https://www.reddit.com/api/v1/access_token",clientId:env.REDDIT_OAUTH_CLIENT_ID,clientSecret:env.REDDIT_OAUTH_CLIENT_SECRET,scope:"identity read",pkce:true,extra:{duration:"permanent"}},
+  reddit:{authorize:"https://www.reddit.com/api/v1/authorize",token:"https://www.reddit.com/api/v1/access_token",clientId:env.REDDIT_OAUTH_CLIENT_ID,clientSecret:env.REDDIT_OAUTH_CLIENT_SECRET,scope:"identity read",pkce:false,extra:{duration:"permanent"}},
   instagram:{authorize:"https://www.facebook.com/v22.0/dialog/oauth",token:"https://graph.facebook.com/v22.0/oauth/access_token",clientId:env.META_APP_ID,clientSecret:env.META_APP_SECRET,scope:"instagram_basic,instagram_manage_insights,pages_show_list,pages_read_engagement",pkce:false},
   facebook:{authorize:"https://www.facebook.com/v22.0/dialog/oauth",token:"https://graph.facebook.com/v22.0/oauth/access_token",clientId:env.META_APP_ID,clientSecret:env.META_APP_SECRET,scope:"pages_show_list,pages_read_engagement,pages_read_user_content",pkce:false},
-  tiktok:{authorize:"https://www.tiktok.com/v2/auth/authorize/",token:"https://open.tiktokapis.com/v2/oauth/token/",clientId:env.TIKTOK_CLIENT_KEY,clientSecret:env.TIKTOK_CLIENT_SECRET,scope:"user.info.basic,video.list",pkce:true}
+  tiktok:{authorize:"https://www.tiktok.com/v2/auth/authorize/",token:"https://open.tiktokapis.com/v2/oauth/token/",clientId:env.TIKTOK_CLIENT_KEY,clientSecret:env.TIKTOK_CLIENT_SECRET,scope:"user.info.basic,video.list",pkce:false}
  };
  const c=configs[p];return c.clientId&&c.clientSecret?c:null;
 }
@@ -69,13 +69,19 @@ export async function handleDiscoveryAccounts(req:Request,env:Env,url:URL):Promi
   if(!record)return adminReturn(env,req,"invalid_state");
   await env.DB.prepare("DELETE FROM discovery_oauth_states WHERE state_hash=?").bind(record.state_hash).run();
   const c=providerConfig(record.provider,env);if(!c)return adminReturn(env,req,"provider_not_configured");
-  const body=new URLSearchParams({grant_type:record.provider==="reddit"?"authorization_code":"authorization_code",code,redirect_uri:record.redirect_uri,client_id:c.clientId!});
-  if(record.code_verifier)body.set("code_verifier",record.code_verifier);
-  const headers=new Headers({"content-type":"application/x-www-form-urlencoded","accept":"application/json"});
-  if(record.provider==="reddit"||record.provider==="x")headers.set("authorization","Basic "+btoa(c.clientId+":"+c.clientSecret));
-  else body.set("client_secret",c.clientSecret!);
-  if(record.provider==="tiktok"){body.set("client_key",c.clientId!);body.set("client_secret",c.clientSecret!);body.delete("client_id");}
-  const response=await fetch(c.token,{method:"POST",headers,body,signal:AbortSignal.timeout(15000)});
+  let response:Response;
+  if(record.provider==="instagram"||record.provider==="facebook"){
+   const tokenUrl=new URL(c.token);tokenUrl.searchParams.set("client_id",c.clientId!);tokenUrl.searchParams.set("client_secret",c.clientSecret!);tokenUrl.searchParams.set("redirect_uri",record.redirect_uri);tokenUrl.searchParams.set("code",code);
+   response=await fetch(tokenUrl,{signal:AbortSignal.timeout(15000)});
+  }else{
+   const body=new URLSearchParams({grant_type:"authorization_code",code,redirect_uri:record.redirect_uri});
+   const headers=new Headers({"content-type":"application/x-www-form-urlencoded","accept":"application/json"});
+   if(record.provider==="reddit"||record.provider==="x"){headers.set("authorization","Basic "+btoa(c.clientId+":"+c.clientSecret));}
+   if(record.provider==="x"){body.set("code_verifier",record.code_verifier??"");}
+   if(record.provider==="reddit"){headers.set("user-agent","TiazenTalk/1.0 OAuth account connection");}
+   if(record.provider==="tiktok"){body.set("client_key",c.clientId!);body.set("client_secret",c.clientSecret!);}
+   response=await fetch(c.token,{method:"POST",headers,body,signal:AbortSignal.timeout(15000)});
+  }
   if(!response.ok)return adminReturn(env,req,"token_exchange_failed");
   const payload=await response.json() as Record<string,unknown>;
   const access=String(payload.access_token??"");if(!access)return adminReturn(env,req,"missing_token");
