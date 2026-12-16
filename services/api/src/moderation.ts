@@ -143,7 +143,7 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
     if (action === "remove_content" && item.post_id) {
       statements.push(env.DB.prepare("UPDATE posts SET status='removed',updated_at=datetime('now') WHERE id=?").bind(item.post_id));
     }
-    if (action === "warning") {
+    if (action === "warning" || action === "remove_content") {
       statements.push(env.DB.prepare("INSERT OR IGNORE INTO moderation_user_warnings(id,user_id,case_id,policy_category,reason,issued_by) VALUES(?,?,?,?,?,?)")
         .bind(id(),targetId,item.id,item.report_category || "policy_violation",reason,user.id));
       statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)")
@@ -156,7 +156,7 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
         statements.push(env.DB.prepare("INSERT INTO moderation_case_events(id,case_id,actor_id,event_type,details) VALUES(?,?,?,'three_strike_suspension','Seven-day temporary account suspension applied after three confirmed warnings.')")
           .bind(id(),item.id,user.id));
       }
-    } else if (["temporary_suspension","permanent_suspension","termination"].includes(action)) {
+    } else if (["temporary_suspension","permanent_suspension"].includes(action)) {
       const expiry = action === "temporary_suspension" ? "datetime('now','+7 days')" : "NULL";
       statements.push(env.DB.prepare(`INSERT INTO account_enforcements(id,user_id,case_id,action,reason,expires_at,created_by)
         VALUES(?,?,?, ?, ?, ${expiry},?)`).bind(id(),targetId,item.id,action,reason,user.id));
@@ -167,7 +167,7 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
         .bind(id(),targetId,user.id,item.post_id));
     }
     await env.DB.batch(statements);
-    return json({ ok: true, action, account_suspension: action === "warning" ? "checked" : action.includes("suspension") || action === "termination" });
+    return json({ ok: true, action, account_suspension: action === "warning" ? "checked" : action.includes("suspension") || false });
   }
 
   const appealDecisionMatch = /^\/v1\/moderation\/appeals\/([0-9a-f-]{36})\/decision$/.exec(url.pathname);
