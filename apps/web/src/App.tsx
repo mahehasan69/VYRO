@@ -476,6 +476,9 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
  </main>;
 }
 
+const navItems = [{icon:"⌂",label:"Home"},{icon:"▶",label:"Shorts"},{icon:"⌕",label:"Explore"},{icon:"◉",label:"Communities"},{icon:"♡",label:"Notifications"},{icon:"✉",label:"Messages"},{icon:"▤",label:"Bookmarks"}];
+const mobilePrimaryItems = [{icon:"⌂",label:"Home"},{icon:"⌕",label:"Explore"},{icon:"▶",label:"Shorts"},{icon:"✉",label:"Messages"}];
+const mobileMoreItems = [{icon:"◉",label:"Communities"},{icon:"♡",label:"Notifications"},{icon:"▤",label:"Bookmarks"},{icon:"◎",label:"Profile"}];
 const pagePaths:Record<string,string>={Home:"/feed",Explore:"/explore",Shorts:"/shorts",Communities:"/communities",Notifications:"/notifications",Messages:"/messages",Bookmarks:"/bookmarks",Profile:"/profile","Creator Studio":"/creator-studio"};
 const pathPages:Record<string,string>=Object.fromEntries(Object.entries(pagePaths).map(([label,path])=>[path,label]));
 function pageFromPath(path:string){return pathPages[path.replace(/\/$/,"")]||"Home";}
