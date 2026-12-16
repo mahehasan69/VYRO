@@ -162,9 +162,6 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
         VALUES(?,?,?, ?, ?, ${expiry},?)`).bind(id(),targetId,item.id,action,reason,user.id));
       statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)")
         .bind(id(),targetId,user.id,item.post_id));
-    } else if (action === "remove_content") {
-      statements.push(env.DB.prepare("INSERT INTO notifications(id,recipient_id,actor_id,type,post_id) VALUES(?,?,?,'moderation',?)")
-        .bind(id(),targetId,user.id,item.post_id));
     }
     await env.DB.batch(statements);
     return json({ ok: true, action, account_suspension: action === "warning" ? "checked" : action.includes("suspension") || false });
