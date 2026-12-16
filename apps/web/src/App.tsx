@@ -434,13 +434,36 @@ function DiscoveryAdminPage(){
 }
 
 
-function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onLogout:()=>void;initialSection?:"overview"|"storage"|"discovery"}) {
- const [section,setSection]=useState<"overview"|"storage"|"discovery">(initialSection);
+function ModerationAdminPage(){
+ const [cases,setCases]=useState<Record<string,any>[]>([]),[appeals,setAppeals]=useState<Record<string,any>[]>([]);
+ const [tab,setTab]=useState<"reports"|"appeals">("reports"),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
+ const load=async()=>{setBusy(true);setError("");try{const [q,a]=await Promise.all([request("/v1/moderation/queue"),request("/v1/moderation/appeals")]);setCases(q.cases||[]);setAppeals(a.appeals||[]);}catch(e){setError(e instanceof Error?e.message:"Could not load moderation queue.");}finally{setBusy(false);}};
+ useEffect(()=>{void load();},[]);
+ const decide=async(caseId:string,action:string)=>{const reason=window.prompt("Enter the policy-based reason for this decision:");if(!reason?.trim())return;setBusy(true);setError("");setNotice("");try{const result=await request("/v1/moderation/cases/"+caseId+"/decision",{action,reason:reason.trim()});setNotice(action==="warning"&&result.account_suspension==="checked"?"Warning recorded. Strike threshold checked.":"Decision recorded.");await load();}catch(e){setError(e instanceof Error?e.message:"Decision failed.");}finally{setBusy(false);}};
+ const decideAppeal=async(appealId:string,decision:"upheld"|"overturned")=>{const reason=window.prompt("Explain the appeal decision:");if(!reason?.trim())return;setBusy(true);setError("");try{await request("/v1/moderation/appeals/"+appealId+"/decision",{decision,reason:reason.trim()});setNotice(decision==="overturned"?"Appeal accepted. Linked content and restrictions were restored where possible.":"Appeal upheld.");await load();}catch(e){setError(e instanceof Error?e.message:"Appeal decision failed.");}finally{setBusy(false);}};
+ return <section className="admin-storage-panel moderation-admin">
+  <div className="admin-panel-heading"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Reports & investigations</h2><p>Review evidence, account history, AI findings, and appeals before enforcement.</p></div><button type="button" className="outline-button" onClick={()=>void load()} disabled={busy}>{busy?"Loading…":"↻ Refresh"}</button></div>
+  <div className="admin-discovery-platforms"><button type="button" className={tab==="reports"?"active":""} onClick={()=>setTab("reports")}>Open reports ({cases.length})</button><button type="button" className={tab==="appeals"?"active":""} onClick={()=>setTab("appeals")}>Appeals ({appeals.length})</button></div>
+  {error&&<p className="admin-overview-warning" role="alert">{error}</p>}{notice&&<p className="admin-security-note" role="status">{notice}</p>}
+  {tab==="reports"?(cases.length?cases.map(item=><article className="admin-discovery-item moderation-case" key={String(item.case_id)}>
+   <div className="moderation-case-heading"><b>@{String(item.reported_username||"unknown")} · {String(item.report_category||"Report").replaceAll("_"," ")}</b><small>{String(item.priority||"normal").toUpperCase()} PRIORITY · {new Date(String(item.created_at)).toLocaleString()}</small></div>
+   <p>{String(item.report_details||"No additional explanation provided.")}</p>
+   {item.post_body&&<blockquote>{String(item.post_body).slice(0,1000)}</blockquote>}
+   <div className="moderation-facts"><span>AI: {String(item.ai_status||"pending")}</span><span>Severity: {String(item.ai_severity||"—")}</span><span>Confidence: {item.ai_confidence==null?"—":Math.round(Number(item.ai_confidence)*100)+"%"}</span><span>Confirmed warnings: {String(item.active_warnings??0)}</span><span>Open reports: {String(item.open_reports??0)}</span><span>Enforcement: {String(item.active_enforcement||"none")}</span></div>
+   {item.ai_summary&&<p className="moderation-ai-summary">AI investigation: {String(item.ai_summary)}</p>}
+   <div className="moderation-actions"><button type="button" className="outline-button" disabled={busy} onClick={()=>void decide(String(item.case_id),"dismiss")}>Dismiss</button><button type="button" className="outline-button" disabled={busy} onClick={()=>void decide(String(item.case_id),"warning")}>Issue warning</button>{item.post_id&&<button type="button" className="outline-button" disabled={busy} onClick={()=>void decide(String(item.case_id),"remove_content")}>Remove content</button>}<button type="button" className="outline-button" disabled={busy} onClick={()=>void decide(String(item.case_id),"temporary_suspension")}>7-day suspension</button><button type="button" className="danger-action" disabled={busy} onClick={()=>void decide(String(item.case_id),"permanent_suspension")}>Permanent suspension</button><button type="button" className="danger-action" disabled={busy} onClick={()=>void decide(String(item.case_id),"termination")}>Terminate account</button></div>
+  </article>):<p className="diagnostic-hint">{busy?"Loading reports…":"No open reports. New user reports will appear here."}</p>):(appeals.length?appeals.map(item=><article className="admin-discovery-item moderation-case" key={String(item.appeal_id)}><div className="moderation-case-heading"><b>Appeal · @{String(item.username||"unknown")}</b><small>{new Date(String(item.created_at)).toLocaleString()}</small></div><p>{String(item.explanation||"No appeal explanation provided.")}</p>{item.post_body&&<blockquote>{String(item.post_body).slice(0,800)}</blockquote>}<div className="moderation-actions"><button type="button" className="outline-button" disabled={busy} onClick={()=>void decideAppeal(String(item.appeal_id),"overturned")}>Accept appeal · restore</button><button type="button" className="danger-action" disabled={busy} onClick={()=>void decideAppeal(String(item.appeal_id),"upheld")}>Uphold decision</button></div></article>):<p className="diagnostic-hint">{busy?"Loading appeals…":"No pending appeals."}</p>)}
+  <p className="admin-security-note">AI findings are advisory. Report volume is not proof. Permanent suspension and termination require an authorized reviewer decision and a recorded reason. All actions are recorded in the case history.</p>
+ </section>;
+}
+
+function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onLogout:()=>void;initialSection?:"overview"|"storage"|"discovery"|"moderation"}) {
+ const [section,setSection]=useState<"overview"|"storage"|"discovery"|"moderation">(initialSection);
  const [authorized,setAuthorized]=useState<"checking"|"allowed"|"denied"|"error">("checking");
  const [error,setError]=useState("");const [refreshing,setRefreshing]=useState(false);
  const [stats,setStats]=useState({storage:"—",connected:"—",review:"—",providers:"—"});
  const [health,setHealth]=useState<Record<string,string>>({});const [updatedAt,setUpdatedAt]=useState("");const [overviewError,setOverviewError]=useState("");
- const nav=[{id:"overview" as const,icon:"▦",label:"Overview",hint:"Platform snapshot"},{id:"discovery" as const,icon:"⌕",label:"Discovery",hint:"Sources & review"},{id:"storage" as const,icon:"▣",label:"Storage",hint:"Media infrastructure"}];
+ const nav=[{id:"overview" as const,icon:"▦",label:"Overview",hint:"Platform snapshot"},{id:"discovery" as const,icon:"⌕",label:"Discovery",hint:"Sources & review"},{id:"storage" as const,icon:"▣",label:"Storage",hint:"Media infrastructure"},{id:"moderation" as const,icon:"⚑",label:"Safety",hint:"Reports & appeals"}];
  const refreshOverview=async()=>{
   setRefreshing(true);setOverviewError("");
   const [storage,connected,queue,status]=await Promise.allSettled([request("/v1/storage/accounts"),request("/v1/admin/discovery/accounts/list"),request("/v1/admin/discovery/queue?status=manual_review"),request("/v1/admin/discovery/status")]);
@@ -451,8 +474,8 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
   setUpdatedAt(new Date().toLocaleTimeString());setRefreshing(false);
  };
  useEffect(()=>{let alive=true;request("/v1/admin/access").then(()=>{if(alive){setAuthorized("allowed");void refreshOverview();}}).catch(e=>{if(!alive)return;const m=e instanceof Error?e.message:"Admin verification failed.";setError(m);setAuthorized(m.toLowerCase().includes("permission")||m.includes("403")?"denied":"error");});return()=>{alive=false;};},[]);
- useEffect(()=>{const path=section==="storage"?"/admin/storage":section==="discovery"?"/admin/discovery":"/admin";if(window.location.pathname!==path)window.history.pushState({adminSection:section},"",path);},[section]);
- useEffect(()=>{const onPop=()=>setSection(window.location.pathname==="/admin/storage"?"storage":window.location.pathname==="/admin/discovery"?"discovery":"overview");window.addEventListener("popstate",onPop);return()=>window.removeEventListener("popstate",onPop);},[]);
+ useEffect(()=>{const path=section==="storage"?"/admin/storage":section==="discovery"?"/admin/discovery":section==="moderation"?"/admin/moderation":"/admin";if(window.location.pathname!==path)window.history.pushState({adminSection:section},"",path);},[section]);
+ useEffect(()=>{const onPop=()=>setSection(window.location.pathname==="/admin/storage"?"storage":window.location.pathname==="/admin/discovery"?"discovery":window.location.pathname==="/admin/moderation"?"moderation":"overview");window.addEventListener("popstate",onPop);return()=>window.removeEventListener("popstate",onPop);},[]);
  if(authorized==="checking")return <main className="admin-shell-loading"><section className="admin-storage-panel"><div className="spinner"/><p>Verifying administrator access…</p></section></main>;
  if(authorized!=="allowed")return <main className="admin-shell-loading"><section className="admin-storage-panel admin-denied"><h1>{authorized==="denied"?"Access denied":"Admin access unavailable"}</h1><p>{error||"This account is not authorized to open the private admin panel."}</p><button className="outline-button" onClick={()=>window.location.assign("/feed")}>Return to TiazenTalk</button></section></main>;
  return <main className="admin-shell">
@@ -460,7 +483,7 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
    <nav className="admin-side-nav" aria-label="Admin navigation">{nav.map(n=><button type="button" key={n.id} className={section===n.id?"active":""} onClick={()=>setSection(n.id)}><span className="admin-side-icon">{n.icon}</span><span><b>{n.label}</b><small>{n.hint}</small></span>{section===n.id&&<i/>}</button>)}</nav>
    <div className="admin-sidebar-bottom"><div className="admin-identity"><span className="admin-identity-avatar">{(user.display_name||user.username||"A").slice(0,1).toUpperCase()}</span><span><b>{user.display_name||user.username||"Administrator"}</b><small>{user.email}</small></span></div><button type="button" className="admin-sidebar-logout" onClick={onLogout}>↗ Sign out</button><a className="admin-back-link" href="/feed">← Return to TiazenTalk</a></div>
   </aside>
-  <section className="admin-main"><header className="admin-topbar"><div><span className="admin-breadcrumb">ADMINISTRATION <i>/</i> {section.toUpperCase()}</span><h1>{section==="overview"?"Overview":section==="storage"?"Storage management":"Discovery & moderation"}</h1></div><div className="admin-top-actions"><span className="admin-secure-pill">● ADMIN VERIFIED</span><button type="button" className="outline-button" onClick={()=>void refreshOverview()} disabled={refreshing}>{refreshing?"Refreshing…":"↻ Refresh"}</button></div></header>
+  <section className="admin-main"><header className="admin-topbar"><div><span className="admin-breadcrumb">ADMINISTRATION <i>/</i> {section.toUpperCase()}</span><h1>{section==="overview"?"Overview":section==="storage"?"Storage management":section==="moderation"?"Trust & Safety":"Discovery & moderation"}</h1></div><div className="admin-top-actions"><span className="admin-secure-pill">● ADMIN VERIFIED</span><button type="button" className="outline-button" onClick={()=>void refreshOverview()} disabled={refreshing}>{refreshing?"Refreshing…":"↻ Refresh"}</button></div></header>
    {section==="overview"&&<div className="admin-overview">
     <section className="admin-welcome-card"><div><span className="admin-overline">PRIVATE CONTROL CENTER</span><h2>Good to see you, {user.display_name||user.username||"Admin"}.</h2><p>Monitor the platform's connected infrastructure and keep operations organized from one place.</p><div className="admin-welcome-actions"><button type="button" className="primary-button" onClick={()=>setSection("discovery")}>Review discovery queue →</button><button type="button" className="outline-button" onClick={()=>setSection("storage")}>Manage storage</button></div></div><div className="admin-welcome-symbol">t<span>.</span></div></section>
     <div className="admin-overview-heading"><div><span className="admin-overline">LIVE SNAPSHOT</span><h2>Platform operations</h2><p>Counts are loaded from admin APIs, not estimated.</p></div><small>{updatedAt?"Updated "+updatedAt:"Waiting for data"}</small></div>
@@ -471,6 +494,7 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
    </div>}
    {section==="storage"&&<AdminStoragePage user={user} onLogout={onLogout}/>}
    {section==="discovery"&&<div className="admin-discovery-workspace"><ConnectedAccountsPanel/><DiscoveryAdminPage/></div>}
+   {section==="moderation"&&<div className="admin-discovery-workspace"><ModerationAdminPage/></div>}
    <footer className="admin-main-footer"><span>TiazenTalk · Private administration</span><span>Access is restricted to authorized administrators.</span></footer>
   </section>
  </main>;
@@ -757,7 +781,7 @@ export default function App() {
   if(sharedPostMatch)return <SharedPostPage postId={sharedPostMatch[1]}/>;
   const route=window.location.pathname;
   // Public entry and auth routes render immediately; session detection must never blank the first visit.
-  if(user && (route==="/admin" || route==="/admin/" || route==="/admin/storage" || route==="/admin/discovery"))return <AdminPanelPage user={user} onLogout={logout} initialSection={route==="/admin/storage"?"storage":route==="/admin/discovery"?"discovery":"overview"}/>;
+  if(user && (route==="/admin" || route==="/admin/" || route==="/admin/storage" || route==="/admin/discovery" || route==="/admin/moderation"))return <AdminPanelPage user={user} onLogout={logout} initialSection={route==="/admin/storage"?"storage":route==="/admin/discovery"?"discovery":route==="/admin/moderation"?"moderation":"overview"}/>;
   if(!user && (route==="/admin" || route==="/admin/" || route==="/admin/storage" || route==="/admin/discovery"))return <AuthScreen initialMode="login"/>;
   if(user)return <NetworkShell user={user} onLogout={logout} callToken={callToken}/>;
   // Keep the public/auth UI hidden until an existing cookie session has been restored.
