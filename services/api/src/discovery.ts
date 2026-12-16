@@ -175,7 +175,7 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
     const status=url.searchParams.get("status")??"manual_review";
     const allowed=["manual_review","approved","rejected","all"];
     if(!allowed.includes(status))return fail("INVALID_STATUS","Unknown queue status.",400);
-    const rows=await env.DB.prepare("SELECT id,platform,source_id,source_url,author,content_text,media_type,category,ai_summary,ai_confidence,ai_safety,ai_status,rights_basis,rights_evidence_url,status,review_reason,created_at,reviewed_at FROM discovery_items WHERE (?='all' OR status=?) ORDER BY created_at DESC LIMIT 100").bind(status,status).all();
+    const rows=await env.DB.prepare("SELECT id,platform,source_id,source_url,author,content_text,media_type,media_metadata_json,category,ai_summary,ai_confidence,ai_safety,ai_status,rights_basis,rights_evidence_url,status,review_reason,created_at,reviewed_at FROM discovery_items WHERE (?='all' OR status=?) ORDER BY created_at DESC LIMIT 100").bind(status,status).all();
     return json({ok:true,items:rows.results});
   }
   if(path==="/v1/admin/discovery/review"&&request.method==="POST"){
