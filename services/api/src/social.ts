@@ -113,6 +113,10 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
   }
   const me = await viewer(req, env);
   if (!me) return fail("UNAUTHENTICATED", "Sign in to continue.", 401);
+  if (method !== "GET") {
+    const enforcement = await env.DB.prepare("SELECT action,expires_at FROM account_enforcements WHERE user_id=? AND reversed_at IS NULL AND (expires_at IS NULL OR julianday(expires_at)>julianday('now')) ORDER BY created_at DESC LIMIT 1").bind(me.id).first<{action:string;expires_at:string|null}>();
+    if (enforcement) return fail("ACCOUNT_RESTRICTED", "Your account is currently restricted from making changes. You can still browse and submit an appeal from the moderation section.", 403);
+  }
 
   const mediaMatch = /^\/v1\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
   const thumbnailMatch=/^\/v1\/media\/([0-9a-f-]{36})\/thumbnail$/.exec(url.pathname);
@@ -661,7 +665,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       const reportId = id(), caseId = id();
       await env.DB.batch([
         env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,?,?,?,?)").bind(reportId, me.id, postId, post.author_id, category, details),
-        env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,priority,status) VALUES(?,?,?,'normal','open')").bind(caseId,reportId,postId)
+        env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,reported_user_id,priority,status) VALUES(?,?,?,?, 'normal','open')").bind(caseId,reportId,postId,post.author_id)
       ]);
       return json({ ok: true, reportId, caseId, message: "Report submitted for review." }, 201);
     }
@@ -679,7 +683,7 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const reportId=id(),caseId=id();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,NULL,?,?,?)").bind(reportId,me.id,target.user_id,category,details),
-      env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,priority,status) VALUES(?,?,NULL,?,?)").bind(caseId,reportId,"normal","open")
+      env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,reported_user_id,priority,status) VALUES(?,?,NULL,?,?,?)").bind(caseId,reportId,target.user_id,"normal","open")
     ]);
     return json({ok:true,reportId,caseId,message:"Profile report submitted for review."},201);
   }
