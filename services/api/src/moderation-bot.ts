@@ -349,6 +349,7 @@ type AppealInvestigation = {
   post_body: string;
   post_status: string | null;
   content_analysis: string | null;
+  has_media: number;
   active_warnings: number;
 };
 
@@ -365,6 +366,7 @@ export async function runAppealReviewBatch(env: Env, limit = 5): Promise<void> {
         (SELECT json_object('category',ma.category,'severity',ma.severity,'confidence',ma.confidence,'context',ma.context,
           'policy_status',ma.policy_status,'explanation',ma.explanation) FROM moderation_analysis ma
           WHERE ma.post_id=c.post_id ORDER BY ma.created_at DESC LIMIT 1) AS content_analysis,
+        (SELECT COUNT(*) FROM post_media pm WHERE pm.post_id=c.post_id) AS has_media,
         (SELECT COUNT(*) FROM moderation_user_warnings w WHERE w.user_id=c.reported_user_id AND w.status='active') AS active_warnings
         FROM appeals a JOIN moderation_cases c ON c.id=a.case_id
         LEFT JOIN reports r ON r.id=c.report_id LEFT JOIN posts p ON p.id=c.post_id
@@ -412,7 +414,7 @@ export async function runAppealReviewBatch(env: Env, limit = 5): Promise<void> {
       const summary = String(parsed.summary || "Appeal requires an independent reviewer.").slice(0,500);
       const autoOverturn = parsed.recommendation === "overturn" && confidence >= 0.97 &&
         parsed.material_new_evidence === true && ["warning","remove"].includes(item.decision) &&
-        ["low","medium"].includes(String(parsed.severity)) && !(item.post_id && !item.content_analysis);
+        ["low","medium"].includes(String(parsed.severity)) && !(item.has_media && !item.content_analysis);
       if (autoOverturn) {
         await env.DB.batch([
           env.DB.prepare("UPDATE appeals SET status='overturned',ai_status='auto_overturned',ai_confidence=?,ai_recommendation='overturn',ai_summary=?,outcome_reason=?,resolved_at=datetime('now') WHERE id=? AND status='pending'")
@@ -442,7 +444,6 @@ export async function runAppealReviewBatch(env: Env, limit = 5): Promise<void> {
           env.DB.prepare("UPDATE appeals SET ai_status=?,ai_confidence=?,ai_recommendation=?,ai_summary=? WHERE id=? AND status='pending'")
             .bind(parsed.recommendation === "manual_review" || confidence < 0.75 || ["high","critical"].includes(String(parsed.severity)) ? "needs_review" : "analyzed",
               confidence,String(parsed.recommendation),summary,item.id),
-          env.DB.prepare("UPDATE moderation_case_events SET details=details WHERE 1=0"),
           env.DB.prepare("INSERT INTO moderation_case_events(id,case_id,actor_id,event_type,details) VALUES(?,?,NULL,'appeal_ai_review',?)")
             .bind(uid(),item.case_id,JSON.stringify({recommendation:parsed.recommendation,confidence,summary})),
           env.DB.prepare("UPDATE moderation_appeal_queue SET status='done',last_error=NULL,updated_at=datetime('now') WHERE id=?").bind(queued.id)
