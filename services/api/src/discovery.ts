@@ -145,7 +145,15 @@ async function xSearch(query:string,limit:number,token:string):Promise<Item[]> {
   url.searchParams.set("user.fields","username,name");
   url.searchParams.set("media.fields","media_key,type,url,preview_image_url,alt_text,variants,duration_ms");
   const response=await fetch(url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(20000)});
-  if(!response.ok)throw new Error("X API returned HTTP "+response.status);
+  if(!response.ok) {
+    const raw=await response.text();
+    let detail="";
+    try {
+      const payload=JSON.parse(raw) as {title?:string;detail?:string;reason?:string;type?:string;errors?:Array<{message?:string;code?:number}>};
+      detail=[payload.title,payload.reason,payload.detail,payload.errors?.map(e=>e.message??String(e.code??"")).filter(Boolean).join("; ")].filter(Boolean).join(" — ");
+    } catch { detail=raw.slice(0,300).replace(/[\r\n]+/g," "); }
+    throw new Error("X API HTTP "+response.status+(detail?": "+detail:""));
+  }
   const data=await response.json() as {data?:Array<Record<string,unknown>>;includes?:{media?:Array<Record<string,unknown>>;users?:Array<Record<string,unknown>>}};
   const media=new Map((data.includes?.media??[]).map(m=>[String(m.media_key),m]));
   const users=new Map((data.includes?.users??[]).map(u=>[String(u.id),u]));
