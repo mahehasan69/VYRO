@@ -197,6 +197,14 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
       statements.push(env.DB.prepare("UPDATE account_enforcements SET reversed_at=datetime('now'),reversed_by=? WHERE case_id=? AND reversed_at IS NULL").bind(user.id,item.case_id));
     }
     await env.DB.batch(statements);
+    if (decision === "overturned" && item.reported_user_id) {
+      const remaining = await env.DB.prepare("SELECT COUNT(*) AS count FROM moderation_user_warnings WHERE user_id=? AND status='active'")
+        .bind(item.reported_user_id).first<{count:number}>();
+      if ((remaining?.count || 0) < 3) {
+        await env.DB.prepare("UPDATE account_enforcements SET reversed_at=datetime('now'),reversed_by=? WHERE user_id=? AND action='temporary_suspension' AND reason LIKE 'Three confirmed policy warnings:%' AND reversed_at IS NULL")
+          .bind(user.id,item.reported_user_id).run();
+      }
+    }
     return json({ ok: true, decision });
   }
 
