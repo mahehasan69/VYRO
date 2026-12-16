@@ -476,6 +476,67 @@ function AdminPanelPage({user,onLogout,initialSection="overview"}:{user:User;onL
  </main>;
 }
 
+const pagePaths:Record<string,string>={Home:"/feed",Explore:"/explore",Shorts:"/shorts",Communities:"/communities",Notifications:"/notifications",Messages:"/messages",Bookmarks:"/bookmarks",Profile:"/profile","Creator Studio":"/creator-studio"};
+const pathPages:Record<string,string>=Object.fromEntries(Object.entries(pagePaths).map(([label,path])=>[path,label]));
+function pageFromPath(path:string){return pathPages[path.replace(/\/$/,"")]||"Home";}
+type Community = {id:string;slug:string;name:string;description:string;visibility:"public"|"private";member_count:number;membership_status:string|null;my_role:string|null};
+type PostMedia = {id:string;type:"image"|"video";mime_type:string;url:string;thumbnail_url?:string|null};
+type Post = {id:string;body:string;published_at:string;status?:string;visibility?:string;username:string;display_name:string;avatar_asset_id?:string|null;media?:PostMedia[]|string|null;like_count:number;comment_count:number;view_count:number;liked:number;bookmarked:number};
+function ShortVideoCard({post,video,token,onPlay,onCreator,onLike,onComments,onBookmark,soundEnabled}:{post:Post;video:PostMedia;token?:string;onPlay:()=>void;onCreator:()=>void;onLike:()=>void;onComments:()=>void;onBookmark:()=>void;soundEnabled:boolean}) {
+  const cardRef=useRef<HTMLElement|null>(null),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false),[progress,setProgress]=useState(0);
+  useEffect(()=>{
+    const node=cardRef.current;if(!node)return;
+    const observer=new IntersectionObserver(entries=>{for(const entry of entries){
+      const shown=entry.isIntersecting&&entry.intersectionRatio>=0.72;setVisible(shown);node.classList.toggle("is-active",shown);
+      const player=node.querySelector("video");
+      if(!shown){player?.pause();}
+      else if(player){player.muted=!soundEnabled;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}
+    }},{threshold:[0,0.72,1]});
+    observer.observe(node);return()=>observer.disconnect();
+  },[soundEnabled]);
+  useEffect(()=>{
+    const node=cardRef.current;if(!node)return;
+    let player:HTMLVideoElement|null=null;
+    const update=()=>{if(!player)return;setProgress(player.duration?player.currentTime/player.duration:0);};
+    const bind=()=>{const next=node.querySelector("video");if(next===player)return;if(player){player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);}player=next;if(player){player.addEventListener("timeupdate",update);player.addEventListener("loadedmetadata",update);update();}};
+    const observer=new MutationObserver(bind);observer.observe(node,{childList:true,subtree:true});bind();
+    return()=>{observer.disconnect();if(player){player.removeEventListener("timeupdate",update);player.removeEventListener("loadedmetadata",update);}};
+  },[]);
+  const togglePlayback=()=>{const player=cardRef.current?.querySelector("video");if(!player)return;if(player.paused){player.muted=!soundEnabled;void player.play().then(()=>setPaused(false)).catch(()=>setPaused(true));}else{player.pause();setPaused(true);}};
+  const share=()=>{const url=window.location.origin+"/post/"+encodeURIComponent(post.id);if(navigator.share)void navigator.share({title:"Post by "+post.display_name+" on TiazenTalk",text:post.body.slice(0,180)||"See this post on TiazenTalk",url}).catch(()=>{});else void navigator.clipboard?.writeText(url);};
+  return <article ref={cardRef} className="short-video-card">
+    <div className="short-video-stage" role="button" tabIndex={0} aria-label={paused?"Play video":"Pause video"} onClick={togglePlayback} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();togglePlayback();}}}>
+      <ProtectedVideo assetId={video.id} token={token} className="short-video-player" autoPlay={visible} muted={!soundEnabled} onPlay={()=>{setPaused(false);onPlay();}}/>
+    </div>
+    <div className="short-progress" aria-label="Video progress"><span style={{width:(progress*100)+"%"}}/></div>
+    <div className="short-video-gradient"/>
+    <header className="short-topline"><button type="button" className="short-back-home" onClick={()=>{cardRef.current?.querySelector("video")?.pause();document.querySelectorAll<HTMLVideoElement>(".short-video-player").forEach(player=>player.pause());window.dispatchEvent(new CustomEvent("vyro-shorts-home"));}} aria-label="Back to home" title="Back to home"><span aria-hidden="true">←</span></button></header>
+    {paused&&visible&&<button type="button" className="short-play-indicator" onClick={togglePlayback} aria-label="Play video">▶</button>}
+    <div className="short-video-overlay">
+      <button type="button" className="short-creator" onClick={onCreator}><span className="short-avatar">{post.avatar_asset_id?<ProtectedImage assetId={post.avatar_asset_id} token={token} alt=""/>:post.display_name.slice(0,1).toUpperCase()}</span><span><b>{post.display_name}</b><small>@{post.username}</small></span><span className="short-creator-arrow">↗</span></button>
+      {post.body&&<p className="short-caption">{post.body}</p>}
+    </div>
+    <nav className="short-actions" aria-label="Video actions">
+      <button type="button" className={post.liked?"action-on":""} onClick={onLike} aria-label={post.liked?"Unlike":"Like"} aria-pressed={Boolean(post.liked)}><span>{post.liked?"♥":"♡"}</span><small>{post.like_count}</small></button>
+      <button type="button" onClick={onComments} aria-label="Comments"><span>◌</span><small>{post.comment_count}</small></button>
+      <button type="button" className={post.bookmarked?"action-on":""} onClick={onBookmark} aria-label={post.bookmarked?"Remove saved video":"Save video"} aria-pressed={Boolean(post.bookmarked)}><span>{post.bookmarked?"▣":"▢"}</span><small>{post.bookmarked?"Saved":"Save"}</small></button>
+      <button type="button" onClick={share} aria-label="Share video"><span>↗</span><small>Share</small></button>
+    </nav>
+  </article>;
+}
+function mediaList(value:unknown):PostMedia[]{if(Array.isArray(value))return value as PostMedia[];if(typeof value==="string"){try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed as PostMedia[]:[];}catch{return [];}}return [];}
+type CommentItem = {id:string;parent_id:string|null;author_id:string;body:string;created_at:string;username:string;display_name:string;can_delete?:number};
+type ActivityItem = {id:string;type:string;created_at:string;read_at:string|null;username:string;display_name:string;avatar_asset_id?:string|null;post_id:string|null;comment_id?:string|null;conversation_id?:string|null};
+type Conversation = {id:string;username:string;display_name:string;avatar_asset_id:string|null;last_message:string|null;last_message_at:string|null;unread_count:number;is_pinned?:number;is_online?:number;last_seen_at?:string|null};
+type DirectMessage = {id:string;sender_id:string;body:string;created_at:string;read_at:string|null;username:string;display_name:string;reply_to_id?:string|null;reply_body?:string|null;reply_username?:string|null;edited_at?:string|null;deleted_at?:string|null;reactions?:{emoji:string;count:number;reacted:number}[]};
+function formatLastSeen(value:string){const date=new Date(value);if(Number.isNaN(date.getTime()))return "recently";const seconds=Math.max(0,Math.floor((Date.now()-date.getTime())/1000));if(seconds<60)return "just now";if(seconds<3600)return Math.floor(seconds/60)+" min ago";if(seconds<86400)return Math.floor(seconds/3600)+" hr ago";if(seconds<7*86400)return Math.floor(seconds/86400)+" days ago";return date.toLocaleDateString();}
+function normalizeDirectMessages(value:unknown):DirectMessage[]{if(!Array.isArray(value))return[];return value.map((item)=>{const message=item as DirectMessage&{reactions?:unknown};let reactions:DirectMessage["reactions"]=[];if(Array.isArray(message.reactions))reactions=message.reactions as DirectMessage["reactions"];else if(typeof message.reactions==="string"){try{const parsed=JSON.parse(message.reactions);if(Array.isArray(parsed))reactions=parsed;}catch{reactions=[];}}return{...message,reactions};});}
+type AnalyticsData = {posts:number;views:number;impressions:number;likes:number;comments:number;followers:number;engagementRate:number};
+type AnalyticsDay = {day:string;impressions:number;views:number;likes:number;comments:number};
+type PublicProfile = ProfileData & {following_me?:number;is_following?:number};
+type Creator = {username:string;display_name:string;bio:string;avatar_asset_id?:string|null;followers:number;following:number};
+type BlockedAccount = {blocked_id:string;username:string;display_name:string;created_at:string};
+type ProfileData = {username:string;display_name:string;bio:string;avatar_asset_id:string|null;cover_theme?:string;discoverable:number;followers:number;following:number;posts:number};
 function NetworkShell({user,onLogout,callToken}:{user:User;onLogout:()=>void;callToken:string|null}) {
   useEffect(() => { const unlock = () => unlockCallAudio(); window.addEventListener("pointerdown", unlock, { passive: true }); window.addEventListener("keydown", unlock); return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); }; }, []);
   const [active,setActive]=useState(()=>pageFromPath(window.location.pathname)),[tab,setTab]=useState("for-you"),[posts,setPosts]=useState<Post[]>([]),[discoveryPosts,setDiscoveryPosts]=useState<Post[]>([]),[discoveryLoading,setDiscoveryLoading]=useState(false),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[query,setQuery]=useState(""),[creators,setCreators]=useState<Creator[]>([]),[openPostMenu,setOpenPostMenu]=useState("");
