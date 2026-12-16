@@ -131,12 +131,12 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
   if(!routes.includes(path))return null;
   if(!await admin(request,env))return fail("FORBIDDEN","Administrator access is required.",403);
   if(path==="/v1/admin/discovery/status"&&request.method==="GET") {
-    const scanner=await env.DB.prepare("SELECT last_run_at,last_result,last_error FROM discovery_scan_state WHERE id=1").first<{last_run_at:string|null;last_result:string|null;last_error:string|null}>();
+    const scanner=await env.DB.prepare("SELECT last_run_at,last_result,last_error,x_retry_after FROM discovery_scan_state WHERE id=1").first<{last_run_at:string|null;last_result:string|null;last_error:string|null;x_retry_after:string|null}>();
     return json({ok:true,ai:env.AI?"available":"manual_fallback",scanner:scanner??{last_run_at:null,last_result:null,last_error:null},platforms:[
     {id:"instagram",name:"Instagram",status:env.INSTAGRAM_ACCESS_TOKEN&&env.INSTAGRAM_USER_ID?"configured":"credentials_required",mode:"Authorized Instagram professional-account and hashtag access"},
     {id:"facebook",name:"Facebook",status:env.FACEBOOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized public Page content; not unrestricted global search"},
     {id:"tiktok",name:"TikTok",status:env.TIKTOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized API scope; public discovery depends on approved API access"},
-    {id:"x",name:"X",status:"oauth_account",mode:"Connected X OAuth account; recent public-post search"},
+    {id:"x",name:"X",status:scanner?.x_retry_after && Date.parse(scanner.x_retry_after)>Date.now()?"credits_depleted":"app_bearer_configured",mode:scanner?.x_retry_after && Date.parse(scanner.x_retry_after)>Date.now()?"X API credits depleted; automatic retry paused for 24 hours":"Public recent-post search using the configured X app-only Bearer Token"},
     {id:"reddit",name:"Reddit",status:env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET?"credentials_set_unverified":"credentials_required",mode:"OAuth app-only public search; subject to Reddit API approval, rate limits and terms"}
   ]});
   }
@@ -170,14 +170,24 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
   const limit=Math.max(5,Math.min(20,Number(url.searchParams.get("limit"))||10));
   const selected=(url.searchParams.get("platforms")??"reddit,x").split(",").filter(v=>["reddit","x","instagram","facebook","tiktok"].includes(v));
   const results:Item[]=[];const providers:Record<string,string>={};
+  const scanState=await env.DB.prepare("SELECT x_retry_after FROM discovery_scan_state WHERE id=1").first<{x_retry_after:string|null}>();
+  const xCooldownActive=!!scanState?.x_retry_after && Date.parse(scanState.x_retry_after)>Date.now();
   await Promise.all(selected.map(async platform=>{
     try{
       let items:Item[]=[];
       if(platform==="reddit")items=await redditSearch(query,limit,env);
-      else if(platform==="x")items=await xSearch(query,limit,env.X_BEARER_TOKEN||"");
+      else if(platform==="x"){
+        if(xCooldownActive){providers.x="credits_depleted: X API credits are depleted. Retry is paused until "+scanState?.x_retry_after+" UTC.";return;}
+        items=await xSearch(query,limit,env.X_BEARER_TOKEN||"");
+      }
       else providers[platform]=platform==="instagram"?"requires authorized Instagram professional-account API access":platform==="facebook"?"requires authorized Page access; unrestricted public search is unavailable":"requires approved TikTok API access for discovery";
       results.push(...items);if(items.length)providers[platform]="connected";
-    }catch(e){providers[platform]=e instanceof Error?e.message:"provider_error";}
+    }catch(e){
+      providers[platform]=e instanceof Error?e.message:"provider_error";
+      if(platform==="x" && /HTTP 402/i.test(providers[platform]) && /credit/i.test(providers[platform])){
+        await env.DB.prepare("UPDATE discovery_scan_state SET x_retry_after=datetime('now','+24 hours') WHERE id=1").run();
+      }
+    }
   }));
   results.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
   const pipeline=await persistItems(env,results.slice(0,40));
@@ -190,6 +200,8 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
  * is stored in D1, so a Worker restart does not reset category rotation.
  */
 export async function runScheduledDiscovery(env:Env):Promise<void> {
+  const scanState=await env.DB.prepare("SELECT x_retry_after FROM discovery_scan_state WHERE id=1").first<{x_retry_after:string|null}>();
+  const xCooldownActive=!!scanState?.x_retry_after && Date.parse(scanState.x_retry_after)>Date.now();
   const source=await env.DB.prepare(
     "SELECT s.id,s.category,s.query FROM discovery_scan_sources s WHERE s.enabled=1 ORDER BY s.id LIMIT 1 OFFSET (SELECT next_index % MAX(1,(SELECT COUNT(*) FROM discovery_scan_sources WHERE enabled=1)) FROM discovery_scan_state WHERE id=1)"
   ).first<{id:string;category:string;query:string}>();
@@ -209,13 +221,19 @@ export async function runScheduledDiscovery(env:Env):Promise<void> {
     }
   } else providers.reddit="credentials_required";
   try {
+      if(xCooldownActive){providers.x="credits_depleted: automatic retry paused until "+scanState?.x_retry_after+" UTC.";}
+      else {
       if(!env.X_BEARER_TOKEN)throw new Error("X app-only Bearer Token is not configured on the staging Worker.");
       const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
       const saved=await persistItems(env,items);
       fetched+=items.length;added+=saved.added;duplicates+=saved.duplicates;manual+=saved.manual;analyzed+=saved.analyzed;
       providers.x="ok";
+      }
     } catch(error) {
       providers.x=error instanceof Error?error.message:"provider_error";
+      if(/HTTP 402/i.test(providers.x) && /credit/i.test(providers.x)){
+        await env.DB.prepare("UPDATE discovery_scan_state SET x_retry_after=datetime('now','+24 hours') WHERE id=1").run();
+      }
     }
   const lastError=Object.entries(providers).filter(([,value])=>value!=="ok"&&value!=="credentials_required").map(([key,value])=>key+": "+value).join("; ");
   const result={category:source.category,fetched,added,duplicates,manual,analyzed,providers};
