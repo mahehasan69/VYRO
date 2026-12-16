@@ -665,7 +665,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
       const reportId = id(), caseId = id();
       await env.DB.batch([
         env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,?,?,?,?)").bind(reportId, me.id, postId, post.author_id, category, details),
-        env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,reported_user_id,priority,status) VALUES(?,?,?,?, 'normal','open')").bind(caseId,reportId,postId,post.author_id)
+        env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,reported_user_id,priority,status) VALUES(?,?,?,?, 'normal','open')").bind(caseId,reportId,postId,post.author_id),
+        env.DB.prepare("INSERT INTO moderation_case_queue(id,case_id) VALUES(?,?)").bind(id(),caseId)
       ]);
       return json({ ok: true, reportId, caseId, message: "Report submitted for review." }, 201);
     }
@@ -683,7 +684,8 @@ export async function handleSocial(req: Request, env: Env, url: URL): Promise<Re
     const reportId=id(),caseId=id();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO reports(id,reporter_id,post_id,reported_user_id,category,details) VALUES(?,?,NULL,?,?,?)").bind(reportId,me.id,target.user_id,category,details),
-      env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,reported_user_id,priority,status) VALUES(?,?,NULL,?,?,?)").bind(caseId,reportId,target.user_id,"normal","open")
+      env.DB.prepare("INSERT INTO moderation_cases(id,report_id,post_id,reported_user_id,priority,status) VALUES(?,?,NULL,?,?,?)").bind(caseId,reportId,target.user_id,"normal","open"),
+      env.DB.prepare("INSERT INTO moderation_case_queue(id,case_id) VALUES(?,?)").bind(id(),caseId)
     ]);
     return json({ok:true,reportId,caseId,message:"Profile report submitted for review."},201);
   }
