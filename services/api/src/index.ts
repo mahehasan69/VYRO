@@ -1,5 +1,6 @@
 import { handleAuth } from "./auth";
 import { handleSocial } from "./social";
+import { handleModeration } from "./moderation";
 import { runModerationBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
 import { handleAdmin } from "./admin";
@@ -96,6 +97,8 @@ export default {
       if (accountResponse) return withSecurity(accountResponse, cors);
       const discoveryResponse = await handleDiscovery(request, env, url);
       if (discoveryResponse) return withSecurity(discoveryResponse, cors);
+      const moderationResponse = await handleModeration(request, env, url);
+      if (moderationResponse) return withSecurity(moderationResponse, cors);
       const adminResponse = await handleAdmin(request, env, url);
       if (adminResponse) return withSecurity(adminResponse, cors);
       const storageResponse = await handleStorageAccounts(request, env, url);
