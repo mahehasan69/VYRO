@@ -27,7 +27,9 @@ Turn user reports into traceable investigations, proportionate enforcement, appe
 - A user may appeal an enforcement decision and provide new context/evidence.
 - While an appeal is pending, retain the case and evidence; do not erase the audit trail.
 - A successful appeal restores the affected post/account state where possible and revokes the associated warning/strike.
-- An inconclusive AI review goes to the admin queue, not an automatic rejection.
+- Appeals receive an independent AI re-review using the original report, content, available media-analysis result, and appeal explanation.
+- Only a high-confidence (at least 0.97), low/medium-severity finding with material new evidence may automatically overturn a warning or content-removal decision. The system restores the post where possible, revokes the linked warning, and reverses a strike-based suspension if fewer than three active warnings remain.
+- AI never automatically upholds an appeal or reverses an account-level/permanent suspension. Those cases, missing media analysis, and inconclusive reviews go to the admin queue.
 - Users receive the final outcome and a plain-language explanation.
 
 ## Admin queue
