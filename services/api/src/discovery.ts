@@ -95,7 +95,7 @@ async function redditSearch(query:string,limit:number,env:Env):Promise<Item[]> {
   });
 }
 
-function decodeTokenPart(value:string):Uint8Array {
+function decodeTokenPart(value:string):ArrayBuffer {
   const padded=value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4);
   return Uint8Array.from(atob(padded),ch=>ch.charCodeAt(0)).buffer as ArrayBuffer;
 }
