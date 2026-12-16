@@ -95,48 +95,6 @@ async function redditSearch(query:string,limit:number,env:Env):Promise<Item[]> {
   });
 }
 
-function decodeTokenPart(value:string):ArrayBuffer {
-  const padded=value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4);
-  return Uint8Array.from(atob(padded),ch=>ch.charCodeAt(0)).buffer as ArrayBuffer;
-}
-async function decryptDiscoveryToken(env:Env,value:string):Promise<string> {
-  if(!env.DISCOVERY_TOKEN_ENCRYPTION_KEY)throw new Error("Discovery token encryption key is missing.");
-  const keyText=env.DISCOVERY_TOKEN_ENCRYPTION_KEY;
-  const raw=Uint8Array.from(atob(keyText),ch=>ch.charCodeAt(0));
-  if(raw.length!==32)throw new Error("Discovery token encryption key is invalid.");
-  const key=await crypto.subtle.importKey("raw",raw.buffer as ArrayBuffer,{name:"AES-GCM"},false,["decrypt"]);
-  const parts=value.split(".");
-  if(parts.length!==3||parts[0]!=="v1")throw new Error("Unsupported saved X token format.");
-  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:decodeTokenPart(parts[1])},key,decodeTokenPart(parts[2]));
-  return new TextDecoder().decode(plain);
-}
-async function connectedXToken(env:Env):Promise<string> {
-  if(!env.ADMIN_EMAIL)throw new Error("Admin account is not configured.");
-  const row=await env.DB.prepare("SELECT a.id,a.access_token_ciphertext,a.refresh_token_ciphertext,a.token_expires_at FROM discovery_provider_accounts a JOIN users u ON u.id=a.owner_user_id WHERE lower(u.email)=lower(?) AND a.provider='x' AND a.status='connected' ORDER BY a.updated_at DESC LIMIT 1")
-    .bind(env.ADMIN_EMAIL.trim()).first<{id:string;access_token_ciphertext:string;refresh_token_ciphertext:string|null;token_expires_at:string|null}>();
-  if(!row)throw new Error("X account is not connected. Connect it in Admin → Discovery → Accounts.");
-  const expiry=row.token_expires_at?Date.parse(row.token_expires_at):0;
-  if(!expiry||expiry>Date.now()+300000)return decryptDiscoveryToken(env,row.access_token_ciphertext);
-  if(!row.refresh_token_ciphertext)throw new Error("X connection expired. Reconnect X in Admin → Discovery → Accounts.");
-  if(!env.X_OAUTH_CLIENT_ID||!env.X_OAUTH_CLIENT_SECRET)throw new Error("X OAuth client credentials are missing from the Worker.");
-  const refresh=await decryptDiscoveryToken(env,row.refresh_token_ciphertext);
-  const response=await fetch("https://api.x.com/2/oauth2/token",{method:"POST",headers:{authorization:"Basic "+btoa(env.X_OAUTH_CLIENT_ID+":"+env.X_OAUTH_CLIENT_SECRET),"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refresh}),signal:AbortSignal.timeout(15000)});
-  if(!response.ok)throw new Error("X token refresh failed (HTTP "+response.status+"). Reconnect X if access was revoked.");
-  const data=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;scope?:string};
-  if(!data.access_token)throw new Error("X did not return a refreshed access token.");
-  const encryptionKeyText=env.DISCOVERY_TOKEN_ENCRYPTION_KEY;
-  if(!encryptionKeyText)throw new Error("Discovery token encryption key is missing.");
-  const keyBytes=Uint8Array.from(atob(encryptionKeyText),ch=>ch.charCodeAt(0));
-  const key=await crypto.subtle.importKey("raw",keyBytes.buffer as ArrayBuffer,{name:"AES-GCM"},false,["encrypt"]);
-  const encrypt=async(value:string)=>{const iv=new Uint8Array(12);crypto.getRandomValues(iv);const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(value));return "v1."+b64url(iv)+"."+b64url(new Uint8Array(cipher));};
-  const b64url=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
-  const accessCipher=await encrypt(data.access_token);
-  const refreshCipher=data.refresh_token?await encrypt(data.refresh_token):row.refresh_token_ciphertext;
-  const expires=data.expires_in?new Date(Date.now()+data.expires_in*1000).toISOString():null;
-  await env.DB.prepare("UPDATE discovery_provider_accounts SET access_token_ciphertext=?,refresh_token_ciphertext=?,token_expires_at=?,scopes=COALESCE(?,scopes),status='connected',updated_at=datetime('now') WHERE id=?").bind(accessCipher,refreshCipher,expires,data.scope??null,row.id).run();
-  return data.access_token;
-}
-
 async function xSearch(query:string,limit:number,token:string):Promise<Item[]> {
   const url=new URL("https://api.x.com/2/tweets/search/recent");
   url.searchParams.set("query",query);url.searchParams.set("max_results",String(Math.max(10,Math.min(100,limit))));
@@ -216,7 +174,7 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
     try{
       let items:Item[]=[];
       if(platform==="reddit")items=await redditSearch(query,limit,env);
-      else if(platform==="x")items=await xSearch(query,limit,await connectedXToken(env));
+      else if(platform==="x")items=await xSearch(query,limit,env.X_BEARER_TOKEN||"");
       else providers[platform]=platform==="instagram"?"requires authorized Instagram professional-account API access":platform==="facebook"?"requires authorized Page access; unrestricted public search is unavailable":"requires approved TikTok API access for discovery";
       results.push(...items);if(items.length)providers[platform]="connected";
     }catch(e){providers[platform]=e instanceof Error?e.message:"provider_error";}
@@ -251,7 +209,8 @@ export async function runScheduledDiscovery(env:Env):Promise<void> {
     }
   } else providers.reddit="credentials_required";
   try {
-      const items=await xSearch(source.query,10,await connectedXToken(env));
+      if(!env.X_BEARER_TOKEN)throw new Error("X app-only Bearer Token is not configured on the staging Worker.");
+      const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
       const saved=await persistItems(env,items);
       fetched+=items.length;added+=saved.added;duplicates+=saved.duplicates;manual+=saved.manual;analyzed+=saved.analyzed;
       providers.x="ok";
