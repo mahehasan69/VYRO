@@ -17,7 +17,7 @@ async function admin(request: Request, env: Env) {
   const user = await env.DB.prepare("SELECT u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND julianday(s.expires_at)>julianday('now') AND u.status='active' LIMIT 1").bind(await digest(token)).first<{email:string}>();
   return !!user && user.email.toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase();
 }
-type Item = { platform:string; id:string; text:string; url:string; author:string; created_at:string; media_type:"text"|"image"|"video"; attribution_required:true };
+type Item = { platform:string; id:string; text:string; url:string; author:string; created_at:string; media_type:"text"|"image"|"video"; media_metadata_json?:string; attribution_required:true };
 type Analysis = { category:string; summary:string; confidence:number; safety:"eligible"|"unsafe"|"uncertain" };
 async function analyze(env:Env, item:Item):Promise<Analysis> {
   if (!env.AI) throw new Error("Workers AI is not configured; manual review required.");
@@ -45,8 +45,8 @@ async function persistItems(env:Env, items:Item[]) {
     const sourceKey = await digest(item.platform + ":" + item.id);
     const id = crypto.randomUUID();
     const inserted = await env.DB.prepare(
-      "INSERT OR IGNORE INTO discovery_items (id,source_key,platform,source_id,source_url,author,content_text,media_type,status) VALUES (?,?,?,?,?,?,?,?, 'manual_review')"
-    ).bind(id,sourceKey,item.platform,item.id,item.url,item.author,item.text,item.media_type).run();
+      "INSERT OR IGNORE INTO discovery_items (id,source_key,platform,source_id,source_url,author,content_text,media_type,media_metadata_json,status) VALUES (?,?,?,?,?,?,?,?,?, 'manual_review')"
+    ).bind(id,sourceKey,item.platform,item.id,item.url,item.author,item.text,item.media_type,item.media_metadata_json??null).run();
     if (!inserted.meta.changes) { duplicates++; continue; }
     added++;
     try {
@@ -136,16 +136,24 @@ async function connectedXToken(env:Env):Promise<string> {
 
 async function xSearch(query:string,limit:number,token:string):Promise<Item[]> {
   const url=new URL("https://api.x.com/2/tweets/search/recent");
-  url.searchParams.set("query",query);url.searchParams.set("max_results",String(Math.max(10,limit)));
-  url.searchParams.set("tweet.fields","created_at,author_id,attachments");url.searchParams.set("expansions","attachments.media_keys");url.searchParams.set("media.fields","type,url,preview_image_url");
-  const response=await fetch(url,{headers:{Authorization:"Bearer "+token}});
+  url.searchParams.set("query",query);url.searchParams.set("max_results",String(Math.max(10,Math.min(100,limit))));
+  url.searchParams.set("tweet.fields","created_at,author_id,attachments,lang,public_metrics");
+  url.searchParams.set("expansions","attachments.media_keys,author_id");
+  url.searchParams.set("user.fields","username,name");
+  url.searchParams.set("media.fields","media_key,type,url,preview_image_url,alt_text,variants,duration_ms");
+  const response=await fetch(url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(20000)});
   if(!response.ok)throw new Error("X API returned HTTP "+response.status);
-  const data=await response.json() as {data?:Array<Record<string,unknown>>;includes?:{media?:Array<Record<string,unknown>>}};
+  const data=await response.json() as {data?:Array<Record<string,unknown>>;includes?:{media?:Array<Record<string,unknown>>;users?:Array<Record<string,unknown>>}};
   const media=new Map((data.includes?.media??[]).map(m=>[String(m.media_key),m]));
+  const users=new Map((data.includes?.users??[]).map(u=>[String(u.id),u]));
   return (data.data??[]).map(p=>{
     const keys=(p.attachments as {media_keys?:string[]}|undefined)?.media_keys??[];
-    const type=keys.map(k=>media.get(k)?.type).find(Boolean);
-    return {platform:"x",id:String(p.id),text:String(p.text??""),url:"https://x.com/i/web/status/"+String(p.id),author:String(p.author_id??"unknown"),created_at:String(p.created_at??""),media_type:(type==="photo"?"image":type==="video"||type==="animated_gif"?"video":"text") as Item["media_type"],attribution_required:true as const};
+    const assets=keys.map(k=>media.get(k)).filter(Boolean) as Array<Record<string,unknown>>;
+    const kind=assets.map(m=>m.type).find(Boolean);
+    const user=users.get(String(p.author_id??""));
+    const username=String(user?.username??"");
+    const metadata=assets.map(m=>({media_key:m.media_key,type:m.type,url:m.url??null,preview_image_url:m.preview_image_url??null,alt_text:m.alt_text??null,duration_ms:m.duration_ms??null,variants:Array.isArray(m.variants)?m.variants:[]}));
+    return {platform:"x",id:String(p.id),text:String(p.text??""),url:"https://x.com/"+(username?username+"/":"i/")+"status/"+String(p.id),author:username?"@"+username+" ("+String(user?.name??username)+")":String(p.author_id??"unknown"),created_at:String(p.created_at??""),media_type:(kind==="photo"?"image":kind==="video"||kind==="animated_gif"?"video":"text") as Item["media_type"],media_metadata_json:JSON.stringify({assets:metadata,language:p.lang??null,public_metrics:p.public_metrics??null}),attribution_required:true as const};
   });
 }
 export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<Response|null> {
