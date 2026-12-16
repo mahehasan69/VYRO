@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import "./design-system.css";
+import "./tiazentalk-polish.css";
 
 // Keep browser chrome aligned with VYRO's dark, mint visual identity.
 document.title = "TiazenTalk — Connect. Share. Discover.";
