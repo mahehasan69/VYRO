@@ -125,6 +125,7 @@ async function connectedXToken(env:Env):Promise<string> {
   const data=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;scope?:string};
   if(!data.access_token)throw new Error("X did not return a refreshed access token.");
   const encryptionKeyText=env.DISCOVERY_TOKEN_ENCRYPTION_KEY;
+  if(!encryptionKeyText)throw new Error("Discovery token encryption key is missing.");
   const keyBytes=Uint8Array.from(atob(encryptionKeyText),ch=>ch.charCodeAt(0));
   const key=await crypto.subtle.importKey("raw",keyBytes.buffer as ArrayBuffer,{name:"AES-GCM"},false,["encrypt"]);
   const encrypt=async(value:string)=>{const iv=new Uint8Array(12);crypto.getRandomValues(iv);const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(value));return "v1."+b64url(iv)+"."+b64url(new Uint8Array(cipher));};
