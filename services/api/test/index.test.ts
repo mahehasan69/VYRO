@@ -160,9 +160,10 @@ describe("VYRO report moderation pipeline", () => {
     }), env, new URL("https://api.vyro.test/v1/posts/00000000-0000-4000-8000-000000000001/report"));
     expect(response?.status).toBe(201);
     expect(batched).toHaveLength(1);
-    expect(batched[0]).toHaveLength(2);
+    expect(batched[0]).toHaveLength(3);
     expect(batched[0].some(statement => statement.sql.includes("INSERT INTO reports"))).toBe(true);
     expect(batched[0].some(statement => statement.sql.includes("INSERT INTO moderation_cases"))).toBe(true);
+    expect(batched[0].some(statement => statement.sql.includes("INSERT INTO moderation_case_queue"))).toBe(true);
   });
 
   it("creates a moderation case for a reported profile", async () => {
