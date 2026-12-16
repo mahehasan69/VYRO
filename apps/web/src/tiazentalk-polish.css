@@ -302,3 +302,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .safety-appeal-form textarea{width:100%;resize:vertical;padding:11px;border:1px solid var(--tt-line);border-radius:9px;background:var(--tt-panel-soft);color:var(--tt-text);font:inherit}
 .safety-appeal-form .primary-button{justify-self:start}
 @media(max-width:720px){.moderation-actions button{flex:1 1 42%}.moderation-case-heading{display:grid}.moderation-admin .admin-panel-heading{align-items:flex-start;flex-direction:column}}
+
+/* Trust & Safety: make moderation and appeal controls easier to navigate with a keyboard. */
+.moderation-admin button:focus-visible,.safety-center button:focus-visible,.safety-center textarea:focus-visible{outline:2px solid var(--tt-accent);outline-offset:3px}
+.safety-center .app-notice{overflow-wrap:anywhere}
