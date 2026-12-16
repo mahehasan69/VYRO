@@ -94,10 +94,10 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
     const item = await env.DB.prepare(`SELECT c.id,c.status,c.decision,c.post_id,c.reported_user_id
       FROM moderation_cases c WHERE c.id=? AND c.reported_user_id=?`).bind(appealMatch[1], user.id)
       .first<{id:string;status:string;decision:string|null;post_id:string|null;reported_user_id:string|null}>();
-    if (!item || item.status !== "closed" || !item.decision || ["approve","dismiss","overturned"].includes(item.decision)) {
+    if (!item || item.status !== "closed" || !item.decision || ["approve","dismiss","overturned","upheld"].includes(item.decision)) {
       return fail("NOT_FOUND", "This moderation decision cannot be appealed.", 404);
     }
-    const existing = await env.DB.prepare("SELECT id FROM appeals WHERE case_id=? AND appellant_id=? AND status='pending'")
+    const existing = await env.DB.prepare("SELECT id FROM appeals WHERE case_id=? AND appellant_id=?")
       .bind(item.id, user.id).first();
     if (existing) return fail("CONFLICT", "An appeal is already pending for this decision.", 409);
     const appealId = id();
