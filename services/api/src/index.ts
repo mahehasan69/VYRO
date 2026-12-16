@@ -1,6 +1,7 @@
 import { handleAuth } from "./auth";
 import { handleSocial } from "./social";
-import { runModerationBatch } from "./moderation-bot";
+import { handleModeration } from "./moderation";
+import { runModerationBatch, runReportInvestigationBatch, runAppealReviewBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
 import { handleAdmin } from "./admin";
 import { handleDiscovery, runScheduledDiscovery } from "./discovery";
@@ -96,6 +97,8 @@ export default {
       if (accountResponse) return withSecurity(accountResponse, cors);
       const discoveryResponse = await handleDiscovery(request, env, url);
       if (discoveryResponse) return withSecurity(discoveryResponse, cors);
+      const moderationResponse = await handleModeration(request, env, url);
+      if (moderationResponse) return withSecurity(moderationResponse, cors);
       const adminResponse = await handleAdmin(request, env, url);
       if (adminResponse) return withSecurity(adminResponse, cors);
       const storageResponse = await handleStorageAccounts(request, env, url);
@@ -125,6 +128,6 @@ export default {
     return withSecurity(response, cors);
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runScheduledDiscovery(env)]));
+    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runReportInvestigationBatch(env, 5), runAppealReviewBatch(env, 5), runScheduledDiscovery(env)]));
   },
 };
