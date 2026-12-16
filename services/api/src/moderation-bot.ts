@@ -225,6 +225,8 @@ type ReportInvestigation = {
   confirmed_warnings: number;
   open_reports: number;
   account_age_days: number;
+  has_media: number;
+  content_analysis: string | null;
 };
 
 function safeJsonObject(value: unknown): Record<string, unknown> | null {
@@ -252,7 +254,11 @@ export async function runReportInvestigationBatch(env: Env, limit = 5): Promise<
         (SELECT COUNT(*) FROM moderation_user_warnings w WHERE w.user_id=COALESCE(c.reported_user_id,p.author_id,r.reported_user_id) AND w.status='active') AS confirmed_warnings,
         (SELECT COUNT(*) FROM reports rr WHERE rr.reported_user_id=COALESCE(c.reported_user_id,p.author_id,r.reported_user_id)
           AND rr.status IN ('submitted','triaged','in_review')) AS open_reports,
-        CAST(julianday('now')-julianday(u.created_at) AS INTEGER) AS account_age_days
+        CAST(julianday('now')-julianday(u.created_at) AS INTEGER) AS account_age_days,
+        (SELECT COUNT(*) FROM post_media pm WHERE pm.post_id=c.post_id) AS has_media,
+        (SELECT json_object('category',ma.category,'severity',ma.severity,'confidence',ma.confidence,'context',ma.context,
+          'policy_status',ma.policy_status,'explanation',ma.explanation) FROM moderation_analysis ma
+          WHERE ma.post_id=c.post_id ORDER BY ma.created_at DESC LIMIT 1) AS content_analysis
         FROM moderation_cases c LEFT JOIN reports r ON r.id=c.report_id LEFT JOIN posts p ON p.id=c.post_id
         LEFT JOIN users u ON u.id=COALESCE(c.reported_user_id,p.author_id,r.reported_user_id)
         WHERE c.id=?`).bind(queued.case_id).first<ReportInvestigation>();
@@ -280,6 +286,7 @@ export async function runReportInvestigationBatch(env: Env, limit = 5): Promise<
         "REPORT CATEGORY: " + String(item.category || "other"),
         "REPORT DETAILS: " + String(item.details || "(none)").slice(0, 1000),
         "REPORTED CONTENT: " + String(item.post_body || "(profile-only report)").slice(0, 3000),
+        "EXISTING MEDIA ANALYSIS: " + String(item.content_analysis || (item.has_media ? "No prior media analysis found; media must be checked by a human reviewer." : "No media attachments reported.")),
         "ACCOUNT HISTORY: " + JSON.stringify({confirmed_warnings:item.confirmed_warnings||0,open_reports:item.open_reports||0,account_age_days:item.account_age_days||0})
       ].join("\n\n");
       const raw = await env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
@@ -299,7 +306,7 @@ export async function runReportInvestigationBatch(env: Env, limit = 5): Promise<
       }
       const confidence = Math.max(0,Math.min(1,parsed.confidence));
       const severity = String(parsed.severity);
-      const needsHuman = parsed.needs_human_review === true || confidence < 0.75 || severity === "high" || severity === "critical";
+      const needsHuman = parsed.needs_human_review === true || confidence < 0.75 || severity === "high" || severity === "critical" || Boolean(item.has_media && !item.content_analysis);
       const recommendation = needsHuman ? "urgent_human_review" : String(parsed.recommendation);
       const summary = String(parsed.summary || "AI analysis completed; reviewer must inspect the evidence.").slice(0,500);
       await env.DB.batch([
