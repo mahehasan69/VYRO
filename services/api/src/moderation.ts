@@ -62,7 +62,7 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
 
   if (url.pathname === "/v1/moderation/appeals" && method === "GET") {
     if (!isReviewer) return fail("FORBIDDEN", "You are not authorized to review appeals.", 403);
-    const rows = await env.DB.prepare(`SELECT a.id AS appeal_id,a.explanation,a.created_at,a.status AS appeal_status,
+    const rows = await env.DB.prepare(`SELECT a.id AS appeal_id,a.explanation,a.created_at,a.status AS appeal_status,a.ai_status,a.ai_confidence,a.ai_recommendation,a.ai_summary,
       c.id AS case_id,c.decision,c.decision_reason,c.post_id,c.reported_user_id,
       p.body AS post_body,pr.username,pr.display_name
       FROM appeals a JOIN moderation_cases c ON c.id=a.case_id
@@ -75,7 +75,7 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
   if (url.pathname === "/v1/moderation/my-cases" && method === "GET") {
     const rows = await env.DB.prepare(`SELECT c.id AS case_id,c.status,c.decision,c.decision_reason,c.created_at,
       c.post_id,p.body AS post_body,r.category AS report_category,
-      a.id AS appeal_id,a.status AS appeal_status,a.outcome_reason,
+      a.id AS appeal_id,a.status AS appeal_status,a.outcome_reason,a.ai_status,a.ai_summary,
       (SELECT COUNT(*) FROM moderation_user_warnings w WHERE w.case_id=c.id AND w.status='active') AS active_warning
       FROM moderation_cases c
       LEFT JOIN posts p ON p.id=c.post_id
@@ -103,6 +103,7 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
     const appealId = id();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO appeals(id,case_id,appellant_id,explanation) VALUES(?,?,?,?)").bind(appealId,item.id,user.id,explanation),
+      env.DB.prepare("INSERT INTO moderation_appeal_queue(id,appeal_id) VALUES(?,?)").bind(id(),appealId),
       env.DB.prepare("UPDATE moderation_cases SET status='appealed',updated_at=datetime('now') WHERE id=?").bind(item.id),
       env.DB.prepare("INSERT INTO moderation_case_events(id,case_id,actor_id,event_type,details) VALUES(?,?,?,'appeal_submitted',?)").bind(id(),item.id,user.id,explanation)
     ]);
