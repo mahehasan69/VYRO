@@ -26,9 +26,6 @@ export interface Env {
   CISS_REVIEWER_EMAILS?: string;
   AI?: Ai;
   X_BEARER_TOKEN?: string;
-  REDDIT_CLIENT_ID?: string;
-  REDDIT_CLIENT_SECRET?: string;
-  REDDIT_USER_AGENT?: string;
   INSTAGRAM_ACCESS_TOKEN?: string;
   INSTAGRAM_USER_ID?: string;
   FACEBOOK_ACCESS_TOKEN?: string;
@@ -36,8 +33,9 @@ export interface Env {
   DISCOVERY_TOKEN_ENCRYPTION_KEY?: string;
   X_OAUTH_CLIENT_ID?: string;
   X_OAUTH_CLIENT_SECRET?: string;
-  REDDIT_OAUTH_CLIENT_ID?: string;
-  REDDIT_OAUTH_CLIENT_SECRET?: string;
+  YOUTUBE_OAUTH_CLIENT_ID?: string;
+  YOUTUBE_OAUTH_CLIENT_SECRET?: string;
+  YOUTUBE_API_KEY?: string;
   META_APP_ID?: string;
   META_APP_SECRET?: string;
   TIKTOK_CLIENT_KEY?: string;

@@ -1,6 +1,6 @@
 import type { Env } from "./index";
 
-type Provider = "instagram" | "facebook" | "tiktok" | "x" | "reddit";
+type Provider = "instagram" | "facebook" | "tiktok" | "x" | "youtube";
 type Config = { authorize: string; token: string; clientId?: string; clientSecret?: string; scope: string; pkce: boolean };
 const enc = new TextEncoder();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -12,7 +12,7 @@ const hash = async (v: string) => b64(new Uint8Array(await crypto.subtle.digest(
 function providerConfig(p: Provider, env: Env): Config | null {
   const configs: Record<Provider, Config> = {
     x: { authorize: "https://x.com/i/oauth2/authorize", token: "https://api.x.com/2/oauth2/token", clientId: env.X_OAUTH_CLIENT_ID, clientSecret: env.X_OAUTH_CLIENT_SECRET, scope: "tweet.read users.read offline.access", pkce: true },
-    reddit: { authorize: "https://www.reddit.com/api/v1/authorize", token: "https://www.reddit.com/api/v1/access_token", clientId: env.REDDIT_OAUTH_CLIENT_ID, clientSecret: env.REDDIT_OAUTH_CLIENT_SECRET, scope: "identity read", pkce: false },
+    youtube: { authorize: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", clientId: env.YOUTUBE_OAUTH_CLIENT_ID, clientSecret: env.YOUTUBE_OAUTH_CLIENT_SECRET, scope: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.profile", pkce: true },
     instagram: { authorize: "https://www.facebook.com/v22.0/dialog/oauth", token: "https://graph.facebook.com/v22.0/oauth/access_token", clientId: env.META_APP_ID, clientSecret: env.META_APP_SECRET, scope: "instagram_basic,instagram_manage_insights,pages_show_list,pages_read_engagement", pkce: false },
     facebook: { authorize: "https://www.facebook.com/v22.0/dialog/oauth", token: "https://graph.facebook.com/v22.0/oauth/access_token", clientId: env.META_APP_ID, clientSecret: env.META_APP_SECRET, scope: "pages_show_list,pages_read_engagement,pages_read_user_content", pkce: false },
     tiktok: { authorize: "https://www.tiktok.com/v2/auth/authorize/", token: "https://open.tiktokapis.com/v2/oauth/token/", clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, scope: "user.info.basic,video.list", pkce: false }
@@ -72,7 +72,7 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     if (!origin || (!allowed.includes(origin) && !isStagingPagesOrigin)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
     const input = await req.json().catch(() => null) as { provider?: string } | null;
     const provider = input?.provider as Provider;
-    if (!["instagram", "facebook", "tiktok", "x", "reddit"].includes(provider)) return fail("INVALID_PROVIDER", "Unknown provider.");
+    if (!["instagram", "facebook", "tiktok", "x", "youtube"].includes(provider)) return fail("INVALID_PROVIDER", "Unknown provider.");
     const config = providerConfig(provider, env);
     if (!config) return fail("PROVIDER_NOT_CONFIGURED", "Add this provider's OAuth client ID and secret as encrypted Worker secrets.", 503);
 
@@ -89,7 +89,7 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     target.searchParams.set("state", state);
     if (provider === "tiktok") target.searchParams.set("client_key", config.clientId!);
     else target.searchParams.set("client_id", config.clientId!);
-    if (provider === "reddit") target.searchParams.set("duration", "permanent");
+    if (provider === "youtube") target.searchParams.set("access_type", "offline");
     if (config.pkce) { target.searchParams.set("code_challenge", challenge); target.searchParams.set("code_challenge_method", "S256"); }
     return json({ ok: true, authorization_url: target.toString() });
   }
@@ -115,9 +115,9 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
     } else {
       const body = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: record.redirect_uri });
       const headers = new Headers({ "content-type": "application/x-www-form-urlencoded", accept: "application/json" });
-      if (record.provider === "reddit" || record.provider === "x") headers.set("authorization", "Basic " + btoa(config.clientId + ":" + config.clientSecret));
+      if (record.provider === "x") headers.set("authorization", "Basic " + btoa(config.clientId + ":" + config.clientSecret));
       if (record.provider === "x") body.set("code_verifier", record.code_verifier ?? "");
-      if (record.provider === "reddit") headers.set("user-agent", "TiazenTalk/1.0 OAuth account connection");
+      if (record.provider === "youtube") { body.set("client_id", config.clientId!); body.set("client_secret", config.clientSecret!); body.set("code_verifier", record.code_verifier ?? ""); }
       if (record.provider === "tiktok") { body.set("client_key", config.clientId!); body.set("client_secret", config.clientSecret!); }
       response = await fetch(config.token, { method: "POST", headers, body, signal: AbortSignal.timeout(15000) });
     }
@@ -129,8 +129,16 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
 
     const encryptedAccess = await seal(env, access);
     const encryptedRefresh = typeof payload.refresh_token === "string" ? await seal(env, payload.refresh_token) : null;
-    const providerId = String(payload.user_id ?? payload.open_id ?? "");
-    const label = String(payload.display_name ?? payload.name ?? (record.provider + " account")).slice(0, 100);
+    let providerId = String(payload.user_id ?? payload.open_id ?? "");
+    let label = String(payload.display_name ?? payload.name ?? (record.provider + " account")).slice(0, 100);
+    if (record.provider === "youtube") {
+      const identity = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { Authorization: "Bearer " + access }, signal: AbortSignal.timeout(12000) });
+      if (!identity.ok) return adminReturn(env, req, "identity_lookup_failed", record.return_origin);
+      const identityData = await identity.json() as { items?: Array<{ id?: string; snippet?: { title?: string } }> };
+      const channel = identityData.items?.[0];
+      if (!channel?.id) return adminReturn(env, req, "youtube_channel_not_found", record.return_origin);
+      providerId = channel.id; label = String(channel.snippet?.title ?? "YouTube channel").slice(0, 100);
+    }
     const expires = Number(payload.expires_in ?? 0);
     await env.DB.prepare("INSERT INTO discovery_provider_accounts(id,owner_user_id,provider,provider_user_id,account_label,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status) VALUES(?,?,?,?,?,?,?,?,?,'connected') ON CONFLICT(owner_user_id,provider,provider_user_id) DO UPDATE SET account_label=excluded.account_label,access_token_ciphertext=excluded.access_token_ciphertext,refresh_token_ciphertext=excluded.refresh_token_ciphertext,token_expires_at=excluded.token_expires_at,scopes=excluded.scopes,status='connected',updated_at=datetime('now')")
       .bind(crypto.randomUUID(), record.owner_user_id, record.provider, providerId || null, label, encryptedAccess, encryptedRefresh, expires ? new Date(Date.now() + expires * 1000).toISOString() : null, String(payload.scope ?? config.scope)).run();

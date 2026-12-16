@@ -384,7 +384,7 @@ function ConnectedAccountsPanel(){
  useEffect(()=>{void load();const params=new URLSearchParams(window.location.search);if(params.has("connection")){setMessage("Connection result: "+params.get("connection"));window.history.replaceState({},"",window.location.pathname);}},[]);
  const connect=async(provider:string)=>{setError("");try{const d=await request("/v1/admin/discovery/accounts/connect",{provider});if(typeof d.authorization_url!=="string")throw new Error("The provider did not return an authorization URL.");window.location.assign(d.authorization_url);}catch(e){setError(e instanceof Error?e.message:"Could not start account authorization.");}};
  const disconnect=async(id:string)=>{if(!window.confirm("Disconnect this platform account?"))return;try{await request("/v1/admin/discovery/accounts/disconnect",{id});setMessage("Account disconnected. Also revoke TiazenTalk from the platform's connected-app settings.");await load();}catch(e){setError(e instanceof Error?e.message:"Could not disconnect account.");}};
- const providers=[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]];
+ const providers=[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["youtube","YouTube"]];
  return <section className="admin-storage-panel">
   <div className="admin-panel-heading"><div><span className="eyebrow">AUTHORIZED SOURCES</span><h2>Connected accounts</h2><p>Authorize accounts using the platform's own consent screen. Passwords and browser cookies are never collected.</p></div></div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12}}>
@@ -399,7 +399,7 @@ function ConnectedAccountsPanel(){
 }
 
 function DiscoveryAdminPage(){
- const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","reddit"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[scanner,setScanner]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [query,setQuery]=useState(""),[category,setCategory]=useState("All categories"),[platforms,setPlatforms]=useState(["instagram","facebook","tiktok","x","youtube"]),[results,setResults]=useState<Record<string,unknown>[]>([]),[status,setStatus]=useState<Record<string,string>>({}),[scanner,setScanner]=useState<Record<string,string>>({}),[notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [queue,setQueue]=useState<Record<string,unknown>[]>([]),[queueStatus,setQueueStatus]=useState("manual_review"),[queueBusy,setQueueBusy]=useState(false),[rights,setRights]=useState<Record<string,{basis:string;evidence:string}>>({});
  const categories=["All categories","Technology","Gaming","Entertainment","Memes","Sports","News","Music","Fashion","Food","Travel","Education","Lifestyle","Science","Business","Art"];
  useEffect(()=>{request("/v1/admin/discovery/status").then(d=>{setStatus(Object.fromEntries((d.platforms||[]).map((p:Record<string,string>)=>[p.id,p.status])));setScanner(d.scanner||{});}).catch(e=>setError(e instanceof Error?e.message:"Could not load provider status."));void loadQueue();},[]);
@@ -413,7 +413,7 @@ function DiscoveryAdminPage(){
   <form onSubmit={search} className="admin-discovery-form">
    <label>Search keywords or hashtags<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="e.g. technology, #gaming, football" minLength={2} required/></label>
    <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(x=><option key={x}>{x}</option>)}</select></label>
-   <div className="admin-discovery-platforms"><b>Platforms</b><div>{[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["reddit","Reddit"]].map(([id,name])=><label key={id}><input type="checkbox" checked={platforms.includes(id)} onChange={()=>toggle(id)}/>{name}<small>{status[id]||"checking"}</small></label>)}</div></div>
+   <div className="admin-discovery-platforms"><b>Platforms</b><div>{[["instagram","Instagram"],["facebook","Facebook"],["tiktok","TikTok"],["x","X"],["youtube","YouTube"]].map(([id,name])=><label key={id}><input type="checkbox" checked={platforms.includes(id)} onChange={()=>toggle(id)}/>{name}<small>{status[id]||"checking"}</small></label>)}</div></div>
    <button className="primary-button" disabled={busy||query.trim().length<2||!platforms.length}>{busy?"Searching…":"Discover content →"}</button>
   </form>
   <p className="admin-security-note">Scheduled scanner: every minute, one of 16 categories rotates. Last run: {scanner.last_run_at||"waiting for first cron tick"}.{scanner.last_error?" Last error: "+scanner.last_error:""} Credentials marked as set are not verified until a real API request succeeds.</p>
