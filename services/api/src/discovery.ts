@@ -94,6 +94,46 @@ async function redditSearch(query:string,limit:number,env:Env):Promise<Item[]> {
     return [{platform:"reddit",id:String(p.id??permalink),text:String(p.title??"")+(p.selftext?"\n"+String(p.selftext).slice(0,500):""),url:"https://www.reddit.com"+permalink,author:String(p.author??"unknown"),created_at:new Date(Number(p.created_utc??0)*1000).toISOString(),media_type:(hint==="image"?"image":p.is_video?"video":"text") as Item["media_type"],attribution_required:true as const}];
   });
 }
+
+function decodeTokenPart(value:string):Uint8Array {
+  const padded=value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4);
+  return Uint8Array.from(atob(padded),ch=>ch.charCodeAt(0));
+}
+async function decryptDiscoveryToken(env:Env,value:string):Promise<string> {
+  if(!env.DISCOVERY_TOKEN_ENCRYPTION_KEY)throw new Error("Discovery token encryption key is missing.");
+  const raw=Uint8Array.from(atob(env.DISCOVERY_TOKEN_ENCRYPTION_KEY),ch=>ch.charCodeAt(0));
+  if(raw.length!==32)throw new Error("Discovery token encryption key is invalid.");
+  const key=await crypto.subtle.importKey("raw",raw as BufferSource,{name:"AES-GCM"},false,["decrypt"]);
+  const parts=value.split(".");
+  if(parts.length!==3||parts[0]!=="v1")throw new Error("Unsupported saved X token format.");
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:decodeTokenPart(parts[1])},key,decodeTokenPart(parts[2]));
+  return new TextDecoder().decode(plain);
+}
+async function connectedXToken(env:Env):Promise<string> {
+  if(!env.ADMIN_EMAIL)throw new Error("Admin account is not configured.");
+  const row=await env.DB.prepare("SELECT a.id,a.access_token_ciphertext,a.refresh_token_ciphertext,a.token_expires_at FROM discovery_provider_accounts a JOIN users u ON u.id=a.owner_user_id WHERE lower(u.email)=lower(?) AND a.provider='x' AND a.status='connected' ORDER BY a.updated_at DESC LIMIT 1")
+    .bind(env.ADMIN_EMAIL.trim()).first<{id:string;access_token_ciphertext:string;refresh_token_ciphertext:string|null;token_expires_at:string|null}>();
+  if(!row)throw new Error("X account is not connected. Connect it in Admin → Discovery → Accounts.");
+  const expiry=row.token_expires_at?Date.parse(row.token_expires_at):0;
+  if(!expiry||expiry>Date.now()+300000)return decryptDiscoveryToken(env,row.access_token_ciphertext);
+  if(!row.refresh_token_ciphertext)throw new Error("X connection expired. Reconnect X in Admin → Discovery → Accounts.");
+  if(!env.X_OAUTH_CLIENT_ID||!env.X_OAUTH_CLIENT_SECRET)throw new Error("X OAuth client credentials are missing from the Worker.");
+  const refresh=await decryptDiscoveryToken(env,row.refresh_token_ciphertext);
+  const response=await fetch("https://api.x.com/2/oauth2/token",{method:"POST",headers:{authorization:"Basic "+btoa(env.X_OAUTH_CLIENT_ID+":"+env.X_OAUTH_CLIENT_SECRET),"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refresh}),signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error("X token refresh failed (HTTP "+response.status+"). Reconnect X if access was revoked.");
+  const data=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;scope?:string};
+  if(!data.access_token)throw new Error("X did not return a refreshed access token.");
+  const keyBytes=Uint8Array.from(atob(env.DISCOVERY_TOKEN_ENCRYPTION_KEY),ch=>ch.charCodeAt(0));
+  const key=await crypto.subtle.importKey("raw",keyBytes as BufferSource,{name:"AES-GCM"},false,["encrypt"]);
+  const encrypt=async(value:string)=>{const iv=new Uint8Array(12);crypto.getRandomValues(iv);const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(value));return "v1."+b64url(iv)+"."+b64url(new Uint8Array(cipher));};
+  const b64url=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+  const accessCipher=await encrypt(data.access_token);
+  const refreshCipher=data.refresh_token?await encrypt(data.refresh_token):row.refresh_token_ciphertext;
+  const expires=data.expires_in?new Date(Date.now()+data.expires_in*1000).toISOString():null;
+  await env.DB.prepare("UPDATE discovery_provider_accounts SET access_token_ciphertext=?,refresh_token_ciphertext=?,token_expires_at=?,scopes=COALESCE(?,scopes),status='connected',updated_at=datetime('now') WHERE id=?").bind(accessCipher,refreshCipher,expires,data.scope??null,row.id).run();
+  return data.access_token;
+}
+
 async function xSearch(query:string,limit:number,token:string):Promise<Item[]> {
   const url=new URL("https://api.x.com/2/tweets/search/recent");
   url.searchParams.set("query",query);url.searchParams.set("max_results",String(Math.max(10,limit)));
@@ -119,7 +159,7 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
     {id:"instagram",name:"Instagram",status:env.INSTAGRAM_ACCESS_TOKEN&&env.INSTAGRAM_USER_ID?"configured":"credentials_required",mode:"Authorized Instagram professional-account and hashtag access"},
     {id:"facebook",name:"Facebook",status:env.FACEBOOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized public Page content; not unrestricted global search"},
     {id:"tiktok",name:"TikTok",status:env.TIKTOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized API scope; public discovery depends on approved API access"},
-    {id:"x",name:"X",status:env.X_BEARER_TOKEN?"credentials_set_unverified":"credentials_required",mode:"Recent public-post search API"},
+    {id:"x",name:"X",status:"oauth_account",mode:"Connected X OAuth account; recent public-post search"},
     {id:"reddit",name:"Reddit",status:env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET?"credentials_set_unverified":"credentials_required",mode:"OAuth app-only public search; subject to Reddit API approval, rate limits and terms"}
   ]});
   }
@@ -157,8 +197,7 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
     try{
       let items:Item[]=[];
       if(platform==="reddit")items=await redditSearch(query,limit,env);
-      else if(platform==="x"&&env.X_BEARER_TOKEN)items=await xSearch(query,limit,env.X_BEARER_TOKEN);
-      else if(platform==="x")providers.x="credentials_required";
+      else if(platform==="x")items=await xSearch(query,limit,await connectedXToken(env));
       else providers[platform]=platform==="instagram"?"requires authorized Instagram professional-account API access":platform==="facebook"?"requires authorized Page access; unrestricted public search is unavailable":"requires approved TikTok API access for discovery";
       results.push(...items);if(items.length)providers[platform]="connected";
     }catch(e){providers[platform]=e instanceof Error?e.message:"provider_error";}
@@ -192,16 +231,14 @@ export async function runScheduledDiscovery(env:Env):Promise<void> {
       await env.DB.prepare("UPDATE discovery_scan_sources SET last_error=? WHERE id=?").bind(providers.reddit.slice(0,300),source.id).run();
     }
   } else providers.reddit="credentials_required";
-  if(env.X_BEARER_TOKEN) {
-    try {
-      const items=await xSearch(source.query,10,env.X_BEARER_TOKEN);
+  try {
+      const items=await xSearch(source.query,10,await connectedXToken(env));
       const saved=await persistItems(env,items);
       fetched+=items.length;added+=saved.added;duplicates+=saved.duplicates;manual+=saved.manual;analyzed+=saved.analyzed;
       providers.x="ok";
     } catch(error) {
       providers.x=error instanceof Error?error.message:"provider_error";
     }
-  } else providers.x="credentials_required";
   const lastError=Object.entries(providers).filter(([,value])=>value!=="ok"&&value!=="credentials_required").map(([key,value])=>key+": "+value).join("; ");
   const result={category:source.category,fetched,added,duplicates,manual,analyzed,providers};
   await env.DB.prepare("UPDATE discovery_scan_sources SET last_run_at=datetime('now'),last_error=? WHERE id=?")
