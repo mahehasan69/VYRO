@@ -97,13 +97,14 @@ async function redditSearch(query:string,limit:number,env:Env):Promise<Item[]> {
 
 function decodeTokenPart(value:string):Uint8Array {
   const padded=value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4);
-  return Uint8Array.from(atob(padded),ch=>ch.charCodeAt(0));
+  return Uint8Array.from(atob(padded),ch=>ch.charCodeAt(0)).buffer as ArrayBuffer;
 }
 async function decryptDiscoveryToken(env:Env,value:string):Promise<string> {
   if(!env.DISCOVERY_TOKEN_ENCRYPTION_KEY)throw new Error("Discovery token encryption key is missing.");
-  const raw=Uint8Array.from(atob(env.DISCOVERY_TOKEN_ENCRYPTION_KEY),ch=>ch.charCodeAt(0));
+  const keyText=env.DISCOVERY_TOKEN_ENCRYPTION_KEY;
+  const raw=Uint8Array.from(atob(keyText),ch=>ch.charCodeAt(0));
   if(raw.length!==32)throw new Error("Discovery token encryption key is invalid.");
-  const key=await crypto.subtle.importKey("raw",raw as BufferSource,{name:"AES-GCM"},false,["decrypt"]);
+  const key=await crypto.subtle.importKey("raw",raw.buffer as ArrayBuffer,{name:"AES-GCM"},false,["decrypt"]);
   const parts=value.split(".");
   if(parts.length!==3||parts[0]!=="v1")throw new Error("Unsupported saved X token format.");
   const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:decodeTokenPart(parts[1])},key,decodeTokenPart(parts[2]));
@@ -123,8 +124,9 @@ async function connectedXToken(env:Env):Promise<string> {
   if(!response.ok)throw new Error("X token refresh failed (HTTP "+response.status+"). Reconnect X if access was revoked.");
   const data=await response.json() as {access_token?:string;refresh_token?:string;expires_in?:number;scope?:string};
   if(!data.access_token)throw new Error("X did not return a refreshed access token.");
-  const keyBytes=Uint8Array.from(atob(env.DISCOVERY_TOKEN_ENCRYPTION_KEY),ch=>ch.charCodeAt(0));
-  const key=await crypto.subtle.importKey("raw",keyBytes as BufferSource,{name:"AES-GCM"},false,["encrypt"]);
+  const encryptionKeyText=env.DISCOVERY_TOKEN_ENCRYPTION_KEY;
+  const keyBytes=Uint8Array.from(atob(encryptionKeyText),ch=>ch.charCodeAt(0));
+  const key=await crypto.subtle.importKey("raw",keyBytes.buffer as ArrayBuffer,{name:"AES-GCM"},false,["encrypt"]);
   const encrypt=async(value:string)=>{const iv=new Uint8Array(12);crypto.getRandomValues(iv);const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(value));return "v1."+b64url(iv)+"."+b64url(new Uint8Array(cipher));};
   const b64url=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
   const accessCipher=await encrypt(data.access_token);
