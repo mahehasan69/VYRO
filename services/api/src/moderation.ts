@@ -115,7 +115,7 @@ export async function handleModeration(request: Request, env: Env, url: URL): Pr
     const raw = await request.json().catch(() => ({})) as Record<string, unknown>;
     const action = text(raw.action, 32);
     const reason = text(raw.reason, 1000);
-    if (!reason || !["dismiss","warning","remove_content","temporary_suspension","permanent_suspension","termination"].includes(action)) {
+    if (!reason || !["dismiss","warning","remove_content","temporary_suspension","permanent_suspension"].includes(action)) {
       return fail("INVALID_INPUT", "Choose a valid action and provide a clear policy-based reason.", 400);
     }
     const item = await env.DB.prepare(`SELECT c.id,c.report_id,c.post_id,c.reported_user_id,c.status,
