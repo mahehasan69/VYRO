@@ -10,18 +10,83 @@ on:
       - "apps/web/**"
       - ".github/workflows/web-checks.yml"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: web-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package.json
-      - run: npm install
-      - run: npm run build
+
+      # The web app currently has no committed package-lock.json.
+      # Keep full install/build output as an artifact for actionable diagnosis.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "Node: $(node --version)"
+            echo "npm: $(npm --version)"
+            echo "Registry: $(npm config get registry)"
+            npm install --no-audit --no-fund
+          } 2>&1 | tee ci-install.log
+
+      - name: Build and type-check
+        shell: bash
+        run: set -o pipefail; npm run build 2>&1 | tee ci-build.log
+
+      - name: Verify staging API and calling service
+        shell: bash
+        env:
+          VYRO_API_URL: https://vyro-api-staging.mahehassan69.workers.dev
+          TIAZENTALK_CALLS_URL: https://tiazentalk-calls.mahehassan69.workers.dev
+        run: |
+          set -o pipefail
+          node --input-type=module <<'NODE' 2>&1 | tee ci-smoke.log
+          const checks = [
+            { name: "Staging API health", url: `${process.env.VYRO_API_URL}/v1/health`, verify: (body) => body.ok === true && body.service === "vyro-api" },
+            { name: "Staging API database readiness", url: `${process.env.VYRO_API_URL}/v1/ready`, verify: (body) => body.ok === true && body.database === "connected" },
+            { name: "TiazenTalk calling health", url: `${process.env.TIAZENTALK_CALLS_URL}/health`, verify: (body) => body.ok === true && body.service === "tiazentalk-calls" }
+          ];
+          let failed = false;
+          for (const check of checks) {
+            try {
+              const response = await fetch(check.url, { signal: AbortSignal.timeout(10000) });
+              const body = await response.json();
+              const passed = response.ok && check.verify(body);
+              console.log(`${passed ? "PASS" : "FAIL"} ${check.name}: HTTP ${response.status} ${JSON.stringify(body)}`);
+              if (!passed) failed = true;
+            } catch (error) {
+              console.error(`FAIL ${check.name}: ${error.message}`);
+              failed = true;
+            }
+          }
+          if (failed) process.exit(1);
+          NODE
+
+      - name: Upload CI diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiazentalk-web-ci-logs
+          path: |
+            apps/web/ci-install.log
+            apps/web/ci-build.log
+            apps/web/ci-smoke.log
+          if-no-files-found: warn
+          retention-days: 7
