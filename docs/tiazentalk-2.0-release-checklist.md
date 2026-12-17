@@ -104,6 +104,19 @@ npm test
 
 The GitHub Actions workflows additionally validate D1 migrations on a clean SQLite database and build the Android/calling projects.
 
+## Cloudflare staging environment guard
+
+- The Pages project `vyro-staging` is attached to the live custom domain `tiazentalk.cv`.
+- Its configured production branch is `upgrade/complete-platform-3-7-2026-12-09`. Do not use that branch value for a staging Pages deployment.
+- Staging Pages deployments must use the preview branch `tiazentalk-staging-preview`, producing the preview alias `https://tiazentalk-staging-preview.vyro-staging.pages.dev`.
+- The staging web build must set `VITE_TiazenTalk_API_URL=https://vyro-api-staging.mahehassan69.workers.dev` and `VITE_TIAZENTALK_CALLS_URL=https://tiazentalk-calls.mahehassan69.workers.dev`.
+- The staging API CORS allowlist must explicitly include the preview alias. Verify the API health response includes the exact preview origin and credentials headers.
+- Before any staging deployment, verify that the new Pages deployment reports `environment=preview` and does not claim the `tiazentalk.cv` alias. Verify the canonical production deployment still points to the last approved release.
+
+## Shared Calls Worker limitation
+
+The current `tiazentalk-calls` Worker is configured with `APP_ENV=staging` and the `vyro-staging-db` D1 database, while the web client uses that Worker URL as its default. It is therefore shared by the live custom-domain application and the staging preview. Do not treat it as an isolated production Calls service or make Calls Worker code changes under a staging-only release until a separate staging Worker, Durable Object namespace, and matching secret are provisioned and the production Calls endpoint is independently verified.
+
 ## Go / no-go decision
 
 A release is **NO-GO** if any of these are true:
