@@ -372,3 +372,33 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:700px){.tt-welcome{padding-inline:19px}.tt-welcome-header{height:72px}.tt-welcome-header nav{gap:13px;font-size:12px}.tt-welcome-nav-cta{padding:10px 12px}.tt-welcome-brand .brand{font-size:16px}.tt-welcome-hero{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:57px 0 45px}.tt-welcome-hero h1{font-size:clamp(48px,12vw,68px);letter-spacing:-3px;margin:23px 0 16px}.tt-welcome-copy>p{font-size:14px}.tt-welcome-note{margin-top:31px}.tt-network-art{width:100%;height:340px;margin-top:5px}.tt-network-core{width:94px;height:94px;border-radius:29px}.tt-network-core span{font-size:38px}.tt-network-person{font-size:9px;padding:6px 10px 6px 6px}.tt-network-person span{width:28px;height:28px}.tt-person-a{left:0;top:10%}.tt-person-b{right:0;top:19%}.tt-person-c{left:0;bottom:12%}.tt-person-d{right:0;bottom:8%}.tt-welcome-proof{margin-bottom:78px;gap:10px;flex-wrap:wrap;justify-content:flex-start;font-size:10px}.tt-welcome-proof>span{width:100%}.tt-welcome-proof>i{margin-inline:2px}.tt-welcome-showcase{padding-bottom:80px}.tt-welcome-section-heading h2,.tt-welcome-manifesto h2,.tt-welcome-final h2{font-size:clamp(42px,10vw,58px);letter-spacing:-2.6px}.tt-welcome-feature-grid{grid-template-columns:1fr;gap:11px}.tt-feature-card{min-height:0;display:grid;grid-template-columns:112px 1fr;gap:14px;padding:12px;align-items:center}.tt-feature-visual{height:112px;margin:0}.tt-feature-card h3{font-size:19px}.tt-feature-card p{font-size:11px;padding-right:13px}.tt-feature-arrow{right:13px;bottom:13px}.tt-welcome-manifesto{margin-bottom:80px;padding:39px 23px}.tt-manifesto-mark{right:7%;top:18%;font-size:95px}.tt-welcome-final{min-height:0;margin-bottom:45px;padding:38px 24px;position:relative}.tt-final-orbit{position:absolute;right:-95px;bottom:-80px;width:190px;height:190px;opacity:.24}.tt-welcome-final>div:first-child{position:relative;z-index:1}.tt-welcome-final p{max-width:240px}.tt-welcome-footer{padding:22px 0;flex-wrap:wrap;justify-content:space-between}.tt-welcome-footer nav{width:100%;justify-content:space-between;gap:12px;font-size:10px}}
 @media(max-width:380px){.tt-welcome{padding-inline:15px}.tt-welcome-header nav>a:first-child{display:none}.tt-welcome-hero h1{font-size:46px}.tt-welcome-actions{align-items:stretch;flex-direction:column}.tt-welcome-secondary{padding-left:3px}.tt-network-art{height:300px}.tt-welcome-footer nav{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.tt-network-person{animation:none!important}.tt-feature-card,.tt-welcome-primary{transition:none!important}}
+
+
+/* TiazenTalk 2.0 — accessibility and small-screen finishing layer */
+:where(button,a,input,textarea,select,summary,[role="button"]):focus-visible{
+  outline:2px solid var(--tt-accent);
+  outline-offset:3px;
+  box-shadow:0 0 0 4px rgba(56,214,189,.12);
+}
+:where(img,video,canvas,svg){max-width:100%}
+:where(input,textarea,select){scroll-margin-block:1rem}
+html{scroll-padding-top:1rem}
+@media(max-width:650px){
+  .network-app{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  .mobile-nav{
+    height:calc(64px + env(safe-area-inset-bottom,0px));
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  .mobile-nav button{min-width:0;min-height:44px}
+  .network-main{padding-left:max(15px,env(safe-area-inset-left,0px));padding-right:max(15px,env(safe-area-inset-right,0px))}
+  .auth-panel{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+    transition-delay:0ms!important;
+  }
+}
