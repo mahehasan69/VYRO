@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import worker, { type Env } from "../src/index";
+import { cleanupExpiredAuthAttempts } from "../src/auth";
 
 const fakeEnv = (db: D1Database): Env => ({
   DB: db,
@@ -902,5 +903,23 @@ describe("environment-scoped preview CORS", () => {
     expect(response.status).toBe(204);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe(previewOrigin);
     expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+  });
+});
+
+
+describe("authentication attempt retention", () => {
+  it("removes only auth-attempt records older than one day in bounded batches", async () => {
+    let executedSql = "";
+    const db = {
+      prepare(sql: string) {
+        executedSql = sql;
+        return { async run() { return { meta: { changes: 0 } }; } };
+      },
+    };
+    await cleanupExpiredAuthAttempts({ DB: db as unknown as D1Database, APP_ENV: "test", ALLOWED_ORIGINS: "" });
+    expect(executedSql).toContain("DELETE FROM auth_attempts");
+    expect(executedSql).toContain("created_at < datetime('now','-1 day')");
+    expect(executedSql).toContain("ORDER BY created_at");
+    expect(executedSql).toContain("LIMIT 500");
   });
 });
