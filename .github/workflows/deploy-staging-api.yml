@@ -1,14 +1,10 @@
 name: Deploy VYRO Staging API
 
+# Retained for deliberate manual API-only staging runs.
+# Automatic staging deployment is handled by deploy-full-platform-staging.yml,
+# which deploys the API and Calls Worker together.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - upgrade/complete-platform-3-7-2026-12-09
-    paths:
-      - "services/api/**"
-      - "database/**"
-      - ".github/workflows/deploy-staging-api.yml"
 
 concurrency:
   group: vyro-staging-api-deploy
