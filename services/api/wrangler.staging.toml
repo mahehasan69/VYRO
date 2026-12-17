@@ -4,9 +4,9 @@ compatibility_date = "2026-12-08"
 
 [vars]
 APP_ENV = "staging"
-ALLOWED_ORIGINS = "https://vyro-staging.pages.dev,https://vyro-404.pages.dev,https://tiazentalk.cv"
+ALLOWED_ORIGINS = "https://tiazentalk-staging-preview.vyro-staging.pages.dev,https://vyro-staging.pages.dev,https://vyro-404.pages.dev,https://tiazentalk.cv"
 RESEND_FROM = "VYRO Staging <no-reply@mail.wonderlin.online>"
-PUBLIC_APP_URL = "https://tiazentalk.cv"
+PUBLIC_APP_URL = "https://tiazentalk-staging-preview.vyro-staging.pages.dev"
 
 [[d1_databases]]
 binding = "DB"
