@@ -1,21 +1,31 @@
-# VYRO Android
+# TiazenTalk Android
 
-Native Android client built with Kotlin and Jetpack Compose, sharing the versioned V1 API with the web app.
+Native Android client built with Kotlin and Jetpack Compose, sharing the same versioned API and account system as the TiazenTalk web platform.
 
 ## Current implementation
 
-- Native dark/mint VYRO shell.
+- Native dark interface with mint accents.
 - Email/password sign-in against the shared API.
-- Persistent app-private session-cookie handling through OkHttp.
-- Session restore through the auth/me endpoint.
-- Organic For You feed loading and refresh.
-- Sign-out and local cookie clearing.
+- App-private persistent session-cookie handling.
+- Session restore through the authentication endpoint.
+- For You feed loading and refresh.
+- Creator discovery and follow actions.
+- Communities and join requests.
+- Direct-message inbox and text messaging.
+- Notifications and read state.
+- Profile and creator analytics overview.
+- Post publishing, likes and bookmarks.
+- Sign-out and local session clearing.
 
 The Android client targets the staging API by default. Override it with a Gradle property when needed:
 
     gradle :app:assembleDebug -PVYRO_API_BASE_URL=https://your-api-origin
 
-Do not point test builds at production. Creator discovery, Shorts, messaging, communities, notifications, profile and Creator Studio will be integrated in subsequent VYRO 2.0 batches.
+Do not point test builds at production.
+
+## Next integration batches
+
+The native client still needs parity work for media upload/playback, full profile editing, comments, search, richer messaging, voice/video calls, push notifications, moderation flows, settings and the remaining web platform surfaces. These must be connected to the same backend contracts rather than simulated locally.
 
 ## Build
 
