@@ -26,7 +26,7 @@ class VyroApi(context: Context) {
             val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrElse { JSONObject() }
             if (!response.isSuccessful) {
                 val message = data.optJSONObject("error")?.optString("message")
-                    ?.takeIf { it.isNotBlank() } ?: ("VYRO request failed (" + response.code + ").")
+                    ?.takeIf { it.isNotBlank() } ?: ("TiazenTalk request failed (" + response.code + ").")
                 throw IOException(message)
             }
             return data
