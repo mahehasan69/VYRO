@@ -1,5 +1,5 @@
 {
-  "name": "@vyro/web",
+  "name": "@tiazentalk/web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.7.0",
-    "vite": "^6.4.1",
+    "vite": "^6.4.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
@@ -19,5 +19,8 @@
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "@babel/helpers": "7.29.15"
   }
 }
