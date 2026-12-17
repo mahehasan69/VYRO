@@ -35,6 +35,16 @@ async function rateLimit(req: Request, env: Env, action: string, identity: strin
   await env.DB.batch(buckets.map(bucket => env.DB.prepare("INSERT INTO auth_attempts(id,bucket) VALUES(?,?)").bind(crypto.randomUUID(),bucket)));
   return false;
 }
+export async function cleanupExpiredAuthAttempts(env: Env): Promise<void> {
+  await env.DB.prepare(`DELETE FROM auth_attempts
+    WHERE id IN (
+      SELECT id FROM auth_attempts
+      WHERE created_at < datetime('now','-1 day')
+      ORDER BY created_at
+      LIMIT 500
+    )`).run();
+}
+
 async function hashPassword(password: string, env: Env) {
   if (!env.AUTH_PEPPER) throw new Error("Missing AUTH_PEPPER");
   const salt = new Uint8Array(16); crypto.getRandomValues(salt);
