@@ -31,7 +31,7 @@ export function startCallTone(kind: CallToneKind) {
   if (!context || context.state === "closed") return;
   if (context.state === "suspended") void context.resume().catch(() => {});
   const generation = callToneGeneration;
-  const period = kind === "calling" ? 1800 : kind === "ringback" ? 6000 : 3000;
+  const period = kind === "calling" ? 1800 : kind === "ringback" ? 4200 : 2200;
   const duration = kind === "calling" ? 520 : kind === "ringback" ? 1900 : 1000;
   const playBurst = () => {
     if (generation !== callToneGeneration || context.state !== "running") return;
@@ -39,11 +39,11 @@ export function startCallTone(kind: CallToneKind) {
     for (const frequency of (kind === "calling" ? [425] : [440, 480])) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      oscillator.type = "sine";
+      oscillator.type = "triangle";
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0.0001, startAt);
-      gain.gain.exponentialRampToValueAtTime(0.075, startAt + 0.04);
-      gain.gain.setValueAtTime(0.075, startAt + duration / 1000 - 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.18, startAt + 0.04);
+      gain.gain.setValueAtTime(0.18, startAt + duration / 1000 - 0.06);
       gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration / 1000);
       oscillator.connect(gain);
       gain.connect(context.destination);
