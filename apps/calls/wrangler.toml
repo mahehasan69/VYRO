@@ -1,0 +1,21 @@
+name = "tiazentalk-calls"
+main = "src/index.ts"
+compatibility_date = "2026-12-12"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vyro-staging-db"
+database_id = "5ce3357a-e4bf-4cff-9f38-27ec3c0aef48"
+migrations_dir = "../../database/migrations"
+
+[[durable_objects.bindings]]
+name = "CALL_ROOMS"
+class_name = "CallRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CallRoom"]
+
+[vars]
+APP_ENV = "staging"
+ALLOWED_ORIGINS = "https://vyro-staging.pages.dev,https://tiazentalk.cv"

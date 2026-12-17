@@ -1,0 +1,29 @@
+name: TiazenTalk Calls Worker Check
+
+on:
+  pull_request:
+    paths:
+      - "apps/calls/**"
+      - ".github/workflows/calls-check.yml"
+  push:
+    branches:
+      - "feature/tiazentalk-calling-foundation-2026-12-12"
+    paths:
+      - "apps/calls/**"
+      - ".github/workflows/calls-check.yml"
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/calls
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/calls/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
