@@ -41,19 +41,21 @@ export function startCallTone(kind: CallToneKind) {
   const context = getCallAudioContext();
   if (!context) return;
   const generation = callToneGeneration;
-  const period = kind === "calling" ? 1800 : kind === "ringback" ? 4200 : 2200;
-  const duration = kind === "calling" ? 520 : kind === "ringback" ? 1900 : 1000;
+  // Messenger-like outgoing ringback: a clear, familiar dual-tone ring,
+  // held for 2 seconds with a 4-second pause between rings.
+  const period = kind === "ringback" ? 6000 : kind === "calling" ? 1800 : 2200;
+  const duration = kind === "ringback" ? 2000 : kind === "calling" ? 520 : 1000;
   const playBurst = () => {
     if (generation !== callToneGeneration || context.state !== "running") return;
     const startAt = context.currentTime + 0.02;
     for (const frequency of (kind === "calling" ? [425] : [440, 480])) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      oscillator.type = "triangle";
+      oscillator.type = kind === "ringback" ? "sine" : "triangle";
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0.0001, startAt);
-      gain.gain.exponentialRampToValueAtTime(0.18, startAt + 0.04);
-      gain.gain.setValueAtTime(0.18, startAt + duration / 1000 - 0.06);
+      gain.gain.exponentialRampToValueAtTime(kind === "ringback" ? 0.16 : 0.18, startAt + 0.04);
+      gain.gain.setValueAtTime(kind === "ringback" ? 0.16 : 0.18, startAt + duration / 1000 - 0.06);
       gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration / 1000);
       oscillator.connect(gain);
       gain.connect(context.destination);
