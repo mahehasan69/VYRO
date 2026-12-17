@@ -283,10 +283,10 @@ export function CallingPanel({ config, token, onClose, onError }: {
         <p className="call-stage-status">{status}</p>
       </div>
       <footer className="call-controls">
-        <button type="button" className={muted ? "is-off" : ""} onClick={toggleMute}><span>{muted ? "⌁" : "♬"}</span><small>{muted ? "Unmute" : "Mute"}</small></button>
-        {config.kind === "video" && <button type="button" className={cameraOff ? "is-off" : ""} onClick={toggleCamera}><span>▣</span><small>{cameraOff ? "Camera on" : "Camera off"}</small></button>}
-        <button type="button" className={speakerOn ? "" : "is-off"} onClick={() => setSpeakerOn(value => !value)}><span>◖</span><small>Speaker</small></button>
-        <button type="button" className="call-end-button" onClick={() => void finish()}><span>☎</span><small>End</small></button>
+        <button type="button" className={muted ? "is-off" : ""} onClick={toggleMute}><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 5.4 1.8M6 10v1a6 6 0 0 0 10.2 4.2M18 10v1a6 6 0 0 1-.5 2.4M12 17v5M8 22h8M3 3l18 18"/></svg></span><small>{muted ? "Unmute" : "Mute"}</small></button>
+        {config.kind === "video" && <button type="button" className={cameraOff ? "is-off" : ""} onClick={toggleCamera}><span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><small>{cameraOff ? "Camera on" : "Camera off"}</small></button>}
+        <button type="button" className={speakerOn ? "" : "is-off"} onClick={() => setSpeakerOn(value => !value)}><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/></svg></span><small>Speaker</small></button>
+        <button type="button" className="call-end-button" onClick={() => void finish()}><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 14c5-4 13-4 18 0l-2 3-3-1.5v-2.5a10 10 0 0 0-8 0V15.5L5 17z"/></svg></span><small>End</small></button>
       </footer>
       <p className="call-stage-footnote">Media is peer-to-peer when network conditions allow. A TURN relay may be needed on restrictive networks.</p>
     </section>
