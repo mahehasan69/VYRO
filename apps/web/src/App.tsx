@@ -654,31 +654,37 @@ function NetworkShell({user,onLogout,callToken}:{user:User;onLogout:()=>void;cal
 }
 function SimpleDataList({endpoint,title}:{endpoint:string;title:string}){const [items,setItems]=useState<Record<string,unknown>[]>([]),[collection,setCollection]=useState("All");useEffect(()=>{const url=endpoint+(endpoint.includes("bookmark")&&collection!=="All"?"?collection="+encodeURIComponent(collection):"");request(url).then(d=>setItems(d.notifications||d.posts||[])).catch(()=>setItems([]));},[endpoint,collection]);const collections=Array.from(new Set(items.map(x=>String(x.collection_name||"Saved"))));return <section className="section-page"><div className="page-intro"><span className="eyebrow">YOUR ACTIVITY</span><h2>{endpoint.includes("bookmark")?"Saved posts":"Recent activity"}</h2></div>{endpoint.includes("bookmark")&&<label className="bookmark-collection-filter">Collection<select value={collection} onChange={e=>setCollection(e.target.value)}><option>All</option>{collections.map(name=><option key={name}>{name}</option>)}</select></label>}{items.length?items.map((x,i)=><article className="post-card" key={String(x.id||i)}><b>{String(x.display_name||x.username||x.type||"TiazenTalk activity")}</b><p>{String(x.body||x.type||"")}</p><small>{String(x.created_at||x.published_at||"")}{x.collection_name?" · "+String(x.collection_name):""}</small></article>):<div className="empty-feed"><h3>{title}</h3><p>Activity will appear here as your network grows.</p></div>}</section>}
 function WelcomePage(){
- return <main className="welcome-page welcome-simple">
-  <header className="welcome-header"><a href="/" className="welcome-brand"><Brand/></a><nav><a href="/login">Log in</a><a className="welcome-join" href="/register">Create account</a></nav></header>
-  <section className="welcome-simple-hero">
-   <span className="welcome-eyebrow"><i/> YOUR SOCIAL SPACE</span>
-   <h1>Stay close to<br/><em>your people.</em></h1>
-   <p>Share moments, watch reels, and chat with the people who matter.</p>
-   <div className="welcome-simple-actions"><a className="welcome-primary" href="/register">Create account <span>↗</span></a><a className="welcome-secondary" href="/login">Log in</a></div>
-  </section>
-  <section className="welcome-simple-preview" aria-label="A preview of the TiazenTalk interface">
-   <div className="welcome-simple-window">
-    <aside className="welcome-simple-sidebar"><div className="welcome-preview-mark">t.</div><span className="selected">⌂</span><span>◉</span><span>✉</span><span>▣</span></aside>
-    <div className="welcome-simple-content">
-     <div className="welcome-simple-top"><div><small>WELCOME TO</small><b>Your feed</b></div><span className="welcome-simple-avatar">t</span></div>
-     <div className="welcome-simple-tabs"><b>For you</b><span>Following</span><span>Trending</span></div>
-     <div className="welcome-simple-compose"><span className="welcome-simple-avatar">+</span><span>What's on your mind?</span><b>＋</b></div>
-     <div className="welcome-simple-feed">
-      <div className="welcome-simple-feed-head"><span className="welcome-simple-avatar">t</span><div><b>Your next conversation starts here</b><small>A place to share with your community</small></div></div>
-      <div className="welcome-simple-art"><span>YOUR SPACE.<br/><b>YOUR VOICE.</b></span><i/></div>
-      <div className="welcome-simple-feed-actions"><span>♡ Like</span><span>◷ Comment</span><span>↗ Share</span></div>
-     </div>
-    </div>
+ return <main className="tt-welcome">
+  <header className="tt-welcome-header"><a href="/" className="tt-welcome-brand"><Brand/></a><nav><a href="/login">Log in</a><a className="tt-welcome-nav-cta" href="/register">Join TiazenTalk <span>↗</span></a></nav></header>
+  <section className="tt-welcome-hero">
+   <div className="tt-welcome-copy">
+    <span className="tt-welcome-kicker"><i/> A SOCIAL SPACE THAT FEELS LIKE YOURS</span>
+    <h1>Closer to the<br/><em>people who matter.</em></h1>
+    <p>Your people. Your moments. Your conversations. A place to share what matters and discover what moves you.</p>
+    <div className="tt-welcome-actions"><a className="tt-welcome-primary" href="/register">Create your account <span>↗</span></a><a className="tt-welcome-secondary" href="/login">I already have an account</a></div>
+    <div className="tt-welcome-note"><span className="tt-welcome-note-mark">✳</span><span>Make room for real connection.<br/><b>Come as you are.</b></span></div>
    </div>
-   <div className="welcome-simple-caption">A quick look at TiazenTalk</div>
+   <div className="tt-network-art" aria-label="Abstract illustration of people connected in a social network" role="img">
+    <div className="tt-network-orbit tt-orbit-one"/><div className="tt-network-orbit tt-orbit-two"/>
+    <svg viewBox="0 0 560 500" aria-hidden="true"><defs><linearGradient id="ttLine" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#52e2c5" stopOpacity=".05"/><stop offset=".55" stopColor="#52e2c5" stopOpacity=".8"/><stop offset="1" stopColor="#9cf4d9" stopOpacity=".15"/></linearGradient></defs><g fill="none" stroke="url(#ttLine)" strokeWidth="1.5"><path d="M278 246 118 112 68 270 190 405 278 246 430 120 493 275 366 408 278 246 118 112 430 120M68 270 278 246 493 275M190 405 366 408M118 112 68 270M430 120 493 275"/></g><g fill="#58dfc3"><circle cx="278" cy="246" r="5"/><circle cx="118" cy="112" r="4"/><circle cx="68" cy="270" r="3"/><circle cx="190" cy="405" r="4"/><circle cx="430" cy="120" r="4"/><circle cx="493" cy="275" r="3"/><circle cx="366" cy="408" r="4"/></g></svg>
+    <div className="tt-network-core"><span>t.</span><small>YOUR SPACE</small></div>
+    <div className="tt-network-person tt-person-a"><span>J</span><b>Moments</b></div><div className="tt-network-person tt-person-b"><span>M</span><b>Messages</b></div><div className="tt-network-person tt-person-c"><span>A</span><b>Community</b></div><div className="tt-network-person tt-person-d"><span>✳</span><b>Discover</b></div>
+    <div className="tt-network-spark tt-spark-a">✳</div><div className="tt-network-spark tt-spark-b">✦</div>
+   </div>
   </section>
-  <footer className="welcome-footer"><span>© TiazenTalk</span><nav><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
+  <section className="tt-welcome-proof"><span>ONE PLACE TO</span><b>Share openly</b><i/><b>Stay connected</b><i/><b>Find your people</b></section>
+  <section className="tt-welcome-showcase">
+   <div className="tt-welcome-section-heading"><span className="tt-welcome-kicker">A LITTLE OF EVERYTHING, ALL IN ONE PLACE</span><h2>Your world,<br/><em>in the same flow.</em></h2><p>Move between the things you love without losing the people you came for.</p></div>
+   <div className="tt-welcome-feature-grid">
+    <article className="tt-feature-card tt-feature-discover"><div className="tt-feature-visual"><span className="tt-feature-icon">⌕</span><div className="tt-discover-stack"><i/><i/><i/></div></div><div><small>01 / EXPLORE</small><h3>Discover</h3><p>Find fresh ideas, creators, and conversations beyond your usual circle.</p></div><span className="tt-feature-arrow">↗</span></article>
+    <article className="tt-feature-card tt-feature-messages"><div className="tt-feature-visual"><span className="tt-feature-icon">↗</span><div className="tt-message-bubbles"><i/><i/><i/></div></div><div><small>02 / CONNECT</small><h3>Messages</h3><p>Keep the good conversations going with private chats and calls.</p></div><span className="tt-feature-arrow">↗</span></article>
+    <article className="tt-feature-card tt-feature-reels"><div className="tt-feature-visual"><span className="tt-feature-icon">▶</span><div className="tt-reel-frame"><i/><b>your next favorite</b></div></div><div><small>03 / WATCH</small><h3>Reels</h3><p>Short videos, creative moments, and stories worth sharing.</p></div><span className="tt-feature-arrow">↗</span></article>
+    <article className="tt-feature-card tt-feature-profile"><div className="tt-feature-visual"><span className="tt-feature-icon">◉</span><div className="tt-profile-orbit"><i/><i/><i/></div></div><div><small>04 / EXPRESS</small><h3>Your profile</h3><p>Make it yours. Share your voice and shape how people see you.</p></div><span className="tt-feature-arrow">↗</span></article>
+   </div>
+  </section>
+  <section className="tt-welcome-manifesto"><span className="tt-welcome-kicker">MORE THAN A FEED</span><h2>Not louder.<br/><em>More meaningful.</em></h2><p>Social should bring us closer, not pull us in a hundred directions. TiazenTalk is a space to show up, share a little, and feel part of something.</p><span className="tt-manifesto-mark">✳</span></section>
+  <section className="tt-welcome-final"><div><span className="tt-welcome-kicker">YOUR PEOPLE ARE HERE</span><h2>Make this space<br/><em>your own.</em></h2><p>Start with a hello. See where the conversation takes you.</p><a className="tt-welcome-primary" href="/register">Join TiazenTalk <span>↗</span></a></div><div className="tt-final-orbit"><span>t.</span><i/><i/><i/></div></section>
+  <footer className="tt-welcome-footer"><a href="/" className="tt-welcome-brand"><Brand/></a><span>© {new Date().getFullYear()} TiazenTalk</span><nav><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/login">Log in</a></nav></footer>
  </main>;
 }
 function SharedPostPage({postId}:{postId:string}) {
