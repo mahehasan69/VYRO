@@ -130,14 +130,15 @@ export async function handleDiscovery(request:Request,env:Env,url:URL):Promise<R
   const routes=["/v1/admin/discovery/search","/v1/admin/discovery/status","/v1/admin/discovery/queue","/v1/admin/discovery/review"];
   if(!routes.includes(path))return null;
   if(!await admin(request,env))return fail("FORBIDDEN","Administrator access is required.",403);
+  if(path==="/v1/admin/discovery/search")return fail("DISCOVERY_SUSPENDED","External social-media discovery is suspended. TiazenTalk accepts content uploaded by its own users only.",410);
   if(path==="/v1/admin/discovery/status"&&request.method==="GET") {
     const scanner=await env.DB.prepare("SELECT last_run_at,last_result,last_error,x_retry_after FROM discovery_scan_state WHERE id=1").first<{last_run_at:string|null;last_result:string|null;last_error:string|null;x_retry_after:string|null}>();
-    return json({ok:true,ai:env.AI?"available":"manual_fallback",scanner:scanner??{last_run_at:null,last_result:null,last_error:null},platforms:[
-    {id:"instagram",name:"Instagram",status:env.INSTAGRAM_ACCESS_TOKEN&&env.INSTAGRAM_USER_ID?"configured":"credentials_required",mode:"Authorized Instagram professional-account and hashtag access"},
-    {id:"facebook",name:"Facebook",status:env.FACEBOOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized public Page content; not unrestricted global search"},
-    {id:"tiktok",name:"TikTok",status:env.TIKTOK_ACCESS_TOKEN?"configured":"credentials_required",mode:"Authorized API scope; public discovery depends on approved API access"},
-    {id:"x",name:"X",status:scanner?.x_retry_after && Date.parse(scanner.x_retry_after)>Date.now()?"credits_depleted":"app_bearer_configured",mode:scanner?.x_retry_after && Date.parse(scanner.x_retry_after)>Date.now()?"X API credits depleted; automatic retry paused for 24 hours":"Public recent-post search using the configured X app-only Bearer Token"},
-    {id:"reddit",name:"Reddit",status:env.REDDIT_CLIENT_ID&&env.REDDIT_CLIENT_SECRET?"credentials_set_unverified":"credentials_required",mode:"OAuth app-only public search; subject to Reddit API approval, rate limits and terms"}
+    return json({ok:true,external_discovery:"suspended",ai:env.AI?"available":"manual_fallback",scanner:scanner??{last_run_at:null,last_result:null,last_error:null},platforms:[
+    {id:"instagram",name:"Instagram",status:"suspended",mode:"External media discovery is disabled by platform policy"},
+    {id:"facebook",name:"Facebook",status:"suspended",mode:"External media discovery is disabled by platform policy"},
+    {id:"tiktok",name:"TikTok",status:"suspended",mode:"External media discovery is disabled by platform policy"},
+    {id:"x",name:"X",status:"suspended",mode:"External media discovery is disabled by platform policy"},
+    {id:"reddit",name:"Reddit",status:"suspended",mode:"External media discovery is disabled by platform policy"}
   ]});
   }
   if(path==="/v1/admin/discovery/queue"&&request.method==="GET"){

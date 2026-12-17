@@ -4,7 +4,7 @@ import { handleModeration } from "./moderation";
 import { runModerationBatch, runReportInvestigationBatch, runAppealReviewBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
 import { handleAdmin } from "./admin";
-import { handleDiscovery, runScheduledDiscovery } from "./discovery";
+import { handleDiscovery } from "./discovery";
 import { handleDiscoveryAccounts } from "./discovery-accounts";
 
 export interface Env {
@@ -128,6 +128,6 @@ export default {
     return withSecurity(response, cors);
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runReportInvestigationBatch(env, 5), runAppealReviewBatch(env, 5), runScheduledDiscovery(env)]));
+    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runReportInvestigationBatch(env, 5), runAppealReviewBatch(env, 5)]));
   },
 };

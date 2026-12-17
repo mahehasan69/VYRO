@@ -58,6 +58,7 @@ export async function handleDiscoveryAccounts(req: Request, env: Env, url: URL):
   if (!path.startsWith("/v1/admin/discovery/accounts/")) return null;
   const user = await sessionUser(req, env);
   if (!user) return fail("FORBIDDEN", "Administrator access is required.", 403);
+  if (path.endsWith("/connect") || path.endsWith("/callback")) return fail("EXTERNAL_DISCOVERY_SUSPENDED", "External social-media account connections are paused. Existing connections can be disconnected.", 410);
 
   if (path === "/v1/admin/discovery/accounts/list" && req.method === "GET") {
     const rows = await env.DB.prepare("SELECT id,provider,provider_user_id,account_label,token_expires_at,scopes,status,connected_at,updated_at FROM discovery_provider_accounts WHERE owner_user_id=? ORDER BY provider")
