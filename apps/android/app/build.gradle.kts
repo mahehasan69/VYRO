@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-val vyroApiBaseUrl = providers.gradleProperty("VYRO_API_BASE_URL")
-    .orElse("https://vyro-api-staging.mahehassan69.workers.dev").get()
+val tiazenTalkWebUrl = providers.gradleProperty("TIAZENTALK_WEB_URL")
+    .orElse("https://tiazentalk-staging-preview.vyro-staging.pages.dev").get()
 android {
     namespace = "online.vyro.app"
     compileSdk = 35
@@ -12,9 +12,9 @@ android {
         applicationId = "online.vyro.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "2.0.0"
-        buildConfigField("String", "VYRO_API_BASE_URL", "\"$vyroApiBaseUrl\"")
+        versionCode = 2
+        versionName = "2.1.0"
+        buildConfigField("String", "TIAZENTALK_WEB_URL", "\"$tiazenTalkWebUrl\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
