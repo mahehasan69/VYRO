@@ -5,6 +5,8 @@ plugins {
 }
 val tiazenTalkWebUrl = providers.gradleProperty("TIAZENTALK_WEB_URL")
     .orElse("https://tiazentalk-staging-preview.vyro-staging.pages.dev").get()
+val vyroApiBaseUrl = providers.gradleProperty("VYRO_API_BASE_URL")
+    .orElse("https://vyro-api-staging.mahehassan69.workers.dev").get()
 android {
     namespace = "online.vyro.app"
     compileSdk = 35
@@ -15,6 +17,8 @@ android {
         versionCode = 2
         versionName = "2.1.0"
         buildConfigField("String", "TIAZENTALK_WEB_URL", "\"$tiazenTalkWebUrl\"")
+        // Retained for the legacy API client while the WebView uses the shared web app.
+        buildConfigField("String", "VYRO_API_BASE_URL", "\"$vyroApiBaseUrl\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
