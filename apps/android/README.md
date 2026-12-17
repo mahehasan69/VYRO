@@ -1,24 +1,28 @@
-# VYRO Android
+# TiazenTalk Android
 
-Native Android client built with Kotlin and Jetpack Compose, sharing the versioned V1 API with the web app.
+The Android app is a native Android shell around the **same TiazenTalk web client** used at https://tiazentalk.cv.
 
-## Current implementation
+This is intentional: the web client is the single source of truth for branding, navigation, page layouts, accessibility, social interactions, and feature behavior. The Android app must not become a visually separate or reduced social-network implementation.
 
-- Native dark/mint VYRO shell.
-- Email/password sign-in against the shared API.
-- Persistent app-private session-cookie handling through OkHttp.
-- Session restore through the auth/me endpoint.
-- Organic For You feed loading and refresh.
-- Sign-out and local cookie clearing.
+## Parity approach
 
-The Android client targets the staging API by default. Override it with a Gradle property when needed:
-
-    gradle :app:assembleDebug -PVYRO_API_BASE_URL=https://your-api-origin
-
-Do not point test builds at production. Creator discovery, Shorts, messaging, communities, notifications, profile and Creator Studio will be integrated in subsequent VYRO 2.0 batches.
+- Loads the same responsive TiazenTalk application used by the website.
+- Shares the website's routes, design tokens, typography, icons, and feature releases.
+- Keeps authentication and session cookies in the Android WebView cookie store.
+- Supports browser back navigation, file selection for uploads, media permission prompts, and downloads.
+- Restricts in-app navigation to the official site and staging preview; external links open in the system browser.
+- Uses the same backend as the selected web deployment.
 
 ## Build
 
 Requires JDK 17, Android SDK 35 and Gradle 8.9+.
 
+Debug builds use the isolated staging preview by default:
+
     gradle :app:assembleDebug
+
+To build against the production website for a release candidate:
+
+    gradle :app:assembleRelease -PTIAZENTALK_WEB_URL=https://tiazentalk.cv
+
+Do not publish a production APK until staging behavior is tested on a physical Android device.
