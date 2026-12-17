@@ -84,6 +84,48 @@ describe("VYRO API foundation", () => {
     expect(denied.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
+  it("allows the canonical TiazenTalk custom domain when explicitly configured", async () => {
+    const env = fakeEnv({} as D1Database);
+    env.ALLOWED_ORIGINS = "https://tiazentalk.cv,https://vyro-staging.pages.dev";
+    const response = await worker.fetch(
+      new Request("https://api.vyro.test/v1/health", {
+        headers: { Origin: "https://tiazentalk.cv" },
+      }),
+      env,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://tiazentalk.cv");
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+    expect(response.headers.get("Vary")).toBe("Origin");
+  });
+
+  it("answers credentialed custom-domain preflight without allowing an untrusted origin", async () => {
+    const env = fakeEnv({} as D1Database);
+    env.ALLOWED_ORIGINS = "https://tiazentalk.cv";
+    const allowed = await worker.fetch(
+      new Request("https://api.vyro.test/v1/auth/login", {
+        method: "OPTIONS",
+        headers: {
+          Origin: "https://tiazentalk.cv",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "content-type,authorization",
+        },
+      }),
+      env,
+    );
+    const denied = await worker.fetch(
+      new Request("https://api.vyro.test/v1/auth/login", {
+        method: "OPTIONS",
+        headers: { Origin: "https://not-tiazentalk.cv" },
+      }),
+      env,
+    );
+    expect(allowed.status).toBe(204);
+    expect(allowed.headers.get("Access-Control-Allow-Origin")).toBe("https://tiazentalk.cv");
+    expect(allowed.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+    expect(denied.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
   it("fails closed when email auth is not configured", async () => {
     const response = await worker.fetch(
       new Request("https://api.vyro.test/v1/auth/register", {
