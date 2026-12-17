@@ -1,0 +1,86 @@
+name: TiazenTalk Android release
+
+on:
+  push:
+    branches:
+      - upgrade/complete-platform-3-7-2026-12-09
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/tiazentalk-android-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tiazentalk-android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require release signing secrets
+        env:
+          KEYSTORE: ${{ secrets.TIAZENTALK_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.TIAZENTALK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TIAZENTALK_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TIAZENTALK_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" || { echo "::error::Add TIAZENTALK_KEYSTORE_BASE64 repository secret."; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "::error::Add TIAZENTALK_KEYSTORE_PASSWORD repository secret."; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "::error::Add TIAZENTALK_KEY_ALIAS repository secret."; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Add TIAZENTALK_KEY_PASSWORD repository secret."; exit 1; }
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TIAZENTALK_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tiazentalk-release.jks"
+          echo "TIAZENTALK_KEYSTORE_FILE=$RUNNER_TEMP/tiazentalk-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        working-directory: apps/android
+        env:
+          TIAZENTALK_KEYSTORE_PASSWORD: ${{ secrets.TIAZENTALK_KEYSTORE_PASSWORD }}
+          TIAZENTALK_KEY_ALIAS: ${{ secrets.TIAZENTALK_KEY_ALIAS }}
+          TIAZENTALK_KEY_PASSWORD: ${{ secrets.TIAZENTALK_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease -PTIAZENTALK_VERSION_CODE=$((${{ github.run_number }} + 100))
+
+      - name: Prepare release manifest
+        id: release
+        run: |
+          APK="apps/android/app/build/outputs/apk/release/app-release.apk"
+          cp "$APK" tiazentalk-android.apk
+          SHA="$(sha256sum tiazentalk-android.apk | cut -d ' ' -f 1)"
+          VERSION="$(grep -E 'versionName\s*=' apps/android/app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          TAG="tiazentalk-android-${{ github.run_number }}"
+          printf '%s  %s\n' "$SHA" "tiazentalk-android.apk" > sha256.txt
+          jq -n --argjson code "$((${{ github.run_number }} + 100))" --arg version "$VERSION" --arg sha "$SHA" --arg tag "$TAG" '{versionCode:$code,versionName:$version,sha256:$sha,apkUrl:("https://github.com/mahehasan69/VYRO/releases/download/"+$tag+"/tiazentalk-android.apk"),releaseNotes:"A new TiazenTalk Android update is available."}' > update.json
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.release.outputs.tag }}" tiazentalk-android.apk sha256.txt update.json \
+            --title "TiazenTalk Android ${{ steps.release.outputs.version }}" \
+            --notes "Signed TiazenTalk Android update. The app checks this release automatically."
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tiazentalk-release.jks"
