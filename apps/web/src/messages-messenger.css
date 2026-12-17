@@ -152,3 +152,36 @@
  .messages-page .direct-message-compose .primary-button{width:44px;min-width:44px;height:44px;min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){.messages-page *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Matching call surface and accessible, unmistakable call controls. */
+.call-overlay{padding:18px;background:rgba(5,12,17,.88);backdrop-filter:blur(22px)}
+.call-stage{width:min(760px,100%);min-height:min(720px,calc(100dvh - 36px));border:1px solid rgba(164,203,205,.14);border-radius:28px;background:radial-gradient(ellipse at 50% 18%,rgba(50,116,105,.26),transparent 52%),linear-gradient(155deg,#14212b,#091118 72%);box-shadow:0 30px 100px rgba(0,0,0,.58)}
+.call-stage-top{padding:20px 24px;border-color:rgba(255,255,255,.08);color:#a8b9c4}
+.call-live-indicator{color:#8de6ca}
+.call-stage-content{gap:26px}
+.call-voice-avatar span{width:144px;height:144px;border:1px solid rgba(141,230,202,.34);background:radial-gradient(circle at 35% 25%,#b4f4dc,#39706b 62%,#172c39);box-shadow:0 0 0 12px rgba(141,230,202,.045),0 0 0 25px rgba(141,230,202,.025),0 0 75px rgba(104,215,184,.16)}
+.call-voice-avatar b{font-size:21px}
+.call-stage-status{color:#b0c1ca}
+.call-controls{gap:15px;padding:20px 12px 14px;border-color:rgba(255,255,255,.08)}
+.call-controls button{min-width:76px;min-height:76px;align-content:center;gap:8px;border:1px solid rgba(175,203,213,.13);border-radius:22px;background:rgba(255,255,255,.055);transition:transform .16s,background .16s,border-color .16s}
+.call-controls button:hover{transform:translateY(-2px);background:rgba(255,255,255,.10)}
+.call-controls button>span{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.08);font-size:0}
+.call-controls button>span svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.call-controls button small{font-size:11px;color:#c3d0d8}
+.call-controls button.is-off{background:rgba(190,82,99,.16);border-color:rgba(230,110,126,.28)}
+.call-controls button.is-off>span{background:rgba(210,89,108,.2)}
+.call-controls .call-end-button{min-width:82px;border-color:#d94d63;background:#d94d63;color:white}
+.call-controls .call-end-button>span{background:rgba(255,255,255,.16)}
+.call-controls .call-end-button small{color:white}
+.call-stage-footnote{padding:0 20px 18px;color:#8498a5;font-size:11px;line-height:1.5}
+@media(max-width:640px){
+ .call-overlay{padding:0}
+ .call-stage{width:100%;min-height:100dvh;border:0;border-radius:0}
+ .call-stage-top{padding:calc(16px + env(safe-area-inset-top)) 17px 16px}
+ .call-stage-content{padding:20px 16px}
+ .call-voice-avatar span{width:132px;height:132px}
+ .call-controls{gap:9px;padding:17px 10px max(14px,env(safe-area-inset-bottom))}
+ .call-controls button{min-width:64px;min-height:70px;padding:9px 5px;border-radius:18px}
+ .call-controls button>span{width:38px;height:38px}
+ .call-controls .call-end-button{min-width:70px}
+}
