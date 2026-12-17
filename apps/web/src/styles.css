@@ -1603,3 +1603,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .admin-discovery-item small{color:#9298aa;font-size:10px}
 .admin-discovery-item a{white-space:nowrap;color:#b7a9ff;font-size:12px;text-decoration:none}
 @media(max-width:560px){.admin-discovery-item{display:grid}.admin-discovery-item a{justify-self:start}}
+
+/* Keep native video frames inside their own layout box on mobile browsers. */
+.protected-video-frame{position:relative;width:100%;min-width:0;background:#05060b}
+.protected-video-frame video.post-media-image{display:block;width:100%;height:auto;min-height:180px;max-height:560px;aspect-ratio:16/9;object-fit:contain;background:#05060b}
+.video-playback-error{margin:0;padding:9px 11px;color:#f0c4c8;background:#24171c;border-top:1px solid #54313b;font-size:11px;line-height:1.5}
+@media(max-width:600px){.protected-video-frame video.post-media-image{max-height:70vh;min-height:160px}}
+
+
+/* Feed post overflow actions. */
+.post-actions{position:relative}.post-more-menu{position:relative;margin-left:auto}.post-more-menu>summary{list-style:none;display:grid;place-items:center;min-width:38px;height:34px;padding:0 9px;border:1px solid #343849;border-radius:10px;background:#171a25;color:#dfe1eb;font-weight:800;letter-spacing:2px;cursor:pointer}.post-more-menu>summary::-webkit-details-marker{display:none}.post-more-menu[open]>summary{border-color:#8272bd;background:#242033}.post-more-panel{position:absolute;z-index:30;right:0;top:calc(100% + 7px);width:164px;padding:6px;border:1px solid #343849;border-radius:13px;background:#171a25;box-shadow:0 14px 36px #0009;display:grid;gap:3px}.post-more-panel button{width:100%;border:0;border-radius:8px;background:transparent;color:#e8e8ef;text-align:left;padding:10px 11px;font:inherit;font-size:13px;cursor:pointer}.post-more-panel button:hover,.post-more-panel button:focus-visible{background:#292d3c;outline:none}.post-more-panel .post-more-delete{color:#ff9b9b}
+
+/* Cloudflare production deployment trigger: main branch is the production source. */
