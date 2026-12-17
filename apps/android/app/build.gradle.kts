@@ -14,11 +14,25 @@ android {
         applicationId = "online.vyro.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
+        versionCode = providers.gradleProperty("TIAZENTALK_VERSION_CODE").orElse("2").get().toInt()
         versionName = "2.1.0"
         buildConfigField("String", "TIAZENTALK_WEB_URL", "\"$tiazenTalkWebUrl\"")
         // Retained for the legacy API client while the WebView uses the shared web app.
         buildConfigField("String", "VYRO_API_BASE_URL", "\"$vyroApiBaseUrl\"")
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("TIAZENTALK_KEYSTORE_FILE") ?: "missing-release-key.jks")
+            storePassword = System.getenv("TIAZENTALK_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("TIAZENTALK_KEY_ALIAS")
+            keyPassword = System.getenv("TIAZENTALK_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
