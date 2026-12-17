@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -72,8 +73,16 @@ class AppUpdater(private val activity: Activity) {
                     val folder = File(activity.cacheDir, "updates").apply { mkdirs() }
                     val apk = File(folder, "tiazentalk-update.apk")
                     body.byteStream().use { input -> apk.outputStream().use { output -> input.copyTo(output) } }
-                    val actual = MessageDigest.getInstance("SHA-256").digest(apk.readBytes())
-                        .joinToString("") { "%02x".format(it) }
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    FileInputStream(apk).use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            digest.update(buffer, 0, count)
+                        }
+                    }
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
                     if (actual != expectedDigest) {
                         apk.delete()
                         error("APK integrity check failed")
