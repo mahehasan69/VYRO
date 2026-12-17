@@ -64,13 +64,13 @@ class MainActivity : ComponentActivity() {
                 primary = Mint, onPrimary = Color(0xFF082018),
                 background = Ink, surface = Panel,
                 onBackground = Color(0xFFF4F7FB), onSurface = Color(0xFFF4F7FB)
-            )) { VYROApp(api) }
+            )) { TiazenTalkApp(api) }
         }
     }
 }
 
 @Composable
-private fun VYROApp(api: VyroApi) {
+private fun TiazenTalkApp(api: VyroApi) {
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var creators by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -137,7 +137,7 @@ private fun VYROApp(api: VyroApi) {
                             withContext(Dispatchers.IO) { api.login(email, password) }
                             val response = withContext(Dispatchers.IO) { api.currentUser() }
                             user = response.optJSONObject("user")
-                                ?: throw IllegalStateException("Your VYRO profile could not be loaded.")
+                                ?: throw IllegalStateException("Your TiazenTalk profile could not be loaded.")
                             refreshFeed()
                             refreshExtras()
                         } catch (error: Exception) {
@@ -292,7 +292,7 @@ private fun LoginScreen(
         modifier = Modifier.fillMaxSize().padding(horizontal = 26.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("VYRO", color = Mint, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+        Text("TiazenTalk", color = Mint, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
         Spacer(Modifier.height(18.dp))
         Text("Your world,\nin motion.", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
@@ -323,7 +323,7 @@ private fun LoginScreen(
             else Text("Continue", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(14.dp))
-        Text("Secure session · VYRO staging", color = Muted, fontSize = 11.sp)
+        Text("Secure session · TiazenTalk staging", color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -349,7 +349,7 @@ private fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("VYRO", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+                    Text("TiazenTalk", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
                     Text("YOUR NETWORK", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
                 }
                 TextButton(onClick = onLogout) { Text("Log out", color = Mint) }
@@ -485,7 +485,7 @@ private fun HomeScreen(
                             Text("YOUR PROFILE", color = Mint, fontSize = 10.sp, letterSpacing = 2.sp)
                             Text(p?.optString("display_name", user.optString("display_name", "Creator")) ?: user.optString("display_name", "Creator"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Text("@"+(p?.optString("username") ?: user.optString("username")), color = Muted)
-                            Text(p?.optString("bio").orEmpty().ifBlank { "Add a bio to introduce yourself to the VYRO community." }, color = Muted)
+                            Text(p?.optString("bio").orEmpty().ifBlank { "Add a bio to introduce yourself to the TiazenTalk community." }, color = Muted)
                             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                                 ProfileStat("Posts", p?.optInt("posts") ?: 0)
                                 ProfileStat("Followers", p?.optInt("followers") ?: 0)
@@ -542,7 +542,7 @@ private fun NativePostCard(
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
-            Text(post.optString("display_name", post.optString("username", "VYRO creator")), fontWeight = FontWeight.SemiBold)
+            Text(post.optString("display_name", post.optString("username", "TiazenTalk creator")), fontWeight = FontWeight.SemiBold)
             Text("@" + post.optString("username"), color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(12.dp))
             Text(post.optString("body"), fontSize = 15.sp, lineHeight = 22.sp)
@@ -566,7 +566,7 @@ private fun CreatorCard(creator: JSONObject, onFollow: (String) -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(creator.optString("display_name", creator.optString("username", "Creator")), fontWeight = FontWeight.SemiBold)
                 Text("@"+creator.optString("username"), color = Muted, fontSize = 11.sp)
-                Text(creator.optString("bio").ifBlank { "Sharing ideas on VYRO." }, color = Muted, fontSize = 12.sp, maxLines = 2)
+                Text(creator.optString("bio").ifBlank { "Sharing ideas on TiazenTalk." }, color = Muted, fontSize = 12.sp, maxLines = 2)
                 Text(creator.optInt("followers").toString()+" followers", color = Mint, fontSize = 11.sp)
             }
             Button(onClick = { onFollow(creator.optString("username")) }, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF082018))) {
@@ -588,7 +588,7 @@ private fun CommunityCard(community: JSONObject, onJoin: (String) -> Unit) {
     val status = community.optString("membership_status")
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(community.optString("name", "VYRO Community"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(community.optString("name", "TiazenTalk Community"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             Text(community.optString("description").ifBlank { "A community for people who share ideas." }, color = Muted, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(community.optInt("member_count").toString()+" members · "+community.optString("visibility"), color = Muted, fontSize = 10.sp)
