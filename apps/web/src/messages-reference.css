@@ -113,3 +113,17 @@
  .network-app .mobile-nav button.active{color:var(--tt-mint)}
 }
 @media(prefers-reduced-motion:reduce){.desktop-rail-conversation,.post-card,.composer{transition:none!important}}
+
+
+/* Messages list: remove visual bulk from search and keep rows focused on opening chats. */
+.messages-page>.conversation-search{
+  height:40px;
+  min-height:40px;
+  margin:8px 16px 10px;
+  padding:0 13px;
+  border-radius:13px;
+}
+.messages-page>.conversation-search svg{width:17px;height:17px;flex:none}
+.messages-page>.conversation-search input{font-size:13px;line-height:1.2}
+.messages-page .conversation-inbox-row{gap:0;padding:2px 5px}
+.messages-page .conversation-inbox-item{width:100%;min-width:0}
