@@ -4,7 +4,7 @@ compatibility_date = "2026-12-08"
 
 [vars]
 APP_ENV = "production"
-ALLOWED_ORIGINS = "https://mahehasan69.github.io,https://vyro-404.pages.dev"
+ALLOWED_ORIGINS = "https://tiazentalk.cv,https://mahehasan69.github.io,https://vyro-404.pages.dev"
 
 [[d1_databases]]
 binding = "DB"
