@@ -136,7 +136,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
   if (path === "/v1/auth/call-token" && method === "POST") {
     const origin = req.headers.get("Origin") ?? "";
     const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map(v => v.trim()).filter(Boolean);
-    const isStagingPagesOrigin = /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin);
+    const isStagingPagesOrigin = env.APP_ENV === "staging" && /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin);
     if (!origin || (!allowed.includes(origin) && !isStagingPagesOrigin)) return error("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
     if (!env.CALLS_AUTH_SECRET || env.CALLS_AUTH_SECRET.length < 32) return error("CALLS_NOT_CONFIGURED", "Secure calling is not configured yet.", 503);
     const session = sessionFromRequest(req);
