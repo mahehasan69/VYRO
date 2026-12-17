@@ -19,6 +19,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.URLUtil
 import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +39,14 @@ class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPermissionRequest: PermissionRequest? = null
+    private lateinit var appUpdater: AppUpdater
+    private val updateHandler = Handler(Looper.getMainLooper())
+    private val updateCheck = object : Runnable {
+        override fun run() {
+            if (::appUpdater.isInitialized) appUpdater.checkForUpdate()
+            updateHandler.postDelayed(this, 6 * 60 * 60 * 1000L)
+        }
+    }
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileCallback ?: return@registerForActivityResult
@@ -198,6 +208,9 @@ class MainActivity : ComponentActivity() {
 
         webView = view
         setContentView(view)
+        appUpdater = AppUpdater(this)
+        appUpdater.checkForUpdate()
+        updateHandler.postDelayed(updateCheck, 6 * 60 * 60 * 1000L)
         if (savedInstanceState == null || !view.restoreState(savedInstanceState).let { it != null }) {
             view.loadUrl(BuildConfig.TIAZENTALK_WEB_URL)
         }
@@ -233,12 +246,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::appUpdater.isInitialized) appUpdater.installPendingUpdateIfReady()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         webView?.saveState(outState)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
+        updateHandler.removeCallbacks(updateCheck)
         fileCallback?.onReceiveValue(null)
         fileCallback = null
         pendingPermissionRequest?.deny()
