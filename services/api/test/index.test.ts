@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import worker, { type Env } from "../src/index";
+import { cleanupExpiredAuthAttempts } from "../src/auth";
 
 const fakeEnv = (db: D1Database): Env => ({
   DB: db,
@@ -875,5 +876,23 @@ describe("temporary human-review bypass", () => {
     expect(statements.some(sql => sql.includes("INSERT INTO moderation_cases"))).toBe(false);
     expect(statements.some(sql => sql.includes("INSERT INTO moderation_analysis"))).toBe(true);
     expect(statements.some(sql => sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
+  });
+});
+
+
+describe("authentication attempt retention", () => {
+  it("removes only auth-attempt records older than one day in bounded batches", async () => {
+    let executedSql = "";
+    const db = {
+      prepare(sql: string) {
+        executedSql = sql;
+        return { async run() { return { meta: { changes: 0 } }; } };
+      },
+    };
+    await cleanupExpiredAuthAttempts({ DB: db as unknown as D1Database, APP_ENV: "test", ALLOWED_ORIGINS: "" });
+    expect(executedSql).toContain("DELETE FROM auth_attempts");
+    expect(executedSql).toContain("created_at < datetime('now','-1 day')");
+    expect(executedSql).toContain("ORDER BY created_at");
+    expect(executedSql).toContain("LIMIT 500");
   });
 });
