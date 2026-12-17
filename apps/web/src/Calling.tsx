@@ -11,12 +11,23 @@ let callAudioContext: AudioContext | null = null;
 let callToneTimer: number | null = null;
 let callToneGeneration = 0;
 
-export function unlockCallAudio() {
-  if (typeof window === "undefined") return;
+function getCallAudioContext() {
+  if (typeof window === "undefined") return null;
   try {
-    if (!callAudioContext) callAudioContext = new AudioContext();
-    if (callAudioContext.state === "suspended") void callAudioContext.resume().catch(() => {});
-  } catch { /* Audio is optional; calls must still work if the browser blocks it. */ }
+    if (!callAudioContext || callAudioContext.state === "closed") {
+      const AudioContextClass = window.AudioContext;
+      if (!AudioContextClass) return null;
+      callAudioContext = new AudioContextClass();
+    }
+    return callAudioContext;
+  } catch {
+    return null;
+  }
+}
+
+export function unlockCallAudio() {
+  const context = getCallAudioContext();
+  if (context?.state === "suspended") void context.resume().catch(() => {});
 }
 
 export function stopCallTone() {
@@ -27,9 +38,8 @@ export function stopCallTone() {
 
 export function startCallTone(kind: CallToneKind) {
   stopCallTone();
-  const context = callAudioContext;
-  if (!context || context.state === "closed") return;
-  if (context.state === "suspended") void context.resume().catch(() => {});
+  const context = getCallAudioContext();
+  if (!context) return;
   const generation = callToneGeneration;
   const period = kind === "calling" ? 1800 : kind === "ringback" ? 4200 : 2200;
   const duration = kind === "calling" ? 520 : kind === "ringback" ? 1900 : 1000;
@@ -52,14 +62,20 @@ export function startCallTone(kind: CallToneKind) {
       oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
     }
   };
-  if (context.state === "suspended") {
+  const resumeAndPlay = () => {
+    if (generation !== callToneGeneration || context.state === "closed") return;
+    if (context.state === "running") {
+      playBurst();
+      return;
+    }
     void context.resume().then(() => {
-      if (generation === callToneGeneration) playBurst();
+      if (generation === callToneGeneration && context.state === "running") playBurst();
     }).catch(() => {});
-  } else {
-    playBurst();
-  }
-  callToneTimer = window.setInterval(playBurst, period);
+  };
+  resumeAndPlay();
+  // Mobile browsers can suspend Web Audio after tab/app focus changes.
+  // Retry resume on each ring cycle instead of silently losing the ringtone.
+  callToneTimer = window.setInterval(resumeAndPlay, period);
 }
 
 async function callRequest(path: string, token: string, body?: unknown) {
