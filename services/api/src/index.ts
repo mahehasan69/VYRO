@@ -1,4 +1,4 @@
-import { handleAuth } from "./auth";
+import { cleanupExpiredAuthAttempts, handleAuth } from "./auth";
 import { handleSocial } from "./social";
 import { handleModeration } from "./moderation";
 import { runModerationBatch, runReportInvestigationBatch, runAppealReviewBatch } from "./moderation-bot";
@@ -128,6 +128,6 @@ export default {
     return withSecurity(response, cors);
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runReportInvestigationBatch(env, 5), runAppealReviewBatch(env, 5)]));
+    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runReportInvestigationBatch(env, 5), runAppealReviewBatch(env, 5), cleanupExpiredAuthAttempts(env)]));
   },
 };
