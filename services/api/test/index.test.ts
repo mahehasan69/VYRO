@@ -877,3 +877,30 @@ describe("temporary human-review bypass", () => {
     expect(statements.some(sql => sql.includes("UPDATE moderation_bot_queue SET status='done'"))).toBe(true);
   });
 });
+
+
+describe("environment-scoped preview CORS", () => {
+  const previewOrigin = "https://feature-branch.vyro-staging.pages.dev";
+
+  it("does not grant credentialed preview access to production", async () => {
+    const env = { ...fakeEnv({} as D1Database), APP_ENV: "production", ALLOWED_ORIGINS: "https://tiazentalk.cv" };
+    const response = await worker.fetch(new Request("https://api.vyro.test/v1/health", {
+      method: "OPTIONS",
+      headers: { Origin: previewOrigin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" },
+    }), env);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBeNull();
+  });
+
+  it("continues to allow preview deployments on staging", async () => {
+    const env = { ...fakeEnv({} as D1Database), APP_ENV: "staging", ALLOWED_ORIGINS: "https://tiazentalk.cv" };
+    const response = await worker.fetch(new Request("https://api.vyro.test/v1/health", {
+      method: "OPTIONS",
+      headers: { Origin: previewOrigin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" },
+    }), env);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(previewOrigin);
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+  });
+});

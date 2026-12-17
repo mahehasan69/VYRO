@@ -60,7 +60,7 @@ function corsHeaders(request: Request, env: Env): Headers {
   // HTTPS origins belonging to this staging Pages project, in addition
   // to the explicitly configured origins above.
   const isVyroPagesDeployment =
-    !!origin && /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin);
+    env.APP_ENV === "staging" && !!origin && /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin);
   if (origin && (allowed.includes(origin) || isVyroPagesDeployment)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Vary", "Origin");
