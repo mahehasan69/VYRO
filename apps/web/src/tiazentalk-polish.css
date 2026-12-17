@@ -44,6 +44,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .mini-user .avatar,.header-profile-button .avatar,.composer .avatar{background:#173c3a;color:#72ead5;border:1px solid #285d57}
 .network-main{width:100%;max-width:1480px;padding:32px clamp(22px,4.5vw,68px) 40px}
 .network-header{min-height:62px;padding-bottom:20px;border-color:var(--tt-line-soft)}
+.network-mobile-brand{display:none;align-items:center;width:max-content;max-width:190px}
+.network-mobile-brand .brand-logo{display:block;width:100%;height:auto;max-height:54px;object-fit:contain;object-position:left center}
 .network-header h1{font-size:27px;letter-spacing:-.8px;color:var(--tt-text)}
 .network-header .eyebrow{color:#7d9a9a}
 .header-actions{gap:14px}
@@ -175,7 +177,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .network-app{display:block;padding-bottom:calc(68px + env(safe-area-inset-bottom))}
   .sidebar{display:none}
   .network-main{padding:18px 15px 26px}
-  .network-header{padding-bottom:14px;gap:10px}
+  .network-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-bottom:14px;gap:10px}
+  .network-mobile-brand{display:flex;grid-column:1 / -1;width:154px;max-width:60vw;margin:0 0 2px}
+  .network-mobile-brand .brand-logo{max-height:52px}
+  .network-header>div:first-of-type{grid-column:1;grid-row:2}
+  .network-header>.header-actions{grid-column:2;grid-row:2}
   .network-header h1{font-size:22px}
   .header-actions{gap:8px}
   .welcome-banner{min-height:170px;margin:18px 0;padding:23px 20px;border-radius:13px}
