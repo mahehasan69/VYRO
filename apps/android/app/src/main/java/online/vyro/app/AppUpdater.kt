@@ -86,7 +86,9 @@ class AppUpdater(private val activity: Activity) {
                         error("APK integrity check failed")
                     }
                     pendingApk = apk
-                    activity.runOnUiThread { installPendingUpdateIfReady() }
+                    activity.runOnUiThread {
+                        if (!activity.isFinishing && !activity.isDestroyed) installPendingUpdateIfReady()
+                    }
                 }
             } catch (failure: Exception) {
                 activity.runOnUiThread {
