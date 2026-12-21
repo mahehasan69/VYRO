@@ -33,7 +33,6 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Typecheck and build
         env:
-          VITE_TiazenTalk_API_URL: https://vyro-api-staging.mahehassan69.workers.dev
           VITE_TIAZENTALK_CALLS_URL: https://tiazentalk-calls.mahehassan69.workers.dev
           VITE_VYRO_BUILD_ID: ${{ github.sha }}
         run: npm run build
