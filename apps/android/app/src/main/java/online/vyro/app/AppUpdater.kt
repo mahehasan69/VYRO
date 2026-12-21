@@ -25,9 +25,10 @@ class AppUpdater(private val activity: Activity) {
     private val manifestUrl = "https://github.com/mahehasan69/VYRO/releases/latest/download/update.json"
     private var pendingApk: File? = null
     @Volatile private var checking = false
+    @Volatile private var downloading = false
 
     fun checkForUpdate() {
-        if (checking || activity.isFinishing) return
+        if (checking || downloading || activity.isFinishing || activity.isDestroyed) return
         checking = true
         Thread {
             try {
@@ -41,18 +42,9 @@ class AppUpdater(private val activity: Activity) {
                     val apkUrl = json.optString("apkUrl")
                     val digest = json.optString("sha256").lowercase()
                     if (remoteCode <= BuildConfig.VERSION_CODE ||
-                        !apkUrl.startsWith("https://github.com/") ||
+                        !apkUrl.startsWith("https://github.com/mahehasan69/VYRO/releases/download/") ||
                         !digest.matches(Regex("[a-f0-9]{64}"))) return@use
-                    val version = json.optString("versionName", "new version")
-                    val notes = json.optString("releaseNotes", "Performance and stability improvements.")
-                    activity.runOnUiThread {
-                        if (!activity.isFinishing) AlertDialog.Builder(activity)
-                            .setTitle("TiazenTalk update available")
-                            .setMessage("Version $version is ready.\n\n$notes\n\nDownload and verify the update now?")
-                            .setNegativeButton("Later", null)
-                            .setPositiveButton("Update") { _, _ -> downloadAndVerify(apkUrl, digest) }
-                            .show()
-                    }
+                    downloadAndVerify(apkUrl, digest)
                 }
             } catch (_: Exception) {
                 // Best-effort check: network failures must not affect normal app use.
@@ -63,7 +55,13 @@ class AppUpdater(private val activity: Activity) {
     }
 
     private fun downloadAndVerify(url: String, expectedDigest: String) {
-        Toast.makeText(activity, "Downloading TiazenTalk update…", Toast.LENGTH_LONG).show()
+        if (downloading) return
+        downloading = true
+        activity.runOnUiThread {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                Toast.makeText(activity, "A TiazenTalk update was found. Downloading…", Toast.LENGTH_LONG).show()
+            }
+        }
         Thread {
             try {
                 val request = Request.Builder().url(url).build()
@@ -88,14 +86,18 @@ class AppUpdater(private val activity: Activity) {
                         error("APK integrity check failed")
                     }
                     pendingApk = apk
-                    activity.runOnUiThread { installPendingUpdateIfReady() }
+                    activity.runOnUiThread {
+                        if (!activity.isFinishing && !activity.isDestroyed) installPendingUpdateIfReady()
+                    }
                 }
             } catch (failure: Exception) {
                 activity.runOnUiThread {
-                    if (!activity.isFinishing) Toast.makeText(
+                    if (!activity.isFinishing && !activity.isDestroyed) Toast.makeText(
                         activity, "Update could not be prepared: ${failure.message}", Toast.LENGTH_LONG
                     ).show()
                 }
+            } finally {
+                downloading = false
             }
         }.start()
     }
@@ -105,10 +107,10 @@ class AppUpdater(private val activity: Activity) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(activity)
-                .setTitle("Allow app updates")
-                .setMessage("Android needs permission to install updates downloaded by TiazenTalk. Allow installs for TiazenTalk, then return to the app.")
-                .setNegativeButton("Not now", null)
-                .setPositiveButton("Continue") { _, _ ->
+                .setTitle("Allow TiazenTalk updates")
+                .setMessage("The update is downloaded and verified. Android needs permission to install apps from TiazenTalk. Allow this once, then return here to continue.")
+                .setNegativeButton("Later", null)
+                .setPositiveButton("Allow") { _, _ ->
                     activity.startActivity(Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:${activity.packageName}")
