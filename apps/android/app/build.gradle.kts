@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 val tiazenTalkWebUrl = providers.gradleProperty("TIAZENTALK_WEB_URL")
-    .orElse("https://tiazentalk-staging-preview.vyro-staging.pages.dev/login").get()
+    .orElse("https://tiazentalk.cv/login").get()
 val vyroApiBaseUrl = providers.gradleProperty("VYRO_API_BASE_URL")
     .orElse("https://vyro-api-staging.mahehassan69.workers.dev").get()
 android {
