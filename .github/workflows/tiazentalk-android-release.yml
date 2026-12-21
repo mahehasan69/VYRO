@@ -60,7 +60,7 @@ jobs:
           TIAZENTALK_KEYSTORE_PASSWORD: ${{ secrets.TIAZENTALK_KEYSTORE_PASSWORD }}
           TIAZENTALK_KEY_ALIAS: ${{ secrets.TIAZENTALK_KEY_ALIAS }}
           TIAZENTALK_KEY_PASSWORD: ${{ secrets.TIAZENTALK_KEY_PASSWORD }}
-        run: gradle :app:assembleRelease -PTIAZENTALK_VERSION_CODE=$((${{ github.run_number }} + 100))
+        run: gradle :app:assembleRelease -PTIAZENTALK_VERSION_CODE=$((${{ github.run_number }} + 100)) -PTIAZENTALK_WEB_URL=https://tiazentalk.cv/login
 
       - name: Prepare release manifest
         id: release
