@@ -1,0 +1,72 @@
+/* TiazenTalk — phone-first experience layer. Loaded last for predictable mobile layouts. */
+@media (max-width: 760px) {
+  html,body,#root{min-height:100%;width:100%} body{overscroll-behavior-x:none}
+  .network-app{display:block!important;width:100%;min-height:100svh;overflow-x:clip}
+  .network-main{width:100%;max-width:none;min-width:0;margin:0;padding:14px 14px calc(86px + env(safe-area-inset-bottom,0px))}
+  .network-header{min-height:54px;gap:10px;padding:0 0 13px;margin-bottom:16px}
+  .network-header h1{margin:3px 0 0;font-size:clamp(20px,5vw,25px);line-height:1.2}
+  .network-header .eyebrow{font-size:9px}.header-actions{gap:8px}.header-profile-button .avatar{width:38px;height:38px}
+  .composer{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;padding:13px;margin:0 0 20px;border-radius:15px}
+  .composer>.avatar{width:38px;height:38px}.composer-main{width:100%;min-width:0}
+  .composer textarea{min-height:76px;max-height:190px;padding:9px 0;font-size:16px;line-height:1.5}
+  .composer-media-tools{align-items:center}.composer-media-tools>span{flex:1 1 100%;font-size:10px;line-height:1.4}
+  .composer-bottom{justify-content:space-between;gap:8px}.composer-bottom .mini-primary{min-height:40px;padding:9px 12px}
+  .feed-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;margin:0 0 12px}
+  .feed-toolbar h3{margin:4px 0 0;font-size:19px}
+  .feed-tabs{display:flex;width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none}
+  .feed-tabs::-webkit-scrollbar{display:none}.feed-tabs button{flex:1 0 auto;min-width:0;min-height:40px;padding:8px 13px;white-space:nowrap}
+  .posts-list{gap:11px}.post-card{padding:14px!important;border-radius:14px}
+  .post-head{gap:9px;align-items:center}.post-author{min-width:0}
+  .post-author b,.post-author small{overflow-wrap:anywhere}.post-author small{font-size:10px;line-height:1.4}
+  .post-body{margin:12px 0;font-size:14px;line-height:1.65}.post-media-grid{gap:4px}
+  .post-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding-top:9px}
+  .post-actions button{min-height:40px;padding:6px 7px;font-size:12px}.post-actions button span{font-size:11px}
+  .empty-feed{min-height:220px;padding:24px 17px}
+  .mobile-nav{position:fixed!important;inset:auto 0 0;z-index:100;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:2px;width:100%;height:calc(62px + env(safe-area-inset-bottom,0px));padding:6px 7px env(safe-area-inset-bottom,0px);border-top:1px solid rgba(117,164,154,.18);background:rgba(8,18,23,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+  .mobile-nav button{display:flex;min-width:0;min-height:48px;flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:#91aaa5;font-size:10px;line-height:1.1;white-space:nowrap}
+  .mobile-nav button span{display:block;font-size:19px;line-height:1.1}.mobile-nav button.active{background:rgba(56,214,189,.11);color:#65e3cb}
+  .mobile-nav button:active{transform:scale(.96)}
+  .mobile-more-backdrop{z-index:120;align-items:flex-end}
+  .mobile-more-sheet{width:100%;max-width:560px;margin:0 auto;padding:13px 16px calc(18px + env(safe-area-inset-bottom));border:1px solid rgba(102,183,164,.2);border-bottom:0;border-radius:22px 22px 0 0;background:#101d22}
+  .mobile-more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+  .mobile-more-grid>button{min-height:92px;padding:12px 8px;border:1px solid rgba(117,164,154,.14);border-radius:13px;background:#14252b;color:#e4f0ed;text-align:center}
+  .mobile-more-grid>button>span{display:block;margin-bottom:7px;color:#62ddc4;font-size:22px}
+  .mobile-more-grid>button b{display:block;font-size:12px}.mobile-more-grid>button small{display:block;margin-top:4px;color:#8fa7a1;font-size:10px;line-height:1.3}
+  .messages-mode .network-main{padding:0 0 calc(76px + env(safe-area-inset-bottom,0px))}
+  .messages-mode .network-header{display:none}
+  .messages-page{min-height:calc(100svh - 62px - env(safe-area-inset-bottom,0px));padding-bottom:10px}
+  .messages-page .messages-toolbar{min-height:58px;padding:10px 15px;border-bottom:1px solid rgba(117,164,154,.14)}
+  .messages-page .messages-heading-group{gap:9px}.messages-page .messages-toolbar .messages-back-button{width:38px;height:38px}
+  .messages-page .messages-toolbar h2{font-size:21px}
+  .messages-page>.conversation-search{box-sizing:border-box;width:calc(100% - 28px);height:46px;margin:12px 14px 10px;padding:0 13px;border-radius:13px}
+  .messages-page>.conversation-search input{min-width:0;width:100%;font-size:16px}
+  .messages-page>.conversation-inbox{padding:0 8px 12px;gap:3px}
+  .messages-page .conversation-inbox-row{gap:0;padding:2px}
+  .messages-page .conversation-inbox-item{min-height:76px;padding:10px 9px;gap:10px;border-radius:12px}
+  .messages-page .conversation-avatar{width:46px;height:46px}.messages-page .conversation-inbox-copy{min-width:0}
+  .messages-page .conversation-inbox-top{min-width:0;gap:7px}
+  .messages-page .conversation-inbox-top b{max-width:58vw;font-size:13px}
+  .messages-page .conversation-inbox-top time{font-size:10px}
+  .messages-page .conversation-inbox-item p{overflow:hidden;max-width:100%;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+  .messages-page .conversation-pin-button{width:34px;height:34px}
+  .messages-mode:has(.direct-chat) .network-main{padding:0}
+  .messages-page .direct-chat{display:flex;width:100%;height:100svh;min-height:100svh;max-height:100svh;border:0;border-radius:0}
+  .messages-page .direct-chat-header{flex:0 0 auto;min-height:calc(62px + env(safe-area-inset-top,0px));padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px}
+  .messages-page .direct-chat-person{flex:1 1 auto;min-width:0}.messages-page .direct-chat-person-copy{min-width:0}
+  .messages-page .direct-chat-person b{max-width:36vw;font-size:13px}.messages-page .direct-chat-person small{font-size:10px}
+  .messages-page .direct-call-actions{flex:0 0 auto;gap:4px}
+  .messages-page .direct-call-actions>button,.messages-page .conversation-more-trigger{width:36px;height:36px}
+  .messages-page .direct-message-list{flex:1 1 auto;min-height:0;max-height:none;padding:14px 11px 16px}
+  .messages-page .direct-message{max-width:min(86%,440px);font-size:14px;line-height:1.5}
+  .messages-page .direct-message-compose{flex:0 0 auto;padding:9px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+  .messages-page .direct-message-compose textarea{min-height:44px;max-height:120px;padding:11px 14px;font-size:16px}
+  .messages-page .direct-message-compose .primary-button{width:44px;min-width:44px;height:44px;min-height:44px}
+}
+@media(max-width:390px){
+  .network-main{padding-left:11px;padding-right:11px}.post-card{padding:12px!important}
+  .mobile-nav button{font-size:9px}.mobile-nav button span{font-size:18px}
+  .mobile-more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .messages-page .direct-chat-person b{max-width:30vw}
+  .messages-page .direct-call-actions>button,.messages-page .conversation-more-trigger{width:34px;height:34px}
+}
+@media(prefers-reduced-motion:reduce){.mobile-nav button{transform:none!important}}
