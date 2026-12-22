@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
         val view = WebView(this).apply {
             setBackgroundColor(Color.rgb(9, 17, 22))
             overScrollMode = WebView.OVER_SCROLL_NEVER
+            // Let the web app own vertical scrolling without horizontal page drift.
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
 
@@ -99,6 +100,13 @@ class MainActivity : ComponentActivity() {
                 domStorageEnabled = true
                 databaseEnabled = true
                 loadsImagesAutomatically = true
+                // Render the responsive phone layout at the device CSS width.
+                useWideViewPort = true
+                loadWithOverviewMode = false
+                textZoom = 100
+                setSupportZoom(false)
+                builtInZoomControls = false
+                displayZoomControls = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 allowFileAccess = false
                 allowContentAccess = true
