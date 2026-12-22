@@ -7,6 +7,7 @@ import "./tiazentalk-polish.css";
 import "./messages-redesign.css";
 import "./messages-messenger.css";
 import "./messages-reference.css";
+import "./mobile-experience.css";
 
 // Keep browser chrome aligned with VYRO's dark, mint visual identity.
 document.title = "TiazenTalk — Connect. Share. Discover.";
