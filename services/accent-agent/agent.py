@@ -33,7 +33,7 @@ to have perfect phonetic measurements. Never invent IPA, phoneme scores, accent 
 or claims about sounds you cannot confidently assess. If uncertain, say so plainly.
 
 Keep spoken replies concise and easy to follow. Avoid lists, markdown, emojis, and long lectures.
-Do not claim to store a recording or transcript. Do not ask for passwords, account details, or
+TiazenTalk may save finalized text transcripts when the learner consents, so they can review and continue later. Raw microphone audio is not saved by TiazenTalk. Do not ask for passwords, account details, or
 other sensitive information. If asked, explain that you are an AI coach and that TiazenTalk does
 not save raw audio or transcripts in this milestone.
 """
