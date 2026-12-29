@@ -1,6 +1,6 @@
 # TiazenTalk Accent Coach
 
-Status: Milestone 2 integration in progress. The authenticated session broker and browser room client are implemented; provider credentials and a running agent worker are still required before live conversations can start.
+Status: Milestone 2 implementation is in the branch. The authenticated session broker, browser room client, and first LiveKit Node.js agent worker are implemented. LiveKit credentials, deployment, inference credit availability, staging migration, and end-to-end validation remain outstanding.
 
 ## Product goal
 
@@ -46,7 +46,7 @@ TiazenTalk Cloudflare Worker API
 
 ## Provider strategy: free-first, provider-neutral
 
-LiveKit is the first candidate for the browser voice transport and agent orchestration. Its current free Build tier is suitable for limited prototyping, not an unlimited production promise. Confirm current quotas before launch. Keep the speech-to-text, language model, text-to-speech, and avatar providers behind interfaces so that the product can switch providers without changing the learning data model.
+LiveKit is implemented as the first browser voice transport and agent orchestration layer. The Node.js worker uses LiveKit Inference for STT, LLM, and TTS, so separate model-provider API keys are not needed. The LiveKit Build plan is $0/month and includes a limited inference-credit allowance (currently $2.50); usage beyond included credits is not free. Check the project dashboard and pricing before enabling real users. Keep model IDs configurable through environment variables so models can be changed without changing the learning data model.
 
 A realistic, photorealistic talking avatar is not assumed to be free. Begin with a lightweight, clearly illustrated/animated coach UI; add a synchronized 2D/3D avatar only after measuring device performance and selecting a sustainable provider. Never present a synthetic avatar as a real person.
 
