@@ -102,7 +102,7 @@ export async function createRoomAdminToken(apiKey: string, apiSecret: string, ro
 }
 
 
-async function createRoomDeleteToken(apiKey: string, apiSecret: string, room: string): Promise<string> {
+export async function createRoomDeleteToken(apiKey: string, apiSecret: string, room: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const payload = b64url(encoder.encode(JSON.stringify({
