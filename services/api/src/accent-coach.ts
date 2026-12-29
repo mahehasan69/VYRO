@@ -3,7 +3,7 @@ import type { Env } from "./index";
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const enc = new TextEncoder();
-const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 const encodeJson = (value: unknown) => b64url(enc.encode(JSON.stringify(value)));
 const fail = (code: string, message: string, status: number) => json({ error: { code, message } }, status);
 
