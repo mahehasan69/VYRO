@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
 
+type TranscriptMessage = { id: string; speaker: "user" | "agent"; text: string; createdAt: string };
 type MicState = "idle" | "checking" | "ready" | "denied" | "unsupported";
 type Availability = "checking" | "available" | "unavailable";
 type SessionState = "idle" | "starting" | "connecting" | "waiting" | "live" | "ending" | "error";
@@ -43,8 +44,37 @@ export function AccentCoachPage() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
+  const [transcriptMessages, setTranscriptMessages] = useState<TranscriptMessage[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyMessage, setHistoryMessage] = useState("Your conversation history will appear here.");
+  const [agentSpeaking, setAgentSpeaking] = useState(false);
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const loadTranscriptHistory = async () => {
+    setHistoryBusy(true);
+    try {
+      const response = await fetch(API + "/v1/accent-coach/history?limit=100", { credentials: "include", headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("History is not available right now.");
+      const data = await response.json() as { messages?: Array<{ id: string; speaker: "user" | "agent"; text: string; createdAt: string }> };
+      setTranscriptMessages((data.messages ?? []).map(item => ({ id: item.id, speaker: item.speaker, text: item.text, createdAt: item.createdAt })));
+      setHistoryMessage((data.messages ?? []).length ? "Your saved conversations" : "No saved conversations yet. Start speaking with Alex.");
+    } catch {
+      setHistoryMessage("Could not load saved history. Your live conversation can still continue.");
+    } finally { setHistoryBusy(false); }
+  };
+
+  const clearTranscriptHistory = async () => {
+    if (!window.confirm("Delete all saved Accent Coach transcripts from your account?")) return;
+    setHistoryBusy(true);
+    try {
+      const response = await fetch(API + "/v1/accent-coach/history", { method: "DELETE", credentials: "include" });
+      if (!response.ok) throw new Error("Could not delete transcript history.");
+      setTranscriptMessages([]);
+      setHistoryMessage("Your saved transcript history has been cleared.");
+    } catch { setHistoryMessage("Could not clear history. Please try again."); }
+    finally { setHistoryBusy(false); }
+  };
 
   const runDiagnostics = async () => {
     setDiagnosticsBusy(true);
@@ -89,6 +119,7 @@ export function AccentCoachPage() {
 
   useEffect(() => {
     void runDiagnostics();
+    void loadTranscriptHistory();
   }, []);
 
   useEffect(() => () => {
