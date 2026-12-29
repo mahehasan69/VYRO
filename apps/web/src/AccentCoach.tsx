@@ -48,6 +48,7 @@ export function AccentCoachPage() {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyMessage, setHistoryMessage] = useState("Your conversation history will appear here.");
   const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [chatInput, setChatInput] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -62,6 +63,34 @@ export function AccentCoachPage() {
     } catch {
       setHistoryMessage("Could not load saved history. Your live conversation can still continue.");
     } finally { setHistoryBusy(false); }
+  };
+
+  const sendChatMessage = async () => {
+    const room = roomRef.current;
+    const text = chatInput.trim();
+    if (!room || !text || sessionState !== "live") return;
+    setChatInput("");
+    const message: TranscriptMessage = {
+      id: crypto.randomUUID(),
+      speaker: "user",
+      text: text.slice(0, 4000),
+      createdAt: new Date().toISOString(),
+    };
+    setTranscriptMessages(previous => [...previous, message]);
+    try {
+      await room.localParticipant.sendText(message.text, { topic: "lk.chat" });
+      if (sessionId) {
+        void fetch(API + "/v1/accent-coach/sessions/" + sessionId + "/transcript", {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ messages: [{ id: message.id, speaker: message.speaker, text: message.text }] }),
+        }).catch(() => undefined);
+      }
+    } catch {
+      setHistoryMessage("Your text could not be sent. Please try again.");
+      setTranscriptMessages(previous => previous.filter(item => item.id !== message.id));
+      setChatInput(text);
+    }
   };
 
   const clearTranscriptHistory = async () => {
@@ -367,6 +396,10 @@ export function AccentCoachPage() {
             </article>)}
             {!transcriptMessages.length && <div className="accent-transcript-empty">Your words and Alex's replies will appear here as the conversation happens.</div>}
           </div>
+          <form className="accent-chat-compose" onSubmit={event => { event.preventDefault(); void sendChatMessage(); }}>
+            <input value={chatInput} onChange={event => setChatInput(event.target.value)} placeholder={sessionState === "live" ? "Type a message to Alex…" : "Start a voice session to chat"} maxLength={4000} disabled={sessionState !== "live"} />
+            <button type="submit" className="primary-button" disabled={sessionState !== "live" || !chatInput.trim()}>Send</button>
+          </form>
           <div className="accent-transcript-actions">
             <button type="button" className="outline-button" onClick={() => void loadTranscriptHistory()} disabled={historyBusy}>Refresh history</button>
             <button type="button" className="outline-button" onClick={() => void clearTranscriptHistory()} disabled={historyBusy || !transcriptMessages.length}>Clear saved history</button>
