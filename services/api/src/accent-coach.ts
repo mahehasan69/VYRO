@@ -134,7 +134,7 @@ async function deleteLiveKitRoom(env: Env, room: string): Promise<void> {
   }
 }
 
-async function dispatchCoachAgent(env: Env, room: string, scenario: string, sessionId: string, durationSeconds: number): Promise<boolean> {
+async function dispatchCoachAgent(env: Env, room: string, scenario: string, sessionId: string, durationSeconds: number, conversationContext: Array<{ speaker: string; text: string }>): Promise<boolean> {
   if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) return false;
   const baseUrl = env.LIVEKIT_URL.replace(/^wss:\/\//i, "https://").replace(/\/$/, "");
   const token = await createRoomAdminToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, room);
@@ -145,7 +145,7 @@ async function dispatchCoachAgent(env: Env, room: string, scenario: string, sess
       body: JSON.stringify({
         agent_name: env.ACCENT_COACH_AGENT_NAME || "tiazentalk-accent-coach",
         room,
-        metadata: JSON.stringify({ session_id: sessionId, scenario, duration_seconds: durationSeconds }),
+        metadata: JSON.stringify({ session_id: sessionId, scenario, duration_seconds: durationSeconds, conversation_context: conversationContext }),
       }),
     });
     return response.ok;
@@ -185,7 +185,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
 
     const body = await readBody(request);
     if (!body) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
-    if (body.consent !== true || body.consentVersion !== "accent-coach-consent-v1") {
+    if (body.consent !== true || body.consentVersion !== "accent-coach-consent-v2") {
       return fail("CONSENT_REQUIRED", "Review and accept the voice-session consent before continuing.", 400);
     }
     const scenario = typeof body.scenario === "string" ? body.scenario : "";
@@ -214,7 +214,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
     const inserted = await env.DB.prepare(`
       INSERT INTO accent_coach_sessions
         (id, user_id, room_name, scenario, duration_limit_seconds, consent_version, expires_at)
-      SELECT ?, ?, ?, ?, ?, 'accent-coach-consent-v1', ?
+      SELECT ?, ?, ?, ?, ?, 'accent-coach-consent-v2', ?
       WHERE (
         SELECT COUNT(*) FROM accent_coach_sessions
         WHERE status = 'active' AND julianday(expires_at) > julianday('now')
@@ -228,6 +228,19 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
       return fail("CAPACITY_LIMIT", "A coach room is already active for your account or all live rooms are in use. Please try again shortly.", 429);
     }
 
+    const prior = await env.DB.prepare(`
+      SELECT t.speaker, t.body AS text
+      FROM accent_coach_transcripts t
+      JOIN accent_coach_sessions s ON s.id = t.session_id
+      WHERE s.user_id = ?
+      ORDER BY t.created_at DESC
+      LIMIT 20
+    `).bind(user.id).all<{ speaker: string; text: string }>();
+    const conversationContext = (prior.results ?? []).reverse().map(item => ({
+      speaker: item.speaker,
+      text: String(item.text).slice(0, 700),
+    }));
+
     try {
       const token = await createLiveKitAccessToken({
         apiKey: env.LIVEKIT_API_KEY,
@@ -236,7 +249,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
         room,
         ttlSeconds: duration + 60,
       });
-      const dispatched = await dispatchCoachAgent(env, room, scenario, id, duration);
+      const dispatched = await dispatchCoachAgent(env, room, scenario, id, duration, conversationContext);
       if (!dispatched) {
         await env.DB.prepare("UPDATE accent_coach_sessions SET status='ended', ended_at=datetime('now') WHERE id=?").bind(id).run();
         await deleteLiveKitRoom(env, room);
@@ -252,6 +265,62 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
       await env.DB.prepare("UPDATE accent_coach_sessions SET status='ended', ended_at=datetime('now') WHERE id=?").bind(id).run();
       return fail("VOICE_TOKEN_FAILED", "A secure voice connection could not be created.", 503);
     }
+  }
+
+  const historyMatch = path === "/v1/accent-coach/history" && request.method === "GET";
+  if (historyMatch) {
+    const user = await authenticatedUser(request, env);
+    if (!user) return fail("UNAUTHENTICATED", "Sign in to view your coaching history.", 401);
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50));
+    const rows = await env.DB.prepare(`
+      SELECT t.id, t.session_id AS sessionId, t.speaker, t.body AS text, t.created_at AS createdAt,
+             s.scenario, s.created_at AS sessionCreatedAt
+      FROM accent_coach_transcripts t
+      JOIN accent_coach_sessions s ON s.id = t.session_id
+      WHERE s.user_id = ?
+      ORDER BY t.created_at DESC
+      LIMIT ?
+    `).bind(user.id, limit).all();
+    return json({ ok: true, messages: (rows.results ?? []).reverse() });
+  }
+
+  if (path === "/v1/accent-coach/history" && request.method === "DELETE") {
+    if (!originAllowed(request, env)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
+    const user = await authenticatedUser(request, env);
+    if (!user) return fail("UNAUTHENTICATED", "Sign in to manage your coaching history.", 401);
+    await env.DB.prepare(`
+      DELETE FROM accent_coach_transcripts
+      WHERE session_id IN (SELECT id FROM accent_coach_sessions WHERE user_id = ?)
+    `).bind(user.id).run();
+    return json({ ok: true, deleted: true });
+  }
+
+  const transcriptMatch = /^\/v1\/accent-coach\/sessions\/([0-9a-f-]{36})\/transcript$/.exec(path);
+  if (transcriptMatch && request.method === "POST") {
+    if (!originAllowed(request, env)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
+    const user = await authenticatedUser(request, env);
+    if (!user) return fail("UNAUTHENTICATED", "Sign in to save your transcript.", 401);
+    const session = await env.DB.prepare("SELECT id FROM accent_coach_sessions WHERE id = ? AND user_id = ?")
+      .bind(transcriptMatch[1], user.id).first();
+    if (!session) return fail("SESSION_NOT_FOUND", "This practice session was not found.", 404);
+    const body = await readBody(request);
+    if (!body || !Array.isArray(body.messages) || body.messages.length > 30) {
+      return fail("INVALID_TRANSCRIPT", "Send up to 30 transcript messages per request.", 400);
+    }
+    const valid = body.messages.filter((item): item is Record<string, unknown> =>
+      !!item && typeof item === "object" && !Array.isArray(item)
+      && typeof item.id === "string" && /^[A-Za-z0-9_-]{8,100}$/.test(item.id)
+      && (item.speaker === "user" || item.speaker === "agent")
+      && typeof item.text === "string" && item.text.trim().length > 0 && item.text.length <= 4000
+    );
+    for (const item of valid) {
+      await env.DB.prepare(`
+        INSERT INTO accent_coach_transcripts (id, session_id, speaker, body)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO NOTHING
+      `).bind(item.id, transcriptMatch[1], item.speaker, String(item.text).trim()).run();
+    }
+    return json({ ok: true, saved: valid.length });
   }
 
   const endMatch = /^\/v1\/accent-coach\/sessions\/([0-9a-f-]{36})\/end$/.exec(path);

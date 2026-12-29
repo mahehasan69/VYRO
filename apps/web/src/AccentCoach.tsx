@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
 
+type TranscriptMessage = { id: string; speaker: "user" | "agent"; text: string; createdAt: string };
 type MicState = "idle" | "checking" | "ready" | "denied" | "unsupported";
 type Availability = "checking" | "available" | "unavailable";
 type SessionState = "idle" | "starting" | "connecting" | "waiting" | "live" | "ending" | "error";
@@ -12,7 +13,7 @@ type SessionResponse = {
   connection: { url: string; token: string; tokenExpiresIn: number };
 };
 const API = import.meta.env.VITE_TiazenTalk_API_URL || import.meta.env.VITE_VYRO_API_URL || "";
-const CONSENT_VERSION = "accent-coach-consent-v1";
+const CONSENT_VERSION = "accent-coach-consent-v2";
 const scenarioIds: Record<string, Scenario> = {
   "Everyday conversation": "everyday",
   "Job interview": "interview",
@@ -43,8 +44,66 @@ export function AccentCoachPage() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
+  const [transcriptMessages, setTranscriptMessages] = useState<TranscriptMessage[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyMessage, setHistoryMessage] = useState("Your conversation history will appear here.");
+  const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [chatInput, setChatInput] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const loadTranscriptHistory = async () => {
+    setHistoryBusy(true);
+    try {
+      const response = await fetch(API + "/v1/accent-coach/history?limit=100", { credentials: "include", headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("History is not available right now.");
+      const data = await response.json() as { messages?: Array<{ id: string; speaker: "user" | "agent"; text: string; createdAt: string }> };
+      setTranscriptMessages((data.messages ?? []).map(item => ({ id: item.id, speaker: item.speaker, text: item.text, createdAt: item.createdAt })));
+      setHistoryMessage((data.messages ?? []).length ? "Your saved conversations" : "No saved conversations yet. Start speaking with Alex.");
+    } catch {
+      setHistoryMessage("Could not load saved history. Your live conversation can still continue.");
+    } finally { setHistoryBusy(false); }
+  };
+
+  const sendChatMessage = async () => {
+    const room = roomRef.current;
+    const text = chatInput.trim();
+    if (!room || !text || sessionState !== "live") return;
+    setChatInput("");
+    const message: TranscriptMessage = {
+      id: crypto.randomUUID(),
+      speaker: "user",
+      text: text.slice(0, 4000),
+      createdAt: new Date().toISOString(),
+    };
+    setTranscriptMessages(previous => [...previous, message]);
+    try {
+      await room.localParticipant.sendText(message.text, { topic: "lk.chat" });
+      if (sessionId) {
+        void fetch(API + "/v1/accent-coach/sessions/" + sessionId + "/transcript", {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ messages: [{ id: message.id, speaker: message.speaker, text: message.text }] }),
+        }).catch(() => undefined);
+      }
+    } catch {
+      setHistoryMessage("Your text could not be sent. Please try again.");
+      setTranscriptMessages(previous => previous.filter(item => item.id !== message.id));
+      setChatInput(text);
+    }
+  };
+
+  const clearTranscriptHistory = async () => {
+    if (!window.confirm("Delete all saved Accent Coach transcripts from your account?")) return;
+    setHistoryBusy(true);
+    try {
+      const response = await fetch(API + "/v1/accent-coach/history", { method: "DELETE", credentials: "include" });
+      if (!response.ok) throw new Error("Could not delete transcript history.");
+      setTranscriptMessages([]);
+      setHistoryMessage("Your saved transcript history has been cleared.");
+    } catch { setHistoryMessage("Could not clear history. Please try again."); }
+    finally { setHistoryBusy(false); }
+  };
 
   const runDiagnostics = async () => {
     setDiagnosticsBusy(true);
@@ -89,6 +148,7 @@ export function AccentCoachPage() {
 
   useEffect(() => {
     void runDiagnostics();
+    void loadTranscriptHistory();
   }, []);
 
   useEffect(() => () => {
@@ -134,6 +194,33 @@ export function AccentCoachPage() {
 
       const room = new Room({ adaptiveStream: true, dynacast: true });
       roomRef.current = room;
+      room.registerTextStreamHandler("lk.transcription", async (reader, participantInfo) => {
+        let transcriptText = "";
+        try {
+          transcriptText = await reader.readAll();
+        } catch {
+          return;
+        }
+        const attributes = reader.info.attributes ?? {};
+        const isTranscription = Boolean(attributes["lk.transcribed_track_id"]);
+        const isFinal = attributes["lk.transcription_final"] === "true";
+        if (!isTranscription || !isFinal || !transcriptText.trim()) return;
+        const message: TranscriptMessage = {
+          id: crypto.randomUUID(),
+          speaker: participantInfo.identity === room.localParticipant.identity ? "user" : "agent",
+          text: transcriptText.trim().slice(0, 4000),
+          createdAt: new Date().toISOString(),
+        };
+        setTranscriptMessages(previous => [...previous, message]);
+        void fetch(API + "/v1/accent-coach/sessions/" + createdSessionId + "/transcript", {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ messages: [{ id: message.id, speaker: message.speaker, text: message.text }] }),
+        }).catch(() => undefined);
+      });
+      room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
+        setAgentSpeaking(speakers.some(participant => participant.identity !== room.localParticipant.identity));
+      });
       room.on(RoomEvent.TrackSubscribed, (track, _publication, _participant) => {
         if (track.kind === Track.Kind.Audio && audioContainerRef.current) {
           const element = track.attach();
@@ -157,6 +244,7 @@ export function AccentCoachPage() {
       });
       room.on(RoomEvent.Disconnected, () => {
         setMicrophoneEnabled(false);
+        setAgentSpeaking(false);
         if (roomRef.current === room) {
           roomRef.current = null;
           if (createdSessionId) {
@@ -202,6 +290,7 @@ export function AccentCoachPage() {
       await room.disconnect();
     }
     setMicrophoneEnabled(false);
+    setAgentSpeaking(false);
     if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
     if (id) {
       await fetch(API + "/v1/accent-coach/sessions/" + id + "/end", {
@@ -210,7 +299,7 @@ export function AccentCoachPage() {
     }
     setSessionId("");
     setSessionState("idle");
-    setSessionMessage("Session ended. Your raw audio and transcript are not saved by TiazenTalk.");
+    setSessionMessage("Session ended. Your saved text transcript is available below; raw microphone audio is not saved by TiazenTalk.");
   };
 
   useEffect(() => {
@@ -256,7 +345,7 @@ export function AccentCoachPage() {
       </div>
       <div className="accent-coach-agent" aria-label="Illustration of Alex, an AI speaking coach">
         <div className="accent-agent-orbit accent-orbit-a"/><div className="accent-agent-orbit accent-orbit-b"/>
-        <div className="accent-agent-avatar"><span className="accent-agent-hair"/><span className="accent-agent-face"><i/><i/><b/></span></div>
+        <div className={"accent-agent-avatar " + (agentSpeaking ? "is-speaking" : sessionState === "live" ? "is-listening" : "")}><span className="accent-agent-hair"/><span className="accent-agent-face"><i/><i/><b/></span></div>
         <div className="accent-agent-wave" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
         <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
         <span className="accent-ai-disclosure">AI agent · Not a human</span>
@@ -282,7 +371,7 @@ export function AccentCoachPage() {
         </div>
         <label className="accent-consent">
           <input type="checkbox" checked={consentAccepted} onChange={event => setConsentAccepted(event.target.checked)} disabled={sessionActive}/>
-          <span>I agree to send my microphone audio to the live voice service so Alex can respond. TiazenTalk does not save raw audio or transcripts in this milestone. The voice provider processes audio under its own terms.</span>
+          <span>I agree to send my microphone audio to the live voice service so Alex can respond. TiazenTalk saves the text transcript to my account so I can review it and continue later. Raw microphone audio is not saved by TiazenTalk. I can clear saved transcripts at any time.</span>
         </label>
         <div className="accent-live-status" role="status">
           <span className={"accent-live-dot "+(sessionActive ? "active" : "")}/>
@@ -293,6 +382,29 @@ export function AccentCoachPage() {
           <button type="button" className="primary-button" onClick={() => void endSession()} disabled={sessionState === "ending"}>End session</button>
         </div>}
         <div ref={audioContainerRef} className="accent-audio-container" aria-label="Alex's voice audio"/>
+        <section className="accent-transcript" aria-label="Live conversation transcript">
+          <div className="accent-transcript-heading">
+            <div><span className="eyebrow">LIVE CONVERSATION</span><h3>Chat with Alex</h3></div>
+            <span className="accent-transcript-state">{sessionState === "live" ? (agentSpeaking ? "Alex is speaking" : "Listening") : historyBusy ? "Loading…" : "Transcript"}</span>
+          </div>
+          <p className="accent-transcript-note">{historyMessage}</p>
+          <div className="accent-transcript-list" aria-live="polite" aria-relevant="additions">
+            {transcriptMessages.map(message => <article className={"accent-transcript-message " + (message.speaker === "user" ? "from-user" : "from-agent")} key={message.id}>
+              <span className="accent-transcript-speaker">{message.speaker === "user" ? "You" : "Alex · AI"}</span>
+              <p>{message.text}</p>
+              <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+            </article>)}
+            {!transcriptMessages.length && <div className="accent-transcript-empty">Your words and Alex's replies will appear here as the conversation happens.</div>}
+          </div>
+          <form className="accent-chat-compose" onSubmit={event => { event.preventDefault(); void sendChatMessage(); }}>
+            <input value={chatInput} onChange={event => setChatInput(event.target.value)} placeholder={sessionState === "live" ? "Type a message to Alex…" : "Start a voice session to chat"} maxLength={4000} disabled={sessionState !== "live"} />
+            <button type="submit" className="primary-button" disabled={sessionState !== "live" || !chatInput.trim()}>Send</button>
+          </form>
+          <div className="accent-transcript-actions">
+            <button type="button" className="outline-button" onClick={() => void loadTranscriptHistory()} disabled={historyBusy}>Refresh history</button>
+            <button type="button" className="outline-button" onClick={() => void clearTranscriptHistory()} disabled={historyBusy || !transcriptMessages.length}>Clear saved history</button>
+          </div>
+        </section>
         <p className="accent-session-note">Selected: {practice} · {duration}. The AI coach will identify itself as AI throughout the session.</p>
         <section className="accent-diagnostics" aria-label="API diagnostics">
           <button type="button" className="accent-diagnostics-toggle" onClick={() => setDiagnosticsOpen(value => !value)} aria-expanded={diagnosticsOpen}>
