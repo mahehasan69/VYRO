@@ -47,3 +47,7 @@
 .accent-chat-compose button{min-width:72px;min-height:42px}
 .accent-chat-compose button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:420px){.accent-chat-compose{display:grid;grid-template-columns:1fr}.accent-chat-compose button{width:100%}}
+
+
+/* Give Alex's existing live voice workspace the full coaching-plan column. */
+.accent-coach-grid{grid-template-columns:minmax(0,1fr)}
