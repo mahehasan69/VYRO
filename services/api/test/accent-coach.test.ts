@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLiveKitAccessToken, createRoomAdminToken } from "../src/accent-coach";
+import { createLiveKitAccessToken, createRoomAdminToken, createRoomDeleteToken } from "../src/accent-coach";
 
 function decodeBytes(value: string): Uint8Array {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -60,5 +60,16 @@ describe("Accent Coach LiveKit access token", () => {
       video: { room: "accent-private-room", roomAdmin: true },
     });
     expect(signature.length).toBeGreaterThan(20);
+  });
+
+  it("limits room deletion to the server-side room-create grant", async () => {
+    const token = await createRoomDeleteToken("LK_TEST_KEY", "test-secret", "accent-private-room");
+    const payload = decodePart(token.split(".")[1]);
+    expect(payload).toMatchObject({
+      iss: "LK_TEST_KEY",
+      sub: "tiazentalk-accent-coach-api",
+      video: { room: "accent-private-room", roomCreate: true },
+    });
+    expect((payload.video as Record<string, unknown>).roomAdmin).toBeUndefined();
   });
 });
