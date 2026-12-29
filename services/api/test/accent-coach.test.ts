@@ -28,7 +28,7 @@ describe("Accent Coach LiveKit access token", () => {
     expect(signature.length).toBeGreaterThan(20);
   });
 
-  it("caps the token lifetime at ten minutes", async () => {
+  it("caps the token lifetime at sixteen minutes", async () => {
     const token = await createLiveKitAccessToken({
       apiKey: "LK_TEST_KEY",
       apiSecret: "test-secret",
@@ -37,6 +37,6 @@ describe("Accent Coach LiveKit access token", () => {
       ttlSeconds: 3600,
       nowSeconds: 1000,
     });
-    expect(decodePart(token.split(".")[1]).exp).toBe(1600);
+    expect(decodePart(token.split(".")[1]).exp).toBe(1960);
   });
 });
