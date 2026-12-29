@@ -1,0 +1,37 @@
+name: Accent Agent checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/accent-agent/**"
+      - ".github/workflows/accent-agent-python.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/accent-agent/**"
+      - ".github/workflows/accent-agent-python.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/accent-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v5
+      - name: Install agent dependencies
+        run: uv sync
+      - name: Validate Python syntax
+        run: uv run python -m compileall -q agent.py tests
+      - name: Run metadata tests
+        run: uv run python -m unittest discover -s tests -v
+      - name: Lint agent and tests
+        run: uvx ruff check agent.py tests
