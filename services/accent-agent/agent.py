@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -99,6 +100,13 @@ async def entrypoint(ctx):
             f"The session has a {duration_seconds // 60}-minute time limit."
         )
     )
+    # The room is unique to this session. Delete it at the server-enforced limit;
+    # LiveKit also ends the job when the learner leaves the room.
+    await asyncio.sleep(duration_seconds)
+    try:
+        await ctx.delete_room()
+    except Exception:
+        logger.info("Accent Coach room was already closed or removed.")
 
 
 if __name__ == "__main__":
