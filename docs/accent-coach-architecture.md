@@ -1,6 +1,6 @@
 # TiazenTalk Accent Coach
 
-Status: Milestone 1 foundation (UI entry point and architecture). No live speech provider is connected yet.
+Status: Milestone 2 integration in progress. The authenticated session broker and browser room client are implemented; provider credentials and a running agent worker are still required before live conversations can start.
 
 ## Product goal
 
@@ -92,3 +92,18 @@ Treat Zoom as a separate later milestone. First ship an in-product coach. A meet
 - The microphone test requests permission, immediately stops the test stream, and never uploads or records audio.
 - The live session control is visibly unavailable until a voice provider is configured.
 - Existing TiazenTalk pages and authentication behavior remain unchanged.
+
+
+## Milestone 2 implementation notes
+
+The API exposes `POST /v1/accent-coach/sessions`. It authenticates the existing TiazenTalk session, requires explicit microphone/audio consent, enforces a small per-user session-start cap, creates an opaque room/session ID, stores the consent timestamp, and signs a five-minute LiveKit participant JWT on the server. The JWT grants access only to that room and dispatches only the configured agent name. API credentials are never returned to the browser.
+
+Configure these Worker secrets/variables before enabling sessions:
+- `LIVEKIT_URL`: LiveKit project WebSocket URL (for example, a `wss://` endpoint).
+- `LIVEKIT_API_KEY`: LiveKit project API key (secret).
+- `LIVEKIT_API_SECRET`: LiveKit project API secret (secret).
+- `LIVEKIT_AGENT_NAME`: the exact registered agent dispatch name.
+
+The browser client connects using the short-lived participant token, publishes microphone audio only after the user checks the consent box, plays subscribed agent audio, and disconnects when the user ends the session. The Worker security header now permits microphone access only from the same origin.
+
+Important remaining gates: deploy and register a real LiveKit Agents worker under the configured dispatch name; choose and configure STT, LLM and TTS providers; add integration tests for authenticated/unauthenticated token issuance and consent; apply migration 0028 to staging; verify on a real browser/device; and confirm LiveKit usage quotas. Until those gates pass, the endpoint intentionally returns a clear service-not-configured response rather than simulating a live agent.
