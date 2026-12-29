@@ -39,4 +39,16 @@ describe("Accent Coach LiveKit access token", () => {
     });
     expect(decodePart(token.split(".")[1]).exp).toBe(1960);
   });
+
+  it("limits the dispatch token to room administration for one private room", async () => {
+    const token = await createRoomAdminToken("LK_TEST_KEY", "test-secret", "accent-private-room");
+    const [header, payload, signature] = token.split(".");
+    expect(decodePart(header)).toMatchObject({ alg: "HS256", typ: "JWT" });
+    expect(decodePart(payload)).toMatchObject({
+      iss: "LK_TEST_KEY",
+      sub: "tiazentalk-accent-coach-api",
+      video: { room: "accent-private-room", roomAdmin: true },
+    });
+    expect(signature.length).toBeGreaterThan(20);
+  });
 });
