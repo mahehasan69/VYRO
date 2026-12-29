@@ -56,6 +56,7 @@ describe("VYRO API foundation", () => {
     expect(await response.json()).toMatchObject({ ok: true, service: "vyro-api", version: "v1" });
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Permissions-Policy")).toBe("camera=(), microphone=(self), geolocation=()");
   });
 
   it("reports database readiness when D1 responds", async () => {
