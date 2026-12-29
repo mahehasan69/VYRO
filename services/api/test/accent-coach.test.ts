@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createLiveKitAccessToken, createRoomAdminToken } from "../src/accent-coach";
 
-function decodeBytes(value: string): Uint8Array {\n  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");\n  return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));\n}\n\nfunction decodePart(value: string): Record<string, unknown> {
+function decodeBytes(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));
+}
+
+function decodePart(value: string): Record<string, unknown> {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   return JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)));
 }
