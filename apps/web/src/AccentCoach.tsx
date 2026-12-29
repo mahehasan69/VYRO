@@ -309,7 +309,7 @@ export function AccentCoachPage() {
       </div>
       <div className="accent-coach-agent" aria-label="Illustration of Alex, an AI speaking coach">
         <div className="accent-agent-orbit accent-orbit-a"/><div className="accent-agent-orbit accent-orbit-b"/>
-        <div className="accent-agent-avatar"><span className="accent-agent-hair"/><span className="accent-agent-face"><i/><i/><b/></span></div>
+        <div className={"accent-agent-avatar " + (agentSpeaking ? "is-speaking" : sessionState === "live" ? "is-listening" : "")}><span className="accent-agent-hair"/><span className="accent-agent-face"><i/><i/><b/></span></div>
         <div className="accent-agent-wave" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
         <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
         <span className="accent-ai-disclosure">AI agent · Not a human</span>
@@ -335,7 +335,7 @@ export function AccentCoachPage() {
         </div>
         <label className="accent-consent">
           <input type="checkbox" checked={consentAccepted} onChange={event => setConsentAccepted(event.target.checked)} disabled={sessionActive}/>
-          <span>I agree to send my microphone audio to the live voice service so Alex can respond. TiazenTalk does not save raw audio or transcripts in this milestone. The voice provider processes audio under its own terms.</span>
+          <span>I agree to send my microphone audio to the live voice service so Alex can respond. TiazenTalk saves the text transcript to my account so I can review it and continue later. Raw microphone audio is not saved by TiazenTalk. I can clear saved transcripts at any time.</span>
         </label>
         <div className="accent-live-status" role="status">
           <span className={"accent-live-dot "+(sessionActive ? "active" : "")}/>
@@ -346,6 +346,25 @@ export function AccentCoachPage() {
           <button type="button" className="primary-button" onClick={() => void endSession()} disabled={sessionState === "ending"}>End session</button>
         </div>}
         <div ref={audioContainerRef} className="accent-audio-container" aria-label="Alex's voice audio"/>
+        <section className="accent-transcript" aria-label="Live conversation transcript">
+          <div className="accent-transcript-heading">
+            <div><span className="eyebrow">LIVE CONVERSATION</span><h3>Chat with Alex</h3></div>
+            <span className="accent-transcript-state">{sessionState === "live" ? (agentSpeaking ? "Alex is speaking" : "Listening") : historyBusy ? "Loading…" : "Transcript"}</span>
+          </div>
+          <p className="accent-transcript-note">{historyMessage}</p>
+          <div className="accent-transcript-list" aria-live="polite" aria-relevant="additions">
+            {transcriptMessages.map(message => <article className={"accent-transcript-message " + (message.speaker === "user" ? "from-user" : "from-agent")} key={message.id}>
+              <span className="accent-transcript-speaker">{message.speaker === "user" ? "You" : "Alex · AI"}</span>
+              <p>{message.text}</p>
+              <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+            </article>)}
+            {!transcriptMessages.length && <div className="accent-transcript-empty">Your words and Alex's replies will appear here as the conversation happens.</div>}
+          </div>
+          <div className="accent-transcript-actions">
+            <button type="button" className="outline-button" onClick={() => void loadTranscriptHistory()} disabled={historyBusy}>Refresh history</button>
+            <button type="button" className="outline-button" onClick={() => void clearTranscriptHistory()} disabled={historyBusy || !transcriptMessages.length}>Clear saved history</button>
+          </div>
+        </section>
         <p className="accent-session-note">Selected: {practice} · {duration}. The AI coach will identify itself as AI throughout the session.</p>
         <section className="accent-diagnostics" aria-label="API diagnostics">
           <button type="button" className="accent-diagnostics-toggle" onClick={() => setDiagnosticsOpen(value => !value)} aria-expanded={diagnosticsOpen}>
