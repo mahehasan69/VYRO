@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Validate all D1 migrations on a clean SQLite database
         run: |
           sudo apt-get update
@@ -34,14 +37,17 @@ jobs:
           done
           test "$(sqlite3 "$DB_FILE" "PRAGMA integrity_check;")" = "ok"
           test -z "$(sqlite3 "$DB_FILE" "PRAGMA foreign_key_check;")"
-          for table in users profiles posts media_assets moderation_cases notifications conversations direct_messages appeals request_rate_limits; do
+          for table in users profiles posts media_assets moderation_cases notifications conversations direct_messages appeals request_rate_limits accent_coach_sessions; do
             test "$(sqlite3 "$DB_FILE" "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='${table}';")" = "1"
           done
           first="$(sqlite3 "$DB_FILE" "INSERT INTO request_rate_limits(bucket,window_key,request_count) VALUES('ci-rate-test',1,1) ON CONFLICT(bucket) DO UPDATE SET request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,window_key=excluded.window_key RETURNING request_count;")"
           second="$(sqlite3 "$DB_FILE" "INSERT INTO request_rate_limits(bucket,window_key,request_count) VALUES('ci-rate-test',1,1) ON CONFLICT(bucket) DO UPDATE SET request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,window_key=excluded.window_key RETURNING request_count;")"
           reset="$(sqlite3 "$DB_FILE" "INSERT INTO request_rate_limits(bucket,window_key,request_count) VALUES('ci-rate-test',2,1) ON CONFLICT(bucket) DO UPDATE SET request_count=CASE WHEN request_rate_limits.window_key=excluded.window_key THEN request_rate_limits.request_count+1 ELSE 1 END,window_key=excluded.window_key RETURNING request_count;")"
           test "$first" = "1" && test "$second" = "2" && test "$reset" = "1"
+          test "$(sqlite3 "$DB_FILE" "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_accent_coach_one_active_per_user';")" = "1"
           rm -f "$DB_FILE"
+      - name: Compile the LiveKit voice agent
+        run: python -m py_compile ../accent-agent/agent.py
       - run: npm install
       - run: npm run typecheck
       - run: npm test
