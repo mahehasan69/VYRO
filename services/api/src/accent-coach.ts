@@ -46,14 +46,16 @@ async function createSession(request: Request, env: Env): Promise<Response> {
   const scenario = typeof body.scenario === "string" && scenarios.has(body.scenario) ? body.scenario : "everyday";
   const duration = [5, 10, 15].includes(Number(body.durationMinutes)) ? Number(body.durationMinutes) : 10;
 
+  // Count every session start, including sessions the user ends early, to prevent limit bypass.
   const recent = await env.DB.prepare(`SELECT COUNT(*) AS count FROM accent_coach_sessions
-    WHERE user_id=? AND julianday(created_at)>julianday('now','-1 hour') AND status IN ('created','active')`)
+    WHERE user_id=? AND julianday(created_at)>julianday('now','-1 hour')`)
     .bind(user.id).first<{ count: number }>();
   if ((recent?.count ?? 0) >= 3) return fail("SESSION_LIMIT", "You have reached the current session-start limit. Try again later.", 429);
 
   const sessionId = crypto.randomUUID();
   const roomName = "accent-" + sessionId;
-  const identity = "learner-" + user.id;
+  // Avoid exposing an internal account identifier in the LiveKit participant list.
+  const identity = "learner-" + crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const metadata = JSON.stringify({ sessionId, scenario, durationMinutes: duration, targetVariety: "general_american" });
   const claims = {
@@ -79,7 +81,20 @@ async function createSession(request: Request, env: Env): Promise<Response> {
   }, 201);
 }
 
+async function endSession(request: Request, env: Env, sessionId: string): Promise<Response> {
+  const user = await authenticate(request, env);
+  if (!user) return fail("UNAUTHENTICATED", "Sign in to end this coaching session.", 401);
+  const result = await env.DB.prepare(`UPDATE accent_coach_sessions
+    SET status='completed', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    WHERE id=? AND user_id=? AND status IN ('created','active')`)
+    .bind(sessionId, user.id).run();
+  if (!result.meta.changes) return fail("SESSION_NOT_FOUND", "The coaching session was not found or has already ended.", 404);
+  return json({ ok: true, sessionId, status: "completed" });
+}
+
 export async function handleAccentCoach(request: Request, env: Env, url: URL): Promise<Response | null> {
   if (url.pathname === "/v1/accent-coach/sessions" && request.method === "POST") return createSession(request, env);
+  const endMatch = /^\/v1\/accent-coach\/sessions\/([0-9a-f-]{36})\/end$/i.exec(url.pathname);
+  if (endMatch && request.method === "POST") return endSession(request, env, endMatch[1]);
   return null;
 }
