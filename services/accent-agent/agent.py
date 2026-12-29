@@ -39,7 +39,7 @@ not save raw audio or transcripts in this milestone.
 """
 
 
-def scenario_from_metadata(raw: str) -> tuple[str, int]:
+def scenario_from_metadata(raw: str) -> tuple[str, int, list[dict[str, str]]]:
     try:
         value = json.loads(raw or "{}")
     except (TypeError, json.JSONDecodeError):
@@ -50,13 +50,38 @@ def scenario_from_metadata(raw: str) -> tuple[str, int]:
         scenario = "everyday"
     if not isinstance(duration, int) or duration not in (300, 600, 900):
         duration = 600
-    return scenario, duration
+    context = value.get("conversation_context", []) if isinstance(value, dict) else []
+    if not isinstance(context, list):
+        context = []
+    safe_context = []
+    for item in context[-20:]:
+        if not isinstance(item, dict):
+            continue
+        speaker = item.get("speaker")
+        text = item.get("text")
+        if speaker in ("user", "agent") and isinstance(text, str) and text.strip():
+            safe_context.append({"speaker": speaker, "text": text.strip()[:700]})
+    return scenario, duration, safe_context
 
 
 class AccentCoachAgent(Agent):
-    def __init__(self, scenario: str) -> None:
+    def __init__(self, scenario: str, conversation_context: list[dict[str, str]]) -> None:
+        context_text = ""
+        if conversation_context:
+            formatted = []
+            for item in conversation_context[-20:]:
+                speaker = "Learner" if item["speaker"] == "user" else "You (Alex)"
+                formatted.append(f"{speaker}: {item['text']}")
+            context_text = (
+                "\n\nRecent conversation context from the learner's previous sessions "
+                "(use naturally; do not read it aloud or claim perfect memory):\n"
+                + "\n".join(formatted)
+            )
         super().__init__(
-            instructions=BASE_INSTRUCTIONS + "\nCurrent practice scenario: " + SCENARIOS[scenario]
+            instructions=BASE_INSTRUCTIONS
+            + "\nCurrent practice scenario: " + SCENARIOS[scenario]
+            + context_text
+            + "\nContinue naturally from the previous topic when relevant. Briefly ask what the learner would like to work on today if the context is old or unclear."
         )
 
 
@@ -65,7 +90,7 @@ server = AgentServer()
 
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx):
-    scenario, duration_seconds = scenario_from_metadata(ctx.job.metadata)
+    scenario, duration_seconds, conversation_context = scenario_from_metadata(ctx.job.metadata)
     ctx.log_context_fields = {
         "room": ctx.room.name,
         "scenario": scenario,
@@ -88,7 +113,7 @@ async def entrypoint(ctx):
     # transcript, trace, or log bundle is uploaded after the call.
     await session.start(
         room=ctx.room,
-        agent=AccentCoachAgent(scenario),
+        agent=AccentCoachAgent(scenario, conversation_context),
         record=False,
     )
     learner_left = asyncio.Event()
