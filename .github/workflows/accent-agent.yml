@@ -1,0 +1,33 @@
+name: Accent Agent checks
+
+on:
+  pull_request:
+    paths:
+      - "services/accent-agent/**"
+      - ".github/workflows/accent-agent.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/accent-agent/**"
+      - ".github/workflows/accent-agent.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/accent-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/accent-agent/package.json
+      - name: Install dependencies
+        run: npm install --no-package-lock
+      - name: Type-check and build
+        run: npm run build
