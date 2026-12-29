@@ -185,7 +185,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
 
     const body = await readBody(request);
     if (!body) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
-    if (body.consent !== true || body.consentVersion !== "accent-coach-consent-v1") {
+    if (body.consent !== true || body.consentVersion !== "accent-coach-consent-v2") {
       return fail("CONSENT_REQUIRED", "Review and accept the voice-session consent before continuing.", 400);
     }
     const scenario = typeof body.scenario === "string" ? body.scenario : "";
@@ -214,7 +214,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
     const inserted = await env.DB.prepare(`
       INSERT INTO accent_coach_sessions
         (id, user_id, room_name, scenario, duration_limit_seconds, consent_version, expires_at)
-      SELECT ?, ?, ?, ?, ?, 'accent-coach-consent-v1', ?
+      SELECT ?, ?, ?, ?, ?, 'accent-coach-consent-v2', ?
       WHERE (
         SELECT COUNT(*) FROM accent_coach_sessions
         WHERE status = 'active' AND julianday(expires_at) > julianday('now')
