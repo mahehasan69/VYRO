@@ -74,6 +74,7 @@ export function AccentCoachPage() {
     if (availability !== "available" || !consentAccepted || roomRef.current) return;
     setSessionState("starting");
     setSessionMessage("Creating your private practice room…");
+    let createdSessionId = "";
     try {
       const response = await fetch(API + "/v1/accent-coach/sessions", {
         method: "POST",
@@ -89,7 +90,7 @@ export function AccentCoachPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error?.message || "Could not start the voice session.");
       const session = data as SessionResponse;
-      const createdSessionId = session.session.id;
+      createdSessionId = session.session.id;
       setSessionId(createdSessionId);
       setSessionState("connecting");
       setSessionMessage("Connecting to Alex…");
@@ -134,7 +135,7 @@ export function AccentCoachPage() {
       const room = roomRef.current;
       roomRef.current = null;
       if (room) await room.disconnect().catch(() => undefined);
-      const failedSessionId = sessionId || (typeof data?.session?.id === "string" ? data.session.id : "");
+      const failedSessionId = createdSessionId;
       if (failedSessionId) {
         void fetch(API + "/v1/accent-coach/sessions/" + failedSessionId + "/end", {
           method: "POST", credentials: "include",
