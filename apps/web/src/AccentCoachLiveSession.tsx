@@ -36,6 +36,7 @@ export function AccentCoachLiveSession({ scenario, duration }: Props) {
   }, []);
 
   const endSession = async () => {
+    if (state === "ending" || state === "idle") return;
     setState("ending");
     clearTimer();
     const sessionId = sessionIdRef.current;
@@ -54,6 +55,10 @@ export function AccentCoachLiveSession({ scenario, duration }: Props) {
     setState("idle");
     setMessage("Session ended. Your microphone is no longer being shared with the room.");
   };
+
+  useEffect(() => {
+    if (state === "connected" && elapsed >= durationSeconds) void endSession();
+  }, [state, elapsed, durationSeconds]);
 
   const startSession = async () => {
     if (!consent || state === "connecting" || state === "connected") return;
@@ -99,14 +104,7 @@ export function AccentCoachLiveSession({ scenario, duration }: Props) {
       await room.connect(payload.serverUrl, payload.participantToken);
       await room.localParticipant.setMicrophoneEnabled(true);
       setElapsed(0);
-      timerRef.current = window.setInterval(() => {
-        setElapsed((value) => {
-          if (value + 1 >= durationSeconds) {
-            window.setTimeout(() => void endSession(), 0);
-          }
-          return value + 1;
-        });
-      }, 1000);
+      timerRef.current = window.setInterval(() => setElapsed((value) => value + 1), 1000);
       setState("connected");
       setMessage("Connected to your private room. Alex is joining now. Say hello when the coach is ready.");
     } catch (error) {
@@ -124,7 +122,7 @@ export function AccentCoachLiveSession({ scenario, duration }: Props) {
   return <div className="accent-live-session">
     <label className="accent-consent">
       <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} disabled={state === "connected" || state === "connecting"} />
-      <span>I understand Alex is an AI agent. I consent to sending live microphone audio to LiveKit and the selected speech providers for this session. Provider retention depends on the configured service and its policy.</span>
+      <span>I understand Alex is an AI agent. I consent to sending live microphone audio to LiveKit Inference for this session. LiveKit documents zero data retention for inference traffic; session observability and recording are separate settings.</span>
     </label>
     <div className="accent-live-status" role="status">
       <span className={"accent-live-indicator accent-live-" + state} />
