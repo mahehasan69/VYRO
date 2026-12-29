@@ -17,3 +17,6 @@ CREATE INDEX IF NOT EXISTS idx_accent_coach_user_active
 
 CREATE INDEX IF NOT EXISTS idx_accent_coach_expiry
   ON accent_coach_sessions(status, expires_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accent_coach_one_active_per_user
+  ON accent_coach_sessions(user_id) WHERE status = 'active';
