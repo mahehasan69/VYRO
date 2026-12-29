@@ -165,6 +165,26 @@ export function AccentCoachPage() {
 
       const room = new Room({ adaptiveStream: true, dynacast: true });
       roomRef.current = room;
+      room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
+        for (const segment of segments) {
+          if (!segment.final || !segment.text?.trim()) continue;
+          const message: TranscriptMessage = {
+            id: crypto.randomUUID(),
+            speaker: participant?.identity === room.localParticipant.identity ? "user" : "agent",
+            text: segment.text.trim().slice(0, 4000),
+            createdAt: new Date().toISOString(),
+          };
+          setTranscriptMessages(previous => [...previous, message]);
+          void fetch(API + "/v1/accent-coach/sessions/" + createdSessionId + "/transcript", {
+            method: "POST", credentials: "include",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ messages: [{ id: message.id, speaker: message.speaker, text: message.text }] }),
+          }).catch(() => undefined);
+        }
+      });
+      room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
+        setAgentSpeaking(speakers.some(participant => participant.identity !== room.localParticipant.identity));
+      });
       room.on(RoomEvent.TrackSubscribed, (track, _publication, _participant) => {
         if (track.kind === Track.Kind.Audio && audioContainerRef.current) {
           const element = track.attach();
@@ -188,6 +208,7 @@ export function AccentCoachPage() {
       });
       room.on(RoomEvent.Disconnected, () => {
         setMicrophoneEnabled(false);
+        setAgentSpeaking(false);
         if (roomRef.current === room) {
           roomRef.current = null;
           if (createdSessionId) {
@@ -233,6 +254,7 @@ export function AccentCoachPage() {
       await room.disconnect();
     }
     setMicrophoneEnabled(false);
+    setAgentSpeaking(false);
     if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
     if (id) {
       await fetch(API + "/v1/accent-coach/sessions/" + id + "/end", {
@@ -241,7 +263,7 @@ export function AccentCoachPage() {
     }
     setSessionId("");
     setSessionState("idle");
-    setSessionMessage("Session ended. Your raw audio and transcript are not saved by TiazenTalk.");
+    setSessionMessage("Session ended. Your saved text transcript is available below; raw microphone audio is not saved by TiazenTalk.");
   };
 
   useEffect(() => {
