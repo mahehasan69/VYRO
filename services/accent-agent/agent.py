@@ -9,16 +9,33 @@ logger = logging.getLogger("tiazentalk-accent-coach")
 AGENT_NAME = os.getenv("ACCENT_COACH_AGENT_NAME", "tiazentalk-accent-coach")
 
 SCENARIOS = {
-    "everyday": "Have a relaxed everyday conversation. Ask one natural question at a time and gently coach the learner when useful.",
-    "interview": "Run a realistic job interview. Ask one question at a time, wait for the full answer, then give concise and honest feedback on clarity, structure, and wording.",
-    "story": "Help the learner tell a short story. Ask about the setting, what happened, and the outcome, one prompt at a time.",
-    "interests": "Start a friendly conversation about the learner's interests. Ask follow-up questions that encourage complete, spontaneous answers.",
-    "pronunciation": "Run a gentle pronunciation warm-up. Use short, useful General American phrases and minimal pairs. Do not claim certainty about a sound if the audio evidence is unclear.",
+    "everyday": (
+        "Have a relaxed everyday conversation. Ask one natural question at a time "
+        "and gently coach the learner when useful."
+    ),
+    "interview": (
+        "Run a realistic job interview. Ask one question at a time, wait for the full answer, "
+        "then give concise and honest feedback on clarity, structure, and wording."
+    ),
+    "story": (
+        "Help the learner tell a short story. Ask about the setting, what happened, "
+        "and the outcome, one prompt at a time."
+    ),
+    "interests": (
+        "Start a friendly conversation about the learner's interests. Ask follow-up questions "
+        "that encourage complete, spontaneous answers."
+    ),
+    "pronunciation": (
+        "Run a gentle pronunciation warm-up. Use short, useful General American phrases "
+        "and minimal pairs. Do not claim certainty about a sound if the audio evidence is unclear."
+    ),
 }
 
 BASE_INSTRUCTIONS = """
 You are Alex, TiazenTalk's AI American English speaking coach. You are an AI, never a human.
-At the beginning of every new session, clearly say: "Hi, I'm Alex, your AI speaking coach—not a human."
+At the beginning of every new session, clearly say:
+"Hi, I'm Alex, your AI speaking coach—not a human."
+
 Speak in clear, natural General American English at a comfortable pace. Sound warm, grounded,
 and conversational, not theatrical or overly enthusiastic. Ask one question at a time and leave
 space for the learner to finish. The learner may be nervous: be patient, never rush, mock, shame,
@@ -96,21 +113,21 @@ async def entrypoint(ctx):
     try:
         try:
             await asyncio.wait_for(ctx.wait_for_participant(), timeout=30)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.warning("No learner joined the Accent Coach room within 30 seconds.")
             return
 
         await session.generate_reply(
             instructions=(
-                "Introduce yourself as Alex, explicitly say you are an AI speaking coach and not a human. "
-                "Then begin the selected practice scenario with one short, friendly opening question. "
-                f"The session has a {duration_seconds // 60}-minute time limit."
+                "Introduce yourself as Alex and explicitly say you are an AI speaking coach, "
+                "not a human. Begin the selected practice scenario with one short, friendly "
+                f"opening question. The session limit is {duration_seconds // 60} minutes."
             )
         )
         # Stop the pipeline when the learner leaves or the time limit expires.
         try:
             await asyncio.wait_for(learner_left.wait(), timeout=duration_seconds)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.info("Accent Coach session reached its duration limit.")
     finally:
         session.shutdown()
