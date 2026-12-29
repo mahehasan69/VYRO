@@ -8,3 +8,5 @@
 .accent-diagnostics-body>p{margin:4px 0 10px;color:#9eafae;font-size:11px;line-height:1.5}
 .accent-diagnostics-body pre{max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:12px;border:1px solid rgba(151,180,180,.15);border-radius:10px;background:#080e14;color:#c5d7d2;font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
 .accent-diagnostics-body .accent-session-actions button{flex:1}
+
+/* Accent Coach API requests use the same-origin /v1 route in production. */
