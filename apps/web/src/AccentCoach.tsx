@@ -55,7 +55,7 @@ export function AccentCoachPage() {
       "Time: " + new Date().toISOString(),
       "Page origin: " + window.location.origin,
       "API base configured: " + (API ? "yes" : "no (same-origin fallback)"),
-      "API endpoint: " + (API ? API.replace(/\\/$/, "") : window.location.origin) + "/v1/accent-coach/status",
+      "API endpoint: " + (API ? API.replace(/\/$/, "") : window.location.origin) + "/v1/accent-coach/status",
       "Credentials: included (browser session cookie)",
     ];
     try {
