@@ -256,9 +256,5 @@ export function AccentCoachPage() {
 
     </div>
 
-    <section className="accent-roadmap-card">
-      <div><span className="eyebrow">COMING IN THE NEXT MILESTONES</span><h3>One coach. More ways to practice.</h3><p>Live voice transport is being integrated first. A synchronized avatar, evidence-based speech analysis, learning history, and authorized Zoom interviews will follow in separate tested stages.</p></div>
-      <div className="accent-roadmap-tags"><span>Live voice agent</span><span>Animated avatar</span><span>Accent report</span><span>Zoom interviews</span></div>
-    </section>
   </section>;
 }
