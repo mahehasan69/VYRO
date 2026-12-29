@@ -6,6 +6,7 @@ on:
       - upgrade/complete-platform-3-7-2026-12-09
     paths:
       - "services/api/**"
+      - "services/accent-agent/**"
       - "apps/calls/**"
       - "database/**"
       - ".github/workflows/deploy-full-platform-staging.yml"
@@ -28,6 +29,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile LiveKit Accent Coach agent
+        run: python -m py_compile ../accent-agent/agent.py
       - run: npm install
       - run: npm run typecheck
       - run: npm test
