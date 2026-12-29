@@ -27,6 +27,16 @@ lk agent dev
 Use the LiveKit Agent Console URL printed by the CLI to test the agent. Never commit `.env.local`,
 API keys, or secrets.
 
+## Automated checks
+
+The GitHub workflow runs Python syntax validation, metadata parsing tests, and Ruff linting on pull requests that touch this service:
+
+```sh
+uv sync
+uv run python -m unittest discover -s tests -v
+uvx ruff check agent.py tests
+```
+
 ## Deploy
 
 Link the LiveKit project, then create/deploy the production agent:
