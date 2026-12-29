@@ -64,8 +64,8 @@ export function AccentCoachPage() {
         headers: { Accept: "application/json" },
       });
       const raw = await response.text();
-      let data: any = {};
-      try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+      let data: { available?: boolean; reason?: string; error?: { code?: string; message?: string } } = {};
+      try { data = raw ? JSON.parse(raw) as typeof data : {}; } catch { data = {}; }
       lines.push("Network request: reached server");
       lines.push("HTTP status: " + response.status + " " + response.statusText);
       lines.push("API available: " + (data?.available === true ? "yes" : data?.available === false ? "no" : "unknown"));
