@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLiveKitAccessToken, createRoomAdminToken } from "../src/accent-coach";
 
-function decodePart(value: string): Record<string, unknown> {
+function decodeBytes(value: string): Uint8Array {\n  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");\n  return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));\n}\n\nfunction decodePart(value: string): Record<string, unknown> {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   return JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)));
 }
@@ -25,7 +25,7 @@ describe("Accent Coach LiveKit access token", () => {
       exp: 1_800_000_300,
       video: { room: "accent-session-123", roomJoin: true, roomCreate: true, canPublish: true, canSubscribe: true },
     });
-    expect(signature.length).toBeGreaterThan(20);
+    expect(signature.length).toBeGreaterThan(20);\n    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("test-secret-with-enough-entropy"), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);\n    expect(await crypto.subtle.verify("HMAC", key, decodeBytes(signature), new TextEncoder().encode(header + "." + payload))).toBe(true);
   });
 
   it("caps the token lifetime at sixteen minutes", async () => {
