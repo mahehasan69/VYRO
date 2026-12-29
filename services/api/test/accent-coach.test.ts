@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLiveKitAccessToken } from "../src/accent-coach";
+import { createLiveKitAccessToken, createRoomAdminToken } from "../src/accent-coach";
 
 function decodePart(value: string): Record<string, unknown> {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
