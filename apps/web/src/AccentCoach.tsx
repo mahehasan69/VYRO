@@ -224,7 +224,9 @@ export function AccentCoachPage() {
     <div className="accent-coach-grid">
       <section className="accent-session-card">
         <div className="accent-card-heading"><div><span className="eyebrow">LIVE CONVERSATION</span><h3>Talk with Alex</h3></div></div>
-        <label className="accent-field">Practice scenario
+                <div className="accent-session-layout">
+          <div className="accent-session-setup">
+<label className="accent-field">Practice scenario
           <select value={practice} onChange={event => setPractice(event.target.value)} disabled={sessionActive}>
             <option>Everyday conversation</option><option>Job interview</option><option>Tell a story</option><option>Speak about your interests</option><option>Pronunciation warm-up</option>
           </select>
@@ -242,6 +244,8 @@ export function AccentCoachPage() {
           <input type="checkbox" checked={consentAccepted} onChange={event => setConsentAccepted(event.target.checked)} disabled={sessionActive}/>
           <span>I agree to send my microphone audio to the live voice service so Alex can respond. TiazenTalk does not save raw audio or transcripts in this milestone. The voice provider processes audio under its own terms.</span>
         </label>
+          </div>
+          <div className="accent-session-live">
         <div className="accent-live-status" role="status">
           <span className={"accent-live-dot "+(sessionActive ? "active" : "")}/>
           <span><b>{sessionState === "live" ? "Voice session active" : sessionState === "waiting" ? "Waiting for Alex" : sessionState === "connecting" ? "Connecting" : sessionState === "starting" ? "Starting session" : sessionState === "ending" ? "Ending session" : availability === "checking" ? "Checking voice service" : availability === "available" ? "Voice service ready" : "Live voice not configured"}</b><small>{sessionMessage}</small></span>
@@ -252,6 +256,8 @@ export function AccentCoachPage() {
         </div>}
         <div ref={audioContainerRef} className="accent-audio-container" aria-label="Alex's voice audio"/>
         <p className="accent-session-note">Selected: {practice} · {duration}. The AI coach will identify itself as AI throughout the session.</p>
+          </div>
+        </div>
       </section>
 
     </div>
