@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "services/api/**"
+      - "services/accent-agent/**"
       - "database/**"
       - ".github/workflows/api-checks.yml"
   pull_request:
