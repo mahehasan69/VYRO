@@ -53,6 +53,9 @@ Start by briefly introducing yourself as Alex, disclosing that you are an AI coa
 export default defineAgent({
   entry: async (ctx: JobContext) => {
     const scenario = readScenario(ctx.job.metadata || "{}");
+    // Join early, then wait for the learner before starting the conversational pipeline.
+    await ctx.connect();
+    await ctx.waitForParticipant();
     const session = new voice.AgentSession({
       stt: new inference.STT({
         model: process.env.ACCENT_STT_MODEL || "deepgram/nova-3",
