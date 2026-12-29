@@ -167,6 +167,13 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
       WHERE user_id = ? AND status = 'active' AND julianday(expires_at) > julianday('now') LIMIT 1
     `).bind(user.id).first();
     if (active) return fail("SESSION_ALREADY_ACTIVE", "End your current Accent Coach session before starting another.", 409);
+    const concurrent = await env.DB.prepare(`
+      SELECT COUNT(*) AS total FROM accent_coach_sessions
+      WHERE status = 'active' AND julianday(expires_at) > julianday('now')
+    `).first<{ total: number }>();
+    if ((concurrent?.total ?? 0) >= 5) {
+      return fail("CAPACITY_LIMIT", "All live coach rooms are currently in use. Please try again in a few minutes.", 429);
+    }
 
     const id = crypto.randomUUID();
     const room = "accent-" + id.replace(/-/g, "");
