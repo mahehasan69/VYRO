@@ -43,6 +43,7 @@ export function AccentCoachPage() {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyMessage, setHistoryMessage] = useState("Your conversation history will appear here.");
   const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [avatarVideoReady, setAvatarVideoReady] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
@@ -227,6 +228,7 @@ export function AccentCoachPage() {
           setSessionMessage("Alex is connected. Start speaking whenever you're ready.");
         }
         if (track.kind === Track.Kind.Video && avatarVideoRef.current) {
+          setAvatarVideoReady(false);
           track.attach(avatarVideoRef.current);
           avatarVideoRef.current.autoplay = true;
           avatarVideoRef.current.playsInline = true;
@@ -237,6 +239,7 @@ export function AccentCoachPage() {
         track.detach().forEach(element => element !== avatarVideoRef.current && element.remove());
         if (track.kind === Track.Kind.Video && avatarVideoRef.current) {
           avatarVideoRef.current.srcObject = null;
+          setAvatarVideoReady(false);
         }
         if (track.kind === Track.Kind.Audio) {
           setSessionState("waiting");
@@ -296,6 +299,7 @@ export function AccentCoachPage() {
     }
     setMicrophoneEnabled(false);
     setAgentSpeaking(false);
+    setAvatarVideoReady(false);
     if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
     if (id) {
       await fetch(API + "/v1/accent-coach/sessions/" + id + "/end", {
@@ -349,8 +353,8 @@ export function AccentCoachPage() {
         <div className="accent-coach-pills"><span>General American</span><span>Voice practice</span><span>Honest feedback</span></div>
       </div>
       <div className="accent-coach-agent accent-live-avatar" aria-label="Live video of Alex, the AI speaking coach">
-        <video ref={avatarVideoRef} className="accent-live-avatar-video" autoPlay playsInline muted/>
-        {!sessionActive && <div className="accent-live-avatar-placeholder"><span className="accent-live-avatar-mark">A</span><strong>Alex</strong><small>Your live coach will appear here when you start a session.</small></div>}
+        <video ref={avatarVideoRef} className="accent-live-avatar-video" autoPlay playsInline muted onLoadedData={() => setAvatarVideoReady(true)}/>
+        {!avatarVideoReady && <div className="accent-live-avatar-placeholder"><span className="accent-live-avatar-mark">A</span><strong>Alex</strong><small>Your live coach will appear here when you start a session.</small></div>}
         <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
         <span className="accent-ai-disclosure">AI-generated avatar · Not a human</span>
       </div>
