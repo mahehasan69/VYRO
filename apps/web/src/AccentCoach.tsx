@@ -39,19 +39,56 @@ export function AccentCoachPage() {
   const [sessionMessage, setSessionMessage] = useState("Your live coach is not connected.");
   const [microphoneEnabled, setMicrophoneEnabled] = useState(false);
   const [sessionId, setSessionId] = useState("");
+  const [diagnostics, setDiagnostics] = useState("Diagnostics have not run yet.");
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+  const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
 
+  const runDiagnostics = async () => {
+    setDiagnosticsBusy(true);
+    setDiagnosticsCopied(false);
+    const endpoint = API + "/v1/accent-coach/status";
+    const lines = [
+      "TiazenTalk Accent Coach diagnostics",
+      "Time: " + new Date().toISOString(),
+      "Page origin: " + window.location.origin,
+      "API base configured: " + (API ? "yes" : "no (same-origin fallback)"),
+      "API endpoint: " + (API ? API.replace(/\\/$/, "") : window.location.origin) + "/v1/accent-coach/status",
+      "Credentials: included (browser session cookie)",
+    ];
+    try {
+      const response = await fetch(endpoint, {
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+      const raw = await response.text();
+      let data: any = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+      lines.push("Network request: reached server");
+      lines.push("HTTP status: " + response.status + " " + response.statusText);
+      lines.push("API available: " + (data?.available === true ? "yes" : data?.available === false ? "no" : "unknown"));
+      if (data?.reason) lines.push("API reason: " + String(data.reason));
+      if (data?.error?.code) lines.push("API error code: " + String(data.error.code));
+      if (data?.error?.message) lines.push("API error message: " + String(data.error.message));
+      if (!response.ok && !data?.error?.message) lines.push("Response preview: " + raw.slice(0, 500));
+      if (response.ok) setAvailability(data?.available === true ? "available" : "unavailable");
+      else setAvailability("unavailable");
+    } catch (error) {
+      lines.push("Network request: failed before a readable HTTP response");
+      lines.push("Error type: " + (error instanceof Error ? error.name : "Unknown"));
+      lines.push("Error message: " + (error instanceof Error ? error.message : String(error)));
+      lines.push("Likely causes: API URL/routing, CORS, DNS, TLS, or browser network blocking.");
+      setAvailability("unavailable");
+    } finally {
+      setDiagnostics(lines.join("\\n"));
+      setDiagnosticsBusy(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
-    fetch(API + "/v1/accent-coach/status", { credentials: "include", headers: { Accept: "application/json" } })
-      .then(async response => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data?.error?.message || "Could not check voice service.");
-        if (!cancelled) setAvailability(data.available === true ? "available" : "unavailable");
-      })
-      .catch(() => { if (!cancelled) setAvailability("unavailable"); });
-    return () => { cancelled = true; };
+    void runDiagnostics();
   }, []);
 
   useEffect(() => () => {
@@ -257,6 +294,21 @@ export function AccentCoachPage() {
         </div>}
         <div ref={audioContainerRef} className="accent-audio-container" aria-label="Alex's voice audio"/>
         <p className="accent-session-note">Selected: {practice} · {duration}. The AI coach will identify itself as AI throughout the session.</p>
+        <section className="accent-diagnostics" aria-label="API diagnostics">
+          <button type="button" className="accent-diagnostics-toggle" onClick={() => setDiagnosticsOpen(value => !value)} aria-expanded={diagnosticsOpen}>
+            <span>Diagnostics</span><span>{diagnosticsOpen ? "Hide −" : "Open + "}</span>
+          </button>
+          {diagnosticsOpen && <div className="accent-diagnostics-body">
+            <p>Check whether this browser can reach the TiazenTalk API. The report excludes passwords, cookies, and access tokens.</p>
+            <pre>{diagnostics}</pre>
+            <div className="accent-session-actions">
+              <button type="button" className="outline-button" onClick={() => void runDiagnostics()} disabled={diagnosticsBusy}>{diagnosticsBusy ? "Checking…" : "Run again"}</button>
+              <button type="button" className="outline-button" onClick={() => {
+                void navigator.clipboard.writeText(diagnostics).then(() => setDiagnosticsCopied(true)).catch(() => setDiagnosticsCopied(false));
+              }}>{diagnosticsCopied ? "Copied" : "Copy report"}</button>
+            </div>
+          </div>}
+        </section>
       </section>
 
       <section className="accent-progress-card">
