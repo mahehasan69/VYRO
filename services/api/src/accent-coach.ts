@@ -101,7 +101,7 @@ async function createRoomAdminToken(apiKey: string, apiSecret: string, room: str
   return signingInput + "." + b64url(signature);
 }
 
-async function dispatchCoachAgent(env: Env, room: string, scenario: string, sessionId: string): Promise<boolean> {
+async function dispatchCoachAgent(env: Env, room: string, scenario: string, sessionId: string, durationSeconds: number): Promise<boolean> {
   if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) return false;
   const baseUrl = env.LIVEKIT_URL.replace(/^wss:\/\//i, "https://").replace(/\/$/, "");
   const token = await createRoomAdminToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, room);
@@ -112,7 +112,7 @@ async function dispatchCoachAgent(env: Env, room: string, scenario: string, sess
       body: JSON.stringify({
         agent_name: env.ACCENT_COACH_AGENT_NAME || "tiazentalk-accent-coach",
         room,
-        metadata: JSON.stringify({ session_id: sessionId, scenario }),
+        metadata: JSON.stringify({ session_id: sessionId, scenario, duration_seconds: durationSeconds }),
       }),
     });
     return response.ok;
