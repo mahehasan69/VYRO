@@ -83,6 +83,42 @@ export async function createLiveKitAccessToken(input: {
   return signingInput + "." + b64url(signature);
 }
 
+
+async function createRoomAdminToken(apiKey: string, apiSecret: string, room: string): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const payload = b64url(encoder.encode(JSON.stringify({
+    iss: apiKey,
+    sub: "tiazentalk-accent-coach-api",
+    iat: now,
+    nbf: now - 5,
+    exp: now + 60,
+    video: { room, roomAdmin: true },
+  })));
+  const signingInput = header + "." + payload;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(apiSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(signingInput)));
+  return signingInput + "." + b64url(signature);
+}
+
+async function dispatchCoachAgent(env: Env, room: string, scenario: string, sessionId: string): Promise<boolean> {
+  if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) return false;
+  const baseUrl = env.LIVEKIT_URL.replace(/^wss:\/\//i, "https://").replace(/\/$/, "");
+  const token = await createRoomAdminToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, room);
+  try {
+    const response = await fetch(baseUrl + "/twirp/livekit.AgentDispatchService/CreateDispatch", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        agent_name: env.ACCENT_COACH_AGENT_NAME || "tiazentalk-accent-coach",
+        room,
+        metadata: JSON.stringify({ session_id: sessionId, scenario }),
+      }),
+    });
+    return response.ok;
+  } catch { return false; }
+}
+
 export async function cleanupAccentCoachSessions(env: Env): Promise<void> {
   await env.DB.prepare(`
     UPDATE accent_coach_sessions
