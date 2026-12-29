@@ -91,7 +91,15 @@ async def entrypoint(ctx):
         agent=AccentCoachAgent(scenario),
         record=False,
     )
-    await ctx.wait_for_participant()
+    learner_left = asyncio.Event()
+    ctx.room.on("participant_disconnected", lambda _participant: learner_left.set())
+    try:
+        await asyncio.wait_for(ctx.wait_for_participant(), timeout=30)
+    except asyncio.TimeoutError:
+        logger.warning("No learner joined the Accent Coach room within 30 seconds.")
+        await ctx.delete_room()
+        return
+
     await session.generate_reply(
         instructions=(
             "Introduce yourself as Alex, explicitly say you are an AI speaking coach and not a human. "
@@ -99,13 +107,13 @@ async def entrypoint(ctx):
             f"The session has a {duration_seconds // 60}-minute time limit."
         )
     )
-    # The room is unique to this session. Delete it at the server-enforced limit;
-    # LiveKit also ends the job when the learner leaves the room.
-    await asyncio.sleep(duration_seconds)
+    # Stop billing and close the room as soon as the learner leaves, or when
+    # the selected session duration expires.
     try:
-        await ctx.delete_room()
-    except Exception:
-        logger.info("Accent Coach room was already closed or removed.")
+        await asyncio.wait_for(learner_left.wait(), timeout=duration_seconds)
+    except asyncio.TimeoutError:
+        logger.info("Accent Coach session reached its duration limit.")
+    await ctx.delete_room()
 
 
 if __name__ == "__main__":
