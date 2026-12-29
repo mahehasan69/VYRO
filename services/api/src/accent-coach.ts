@@ -101,6 +101,39 @@ export async function createRoomAdminToken(apiKey: string, apiSecret: string, ro
   return signingInput + "." + b64url(signature);
 }
 
+
+async function createRoomDeleteToken(apiKey: string, apiSecret: string, room: string): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const payload = b64url(encoder.encode(JSON.stringify({
+    iss: apiKey,
+    sub: "tiazentalk-accent-coach-api",
+    iat: now,
+    nbf: now - 5,
+    exp: now + 60,
+    video: { room, roomCreate: true },
+  })));
+  const signingInput = header + "." + payload;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(apiSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(signingInput)));
+  return signingInput + "." + b64url(signature);
+}
+
+async function deleteLiveKitRoom(env: Env, room: string): Promise<void> {
+  if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) return;
+  const baseUrl = env.LIVEKIT_URL.replace(/^wss:\/\//i, "https://").replace(/\/$/, "");
+  const token = await createRoomDeleteToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, room);
+  try {
+    await fetch(baseUrl + "/twirp/livekit.RoomService/DeleteRoom", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ room }),
+    });
+  } catch {
+    // The agent also deletes its room on disconnect or session expiry.
+  }
+}
+
 async function dispatchCoachAgent(env: Env, room: string, scenario: string, sessionId: string, durationSeconds: number): Promise<boolean> {
   if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) return false;
   const baseUrl = env.LIVEKIT_URL.replace(/^wss:\/\//i, "https://").replace(/\/$/, "");
@@ -225,12 +258,18 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
     if (!originAllowed(request, env)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
     const user = await authenticatedUser(request, env);
     if (!user) return fail("UNAUTHENTICATED", "Sign in to end this session.", 401);
+    const session = await env.DB.prepare(`
+      SELECT room_name FROM accent_coach_sessions
+      WHERE id=? AND user_id=? AND status='active'
+    `).bind(endMatch[1], user.id).first<{ room_name: string }>();
+    if (!session) return fail("SESSION_NOT_FOUND", "The active session was not found.", 404);
     const result = await env.DB.prepare(`
       UPDATE accent_coach_sessions
       SET status='ended', ended_at=datetime('now')
       WHERE id=? AND user_id=? AND status='active'
     `).bind(endMatch[1], user.id).run();
     if ((result.meta?.changes ?? 0) === 0) return fail("SESSION_NOT_FOUND", "The active session was not found.", 404);
+    await deleteLiveKitRoom(env, session.room_name);
     return json({ ok: true, sessionId: endMatch[1], status: "ended" });
   }
   return null;
