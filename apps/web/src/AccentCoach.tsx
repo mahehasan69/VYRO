@@ -141,6 +141,7 @@ export function AccentCoachPage() {
       const room = roomRef.current;
       roomRef.current = null;
       if (room) await room.disconnect().catch(() => undefined);
+      if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
       const failedSessionId = createdSessionId;
       if (failedSessionId) {
         void fetch(API + "/v1/accent-coach/sessions/" + failedSessionId + "/end", {
