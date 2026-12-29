@@ -25,16 +25,11 @@ class ScenarioMetadataTests(unittest.TestCase):
         self.assertEqual(scenario_from_metadata("{not-json"), ("everyday", 600))
 
     def test_invalid_duration_falls_back(self):
-        for duration in (true_value(), 0, 301, "600", None):
+        for duration in (True, 0, 301, "600", None):
             with self.subTest(duration=duration):
                 import json
                 metadata = json.dumps({"scenario": "story", "duration_seconds": duration})
                 self.assertEqual(scenario_from_metadata(metadata), ("story", 600))
-
-
-def true_value():
-    return True
-
 
 if __name__ == "__main__":
     unittest.main()
