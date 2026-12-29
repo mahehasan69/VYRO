@@ -32,7 +32,10 @@ describe("Accent Coach LiveKit access token", () => {
     });
     expect(signature.length).toBeGreaterThan(20);
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("test-secret-with-enough-entropy"), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-    expect(await crypto.subtle.verify("HMAC", key, decodeBytes(signature), new TextEncoder().encode(header + "." + payload))).toBe(true);
+    const signatureBytes = decodeBytes(signature);
+    const signatureBuffer = new ArrayBuffer(signatureBytes.byteLength);
+    new Uint8Array(signatureBuffer).set(signatureBytes);
+    expect(await crypto.subtle.verify("HMAC", key, signatureBuffer, new TextEncoder().encode(header + "." + payload))).toBe(true);
   });
 
   it("caps the token lifetime at sixteen minutes", async () => {
