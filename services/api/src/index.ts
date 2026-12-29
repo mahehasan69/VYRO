@@ -84,7 +84,7 @@ function withSecurity(response: Response, cors: Headers): Response {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   headers.set("Cache-Control", "no-store");
   return new Response(response.body, { status: response.status, headers });
 }
