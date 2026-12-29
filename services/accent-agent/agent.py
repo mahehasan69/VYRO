@@ -111,7 +111,6 @@ async def entrypoint(ctx):
 
     # Add a real-time talking avatar when the LiveAvatar API key is configured.
     # Sandbox mode is free and intentionally ends after about one minute.
-    avatar = None
     if os.getenv("LIVEAVATAR_API_KEY"):
         avatar = liveavatar.AvatarSession(
             avatar_id="dd73ea75-1218-4ef3-92ce-606d5f7fbc0a",
