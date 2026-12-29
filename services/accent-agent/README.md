@@ -10,6 +10,7 @@ a unique, private room after the signed-in learner accepts the voice-session con
 - Handles everyday conversation, interview practice, storytelling, interests, and pronunciation warm-ups.
 - Uses LiveKit Inference for speech-to-text, conversation, and text-to-speech; no separate provider API keys are embedded in this repository.
 - Uses turn detection and natural interruptions.
+- Adds a real-time LiveAvatar face when `LIVEAVATAR_API_KEY` is configured. Sandbox mode is enabled for free integration tests; the sandbox avatar session ends after about one minute.
 - Discloses that Alex is an AI agent, not a human.
 - Gives honest, evidence-limited coaching; it does not invent accent percentages or precise phoneme scores.
 - Calls `AgentSession.start(record=False)` so LiveKit Agent Insights does not upload session audio, transcripts, traces, or logs.
@@ -39,6 +40,15 @@ lk agent deploy
 Choose the same LiveKit project whose secure `wss://` URL and API credentials are configured
 as Cloudflare Worker secrets. Confirm the deployed agent is healthy and the dispatch name exactly
 matches `tiazentalk-accent-coach`.
+
+Before deploying the avatar-enabled agent, add `LIVEAVATAR_API_KEY` to this LiveKit agent's encrypted secrets. Create the key at https://app.liveavatar.com/developers. Do not commit it or put it in the frontend. The code uses LiveAvatar's free Sandbox Mode and the fixed sandbox avatar for the first test; sandbox video ends after about one minute and does not consume credits.
+
+Update the agent secret from `services/accent-agent` with:
+
+```sh
+lk agent update-secrets --secrets "LIVEAVATAR_API_KEY=YOUR_KEY"
+lk agent deploy
+```
 
 Only after the agent is healthy, configure the TiazenTalk API Worker:
 
