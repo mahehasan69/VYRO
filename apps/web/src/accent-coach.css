@@ -40,3 +40,10 @@
 @keyframes accent-orbit-pulse{0%,100%{opacity:.55;scale:1}50%{opacity:1;scale:1.045}}
 @media(prefers-reduced-motion:reduce){.accent-agent-avatar,.accent-agent-face i,.accent-agent-face b,.accent-agent-orbit{animation:none!important;transition:none!important}}
 @media(max-width:420px){.accent-transcript-message{max-width:96%}.accent-transcript-actions{display:grid}.accent-transcript-actions button{width:100%}}
+
+.accent-chat-compose{display:flex;gap:8px;margin-top:12px}
+.accent-chat-compose input{min-width:0;flex:1;min-height:42px;padding:0 12px;border:1px solid rgba(151,180,180,.2);border-radius:10px;background:#0b121a;color:#edf5f2;font:inherit;font-size:12px}
+.accent-chat-compose input:focus{outline:2px solid rgba(99,214,184,.45);outline-offset:1px}
+.accent-chat-compose button{min-width:72px;min-height:42px}
+.accent-chat-compose button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:420px){.accent-chat-compose{display:grid;grid-template-columns:1fr}.accent-chat-compose button{width:100%}}
