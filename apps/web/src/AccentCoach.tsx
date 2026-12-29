@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AccentCoachLiveSession } from "./AccentCoachLiveSession";
 import type { ReactNode } from "react";
 
 type MicState = "idle" | "checking" | "ready" | "denied" | "unsupported";
@@ -76,9 +77,10 @@ export function AccentCoachPage() {
         <div className={"accent-mic-status accent-mic-"+micState} role="status"><span className="accent-mic-icon"><MicIcon/></span><span><b>{micState === "ready" ? "Microphone ready" : micState === "checking" ? "Checking microphone" : "Microphone check"}</b><small>{micMessage[micState]}</small></span></div>
         <div className="accent-session-actions">
           <button type="button" className="outline-button" onClick={() => void checkMicrophone()} disabled={micState === "checking"}>{micState === "checking" ? "Checking…" : micState === "ready" ? "Check again" : "Test microphone"}</button>
-          <button type="button" className="primary-button" disabled title="Live voice agent will be enabled after the voice service is configured.">Live session coming next</button>
+          
         </div>
-        <p className="accent-session-note">Selected: {practice} · {duration}. No audio is recorded or uploaded by this microphone check.</p>
+        <p className="accent-session-note">Selected: {practice} · {duration}. The microphone check above does not record or upload audio.</p>
+        <AccentCoachLiveSession scenario={practice} duration={duration} />
       </section>
 
       <section className="accent-progress-card">
