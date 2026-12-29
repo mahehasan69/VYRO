@@ -165,22 +165,29 @@ export function AccentCoachPage() {
 
       const room = new Room({ adaptiveStream: true, dynacast: true });
       roomRef.current = room;
-      room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
-        for (const segment of segments) {
-          if (!segment.final || !segment.text?.trim()) continue;
-          const message: TranscriptMessage = {
-            id: crypto.randomUUID(),
-            speaker: participant?.identity === room.localParticipant.identity ? "user" : "agent",
-            text: segment.text.trim().slice(0, 4000),
-            createdAt: new Date().toISOString(),
-          };
-          setTranscriptMessages(previous => [...previous, message]);
-          void fetch(API + "/v1/accent-coach/sessions/" + createdSessionId + "/transcript", {
-            method: "POST", credentials: "include",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({ messages: [{ id: message.id, speaker: message.speaker, text: message.text }] }),
-          }).catch(() => undefined);
+      room.registerTextStreamHandler("lk.transcription", async (reader, participantInfo) => {
+        let transcriptText = "";
+        try {
+          transcriptText = await reader.readAll();
+        } catch {
+          return;
         }
+        const attributes = reader.info.attributes ?? {};
+        const isTranscription = Boolean(attributes["lk.transcribed_track_id"]);
+        const isFinal = attributes["lk.transcription_final"] === "true";
+        if (!isTranscription || !isFinal || !transcriptText.trim()) return;
+        const message: TranscriptMessage = {
+          id: crypto.randomUUID(),
+          speaker: participantInfo.identity === room.localParticipant.identity ? "user" : "agent",
+          text: transcriptText.trim().slice(0, 4000),
+          createdAt: new Date().toISOString(),
+        };
+        setTranscriptMessages(previous => [...previous, message]);
+        void fetch(API + "/v1/accent-coach/sessions/" + createdSessionId + "/transcript", {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ messages: [{ id: message.id, speaker: message.speaker, text: message.text }] }),
+        }).catch(() => undefined);
       });
       room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
         setAgentSpeaking(speakers.some(participant => participant.identity !== room.localParticipant.identity));
