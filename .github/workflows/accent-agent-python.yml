@@ -28,7 +28,7 @@ jobs:
           python-version: "3.11"
       - uses: astral-sh/setup-uv@v5
       - name: Install agent dependencies
-        run: uv sync
+        run: uv sync --no-install-project
       - name: Validate Python syntax
         run: uv run python -m compileall -q agent.py tests
       - name: Run metadata tests
