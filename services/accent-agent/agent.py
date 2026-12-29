@@ -73,13 +73,11 @@ async def entrypoint(ctx):
 
     session = AgentSession(
         stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
-        llm=inference.LLM(
-            model="google/gemma-4-31b-it",
-            extra_kwargs={"temperature": 0.55, "max_completion_tokens": 320},
-        ),
+        llm=inference.LLM(model="google/gemma-4-31b-it"),
         tts=inference.TTS(
             model="fishaudio/s3-pro",
             voice="fa4c9eb3dccc4806b382b40d61c6b10a",
+            language="en",
         ),
         turn_handling=TurnHandlingOptions(
             turn_detection=inference.TurnDetector(),
