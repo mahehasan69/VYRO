@@ -122,6 +122,12 @@ export function AccentCoachPage() {
         setMicrophoneEnabled(false);
         if (roomRef.current === room) {
           roomRef.current = null;
+          if (createdSessionId) {
+            void fetch(API + "/v1/accent-coach/sessions/" + createdSessionId + "/end", {
+              method: "POST", credentials: "include",
+            }).catch(() => undefined);
+          }
+          setSessionId("");
           setSessionState("error");
           setSessionMessage("The voice connection ended. You can start a new session.");
         }
@@ -174,6 +180,16 @@ export function AccentCoachPage() {
     const timer = window.setTimeout(() => { void endSession(); }, durationSeconds[duration] * 1000);
     return () => window.clearTimeout(timer);
   }, [sessionId]);
+
+  useEffect(() => {
+    if (!sessionId || sessionState === "live" || sessionState === "ending" || sessionState === "idle") return;
+    const timer = window.setTimeout(async () => {
+      await endSession();
+      setSessionState("error");
+      setSessionMessage("Alex did not join in time. Check the voice service and try again.");
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [sessionId, sessionState]);
 
   const toggleMicrophone = async () => {
     const room = roomRef.current;
