@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
 
 type MicState = "idle" | "checking" | "ready" | "denied" | "unsupported";
@@ -25,10 +24,6 @@ const durationSeconds: Record<string, number> = { "5 minutes": 300, "10 minutes"
 function MicIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></svg>;
 }
-function Feature({ icon, title, description }: { icon: ReactNode; title: string; description: string }) {
-  return <article className="accent-feature"><span className="accent-feature-icon">{icon}</span><div><h3>{title}</h3><p>{description}</p></div></article>;
-}
-
 export function AccentCoachPage() {
   const [micState, setMicState] = useState<MicState>("idle");
   const [practice, setPractice] = useState("Everyday conversation");
@@ -228,7 +223,7 @@ export function AccentCoachPage() {
 
     <div className="accent-coach-grid">
       <section className="accent-session-card">
-        <div className="accent-card-heading"><div><span className="eyebrow">YOUR NEXT SESSION</span><h3>Start with a conversation</h3></div><span className="accent-step">02 / 03</span></div>
+        <div className="accent-card-heading"><div><span className="eyebrow">LIVE CONVERSATION</span><h3>Talk with Alex</h3></div></div>
         <label className="accent-field">Practice scenario
           <select value={practice} onChange={event => setPractice(event.target.value)} disabled={sessionActive}>
             <option>Everyday conversation</option><option>Job interview</option><option>Tell a story</option><option>Speak about your interests</option><option>Pronunciation warm-up</option>
@@ -259,13 +254,6 @@ export function AccentCoachPage() {
         <p className="accent-session-note">Selected: {practice} · {duration}. The AI coach will identify itself as AI throughout the session.</p>
       </section>
 
-      <section className="accent-progress-card">
-        <span className="eyebrow">YOUR COACHING PLAN</span><h3>What we'll work on</h3>
-        <Feature icon="Aa" title="Clear pronunciation" description="Practice American vowels, R, T, consonants, and word endings."/>
-        <Feature icon="〰" title="Natural rhythm" description="Work on stress, connected speech, pacing, and intonation."/>
-        <Feature icon="◎" title="Speaking confidence" description="Build comfort with spontaneous answers and longer conversations."/>
-        <Feature icon="✓" title="Honest session reviews" description="Get examples, specific corrections, and exercises—not inflated scores."/>
-      </section>
     </div>
 
     <section className="accent-roadmap-card">
