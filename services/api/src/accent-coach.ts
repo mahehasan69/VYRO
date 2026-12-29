@@ -59,7 +59,7 @@ export async function createLiveKitAccessToken(input: {
   nowSeconds?: number;
 }): Promise<string> {
   const now = input.nowSeconds ?? Math.floor(Date.now() / 1000);
-  const ttl = Math.min(600, Math.max(60, input.ttlSeconds ?? 300));
+  const ttl = Math.min(960, Math.max(60, input.ttlSeconds ?? 300));
   const header = b64url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const payload = b64url(encoder.encode(JSON.stringify({
     iss: input.apiKey,
@@ -89,7 +89,7 @@ export async function cleanupAccentCoachSessions(env: Env): Promise<void> {
     SET status = 'expired', ended_at = COALESCE(ended_at, datetime('now'))
     WHERE id IN (
       SELECT id FROM accent_coach_sessions
-      WHERE status = 'active' AND expires_at <= datetime('now')
+      WHERE status = 'active' AND julianday(expires_at) <= julianday('now')
       ORDER BY expires_at LIMIT 200
     )
   `).run();
@@ -100,7 +100,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
   if (path === "/v1/accent-coach/status" && request.method === "GET") {
     const user = await authenticatedUser(request, env);
     if (!user) return fail("UNAUTHENTICATED", "Sign in to use Accent Coach.", 401);
-    const configured = !!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET && env.ACCENT_COACH_AGENT_READY === "true");
+    const configured = !!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET && env.LIVEKIT_API_SECRET.length >= 32 && env.LIVEKIT_URL.startsWith("wss://") && env.ACCENT_COACH_AGENT_READY === "true");
     return json({ ok: true, available: configured, provider: configured ? "livekit" : null,
       reason: configured ? null : "VOICE_AGENT_NOT_CONFIGURED" });
   }
@@ -110,7 +110,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
     const user = await authenticatedUser(request, env);
     if (!user) return fail("UNAUTHENTICATED", "Sign in to start a practice session.", 401);
 
-    if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET || env.ACCENT_COACH_AGENT_READY !== "true") {
+    if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET || env.LIVEKIT_API_SECRET.length < 32 || !env.LIVEKIT_URL.startsWith("wss://") || env.ACCENT_COACH_AGENT_READY !== "true") {
       return fail("VOICE_AGENT_NOT_CONFIGURED", "The live voice coach is not configured yet. Your microphone will not be opened.", 503);
     }
 
@@ -128,7 +128,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
     await cleanupAccentCoachSessions(env);
     const active = await env.DB.prepare(`
       SELECT id FROM accent_coach_sessions
-      WHERE user_id = ? AND status = 'active' AND expires_at > datetime('now') LIMIT 1
+      WHERE user_id = ? AND status = 'active' AND julianday(expires_at) > julianday('now') LIMIT 1
     `).bind(user.id).first();
     if (active) return fail("SESSION_ALREADY_ACTIVE", "End your current Accent Coach session before starting another.", 409);
 
@@ -147,7 +147,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
         apiSecret: env.LIVEKIT_API_SECRET,
         identity: "learner-" + user.id,
         room,
-        ttlSeconds: Math.min(600, duration + 60),
+        ttlSeconds: duration + 60,
       });
       return json({
         ok: true,
