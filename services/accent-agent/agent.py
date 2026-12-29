@@ -93,6 +93,7 @@ async def entrypoint(ctx):
         agent=AccentCoachAgent(scenario),
         record=False,
     )
+    await ctx.wait_for_participant()
     await session.generate_reply(
         instructions=(
             "Introduce yourself as Alex, explicitly say you are an AI speaking coach and not a human. "
