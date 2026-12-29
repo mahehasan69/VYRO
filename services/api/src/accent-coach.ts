@@ -232,7 +232,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
       const token = await createLiveKitAccessToken({
         apiKey: env.LIVEKIT_API_KEY,
         apiSecret: env.LIVEKIT_API_SECRET,
-        identity: "learner-" + user.id,
+        identity: "learner-" + crypto.randomUUID(),
         room,
         ttlSeconds: duration + 60,
       });
