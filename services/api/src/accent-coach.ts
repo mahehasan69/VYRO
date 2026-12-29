@@ -1,0 +1,178 @@
+import type { Env } from "./index";
+
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status,
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+});
+const fail = (code: string, message: string, status: number) => json({ error: { code, message } }, status);
+const encoder = new TextEncoder();
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
+  .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+const sha256 = async (value: string) => b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
+
+function sessionCredential(request: Request): string | null {
+  const bearer = /^Bearer ([A-Za-z0-9_-]{30,100})$/.exec(request.headers.get("Authorization") ?? "");
+  if (bearer) return bearer[1];
+  const cookieName = "__Host-vyro_session=";
+  const cookie = (request.headers.get("Cookie") ?? "").split(";").map(part => part.trim()).find(part => part.startsWith(cookieName));
+  const value = cookie?.slice(cookieName.length) ?? "";
+  return /^[A-Za-z0-9_-]{30,100}$/.test(value) ? value : null;
+}
+
+async function authenticatedUser(request: Request, env: Env): Promise<{ id: string } | null> {
+  const credential = sessionCredential(request);
+  if (!credential) return null;
+  return env.DB.prepare(`
+    SELECT u.id
+    FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ? AND s.revoked_at IS NULL
+      AND julianday(s.expires_at) > julianday('now') AND u.status = 'active'
+    LIMIT 1
+  `).bind(await sha256(credential)).first<{ id: string }>();
+}
+
+function originAllowed(request: Request, env: Env): boolean {
+  const origin = request.headers.get("Origin") ?? "";
+  const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
+  const stagingAllowed = env.APP_ENV === "staging"
+    && /^https:\/\/[a-z0-9-]+\.vyro-staging\.pages\.dev$/i.test(origin);
+  return !!origin && (allowed.includes(origin) || stagingAllowed);
+}
+
+async function readBody(request: Request): Promise<Record<string, unknown> | null> {
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (length > 8192) return null;
+  try {
+    const raw = await request.text();
+    if (raw.length > 8192) return null;
+    const value: unknown = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+export async function createLiveKitAccessToken(input: {
+  apiKey: string;
+  apiSecret: string;
+  identity: string;
+  room: string;
+  ttlSeconds?: number;
+  nowSeconds?: number;
+}): Promise<string> {
+  const now = input.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const ttl = Math.min(600, Math.max(60, input.ttlSeconds ?? 300));
+  const header = b64url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const payload = b64url(encoder.encode(JSON.stringify({
+    iss: input.apiKey,
+    sub: input.identity,
+    iat: now,
+    nbf: now - 5,
+    exp: now + ttl,
+    name: "TiazenTalk learner",
+    video: {
+      room: input.room,
+      roomJoin: true,
+      roomCreate: true,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
+    },
+  })));
+  const signingInput = header + "." + payload;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(input.apiSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(signingInput)));
+  return signingInput + "." + b64url(signature);
+}
+
+export async function cleanupAccentCoachSessions(env: Env): Promise<void> {
+  await env.DB.prepare(`
+    UPDATE accent_coach_sessions
+    SET status = 'expired', ended_at = COALESCE(ended_at, datetime('now'))
+    WHERE id IN (
+      SELECT id FROM accent_coach_sessions
+      WHERE status = 'active' AND expires_at <= datetime('now')
+      ORDER BY expires_at LIMIT 200
+    )
+  `).run();
+}
+
+export async function handleAccentCoach(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const path = url.pathname;
+  if (path === "/v1/accent-coach/status" && request.method === "GET") {
+    const user = await authenticatedUser(request, env);
+    if (!user) return fail("UNAUTHENTICATED", "Sign in to use Accent Coach.", 401);
+    const configured = !!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET && env.ACCENT_COACH_AGENT_READY === "true");
+    return json({ ok: true, available: configured, provider: configured ? "livekit" : null,
+      reason: configured ? null : "VOICE_AGENT_NOT_CONFIGURED" });
+  }
+
+  if (path === "/v1/accent-coach/sessions" && request.method === "POST") {
+    if (!originAllowed(request, env)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
+    const user = await authenticatedUser(request, env);
+    if (!user) return fail("UNAUTHENTICATED", "Sign in to start a practice session.", 401);
+
+    if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET || env.ACCENT_COACH_AGENT_READY !== "true") {
+      return fail("VOICE_AGENT_NOT_CONFIGURED", "The live voice coach is not configured yet. Your microphone will not be opened.", 503);
+    }
+
+    const body = await readBody(request);
+    if (!body) return fail("INVALID_BODY", "Send a valid JSON object.", 400);
+    if (body.consent !== true || body.consentVersion !== "accent-coach-consent-v1") {
+      return fail("CONSENT_REQUIRED", "Review and accept the voice-session consent before continuing.", 400);
+    }
+    const scenario = typeof body.scenario === "string" ? body.scenario : "";
+    const scenarios = ["everyday", "interview", "story", "interests", "pronunciation"];
+    if (!scenarios.includes(scenario)) return fail("INVALID_SCENARIO", "Choose a supported practice scenario.", 400);
+    const duration = Number(body.durationSeconds);
+    if (![300, 600, 900].includes(duration)) return fail("INVALID_DURATION", "Choose a 5, 10, or 15 minute session.", 400);
+
+    await cleanupAccentCoachSessions(env);
+    const active = await env.DB.prepare(`
+      SELECT id FROM accent_coach_sessions
+      WHERE user_id = ? AND status = 'active' AND expires_at > datetime('now') LIMIT 1
+    `).bind(user.id).first();
+    if (active) return fail("SESSION_ALREADY_ACTIVE", "End your current Accent Coach session before starting another.", 409);
+
+    const id = crypto.randomUUID();
+    const room = "accent-" + id.replace(/-/g, "");
+    const expiresAt = new Date(Date.now() + duration * 1000).toISOString();
+    await env.DB.prepare(`
+      INSERT INTO accent_coach_sessions
+        (id, user_id, room_name, scenario, duration_limit_seconds, consent_version, expires_at)
+      VALUES (?, ?, ?, ?, ?, 'accent-coach-consent-v1', ?)
+    `).bind(id, user.id, room, scenario, duration, expiresAt).run();
+
+    try {
+      const token = await createLiveKitAccessToken({
+        apiKey: env.LIVEKIT_API_KEY,
+        apiSecret: env.LIVEKIT_API_SECRET,
+        identity: "learner-" + user.id,
+        room,
+        ttlSeconds: Math.min(600, duration + 60),
+      });
+      return json({
+        ok: true,
+        session: { id, scenario, durationSeconds: duration, expiresAt },
+        connection: { url: env.LIVEKIT_URL, token, tokenExpiresIn: Math.min(600, duration + 60) },
+        audioPolicy: { rawAudioStored: false, transcriptStored: false },
+      }, 201);
+    } catch {
+      await env.DB.prepare("UPDATE accent_coach_sessions SET status='ended', ended_at=datetime('now') WHERE id=?").bind(id).run();
+      return fail("VOICE_TOKEN_FAILED", "A secure voice connection could not be created.", 503);
+    }
+  }
+
+  const endMatch = /^\/v1\/accent-coach\/sessions\/([0-9a-f-]{36})\/end$/.exec(path);
+  if (endMatch && request.method === "POST") {
+    if (!originAllowed(request, env)) return fail("ORIGIN_NOT_ALLOWED", "This app origin is not allowed.", 403);
+    const user = await authenticatedUser(request, env);
+    if (!user) return fail("UNAUTHENTICATED", "Sign in to end this session.", 401);
+    const result = await env.DB.prepare(`
+      UPDATE accent_coach_sessions
+      SET status='ended', ended_at=datetime('now')
+      WHERE id=? AND user_id=? AND status='active'
+    `).bind(endMatch[1], user.id).run();
+    if ((result.meta?.changes ?? 0) === 0) return fail("SESSION_NOT_FOUND", "The active session was not found.", 404);
+    return json({ ok: true, sessionId: endMatch[1], status: "ended" });
+  }
+  return null;
+}
