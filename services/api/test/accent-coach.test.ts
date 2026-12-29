@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { createLiveKitAccessToken } from "../src/accent-coach";
+
+function decodePart(value: string): Record<string, unknown> {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)));
+}
+
+describe("Accent Coach LiveKit access token", () => {
+  it("issues a short-lived room-scoped learner token", async () => {
+    const token = await createLiveKitAccessToken({
+      apiKey: "LK_TEST_KEY",
+      apiSecret: "test-secret-with-enough-entropy",
+      identity: "learner-user-123",
+      room: "accent-session-123",
+      ttlSeconds: 300,
+      nowSeconds: 1_800_000_000,
+    });
+    const [header, payload, signature] = token.split(".");
+    expect(decodePart(header)).toMatchObject({ alg: "HS256", typ: "JWT" });
+    expect(decodePart(payload)).toMatchObject({
+      iss: "LK_TEST_KEY",
+      sub: "learner-user-123",
+      iat: 1_800_000_000,
+      exp: 1_800_000_300,
+      video: { room: "accent-session-123", roomJoin: true, roomCreate: true, canPublish: true, canSubscribe: true },
+    });
+    expect(signature.length).toBeGreaterThan(20);
+  });
+
+  it("caps the token lifetime at ten minutes", async () => {
+    const token = await createLiveKitAccessToken({
+      apiKey: "LK_TEST_KEY",
+      apiSecret: "test-secret",
+      identity: "learner",
+      room: "room",
+      ttlSeconds: 3600,
+      nowSeconds: 1000,
+    });
+    expect(decodePart(token.split(".")[1]).exp).toBe(1600);
+  });
+});
