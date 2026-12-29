@@ -13,7 +13,7 @@ type SessionResponse = {
   connection: { url: string; token: string; tokenExpiresIn: number };
 };
 const API = import.meta.env.VITE_TiazenTalk_API_URL || import.meta.env.VITE_VYRO_API_URL || "";
-const CONSENT_VERSION = "accent-coach-consent-v1";
+const CONSENT_VERSION = "accent-coach-consent-v2";
 const scenarioIds: Record<string, Scenario> = {
   "Everyday conversation": "everyday",
   "Job interview": "interview",
