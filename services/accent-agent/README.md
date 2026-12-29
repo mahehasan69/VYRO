@@ -39,12 +39,25 @@ uvx ruff check agent.py tests
 
 ## Deploy
 
-Link the LiveKit project, then create/deploy the production agent:
+From the repository root, enter this service directory:
 
 ```sh
+cd services/accent-agent
+lk cloud auth
+lk project list
+lk project set-default "<your TiazenTalk LiveKit project>"
 lk agent create
-lk agent deploy
 ```
+
+The first `lk agent create` registers the agent and creates `livekit.toml` for that LiveKit project. The checked-in Dockerfile is used to build the worker. For later code updates, run:
+
+```sh
+lk agent deploy
+lk agent status
+lk agent logs
+```
+
+Do not commit the generated `livekit.toml` if it contains project-specific identifiers, and never commit credentials.
 
 Choose the same LiveKit project whose secure `wss://` URL and API credentials are configured
 as Cloudflare Worker secrets. Confirm the deployed agent is healthy and the dispatch name exactly
