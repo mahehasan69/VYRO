@@ -239,6 +239,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
       const dispatched = await dispatchCoachAgent(env, room, scenario, id, duration);
       if (!dispatched) {
         await env.DB.prepare("UPDATE accent_coach_sessions SET status='ended', ended_at=datetime('now') WHERE id=?").bind(id).run();
+        await deleteLiveKitRoom(env, room);
         return fail("VOICE_AGENT_UNAVAILABLE", "Alex could not join the room. Please try again shortly.", 503);
       }
       return json({
