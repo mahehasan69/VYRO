@@ -178,11 +178,22 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
     const id = crypto.randomUUID();
     const room = "accent-" + id.replace(/-/g, "");
     const expiresAt = new Date(Date.now() + duration * 1000).toISOString();
-    await env.DB.prepare(`
+    const inserted = await env.DB.prepare(`
       INSERT INTO accent_coach_sessions
         (id, user_id, room_name, scenario, duration_limit_seconds, consent_version, expires_at)
-      VALUES (?, ?, ?, ?, ?, 'accent-coach-consent-v1', ?)
-    `).bind(id, user.id, room, scenario, duration, expiresAt).run();
+      SELECT ?, ?, ?, ?, ?, 'accent-coach-consent-v1', ?
+      WHERE (
+        SELECT COUNT(*) FROM accent_coach_sessions
+        WHERE status = 'active' AND julianday(expires_at) > julianday('now')
+      ) < 5
+      AND NOT EXISTS (
+        SELECT 1 FROM accent_coach_sessions
+        WHERE user_id = ? AND status = 'active' AND julianday(expires_at) > julianday('now')
+      )
+    `).bind(id, user.id, room, scenario, duration, expiresAt, user.id).run();
+    if ((inserted.meta?.changes ?? 0) === 0) {
+      return fail("CAPACITY_LIMIT", "A coach room is already active for your account or all live rooms are in use. Please try again shortly.", 429);
+    }
 
     try {
       const token = await createLiveKitAccessToken({
