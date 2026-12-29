@@ -6,6 +6,7 @@ import { handleStorageAccounts } from "./storage-accounts";
 import { handleAdmin } from "./admin";
 import { handleDiscovery } from "./discovery";
 import { handleDiscoveryAccounts } from "./discovery-accounts";
+import { cleanupAccentCoachSessions, handleAccentCoach } from "./accent-coach";
 
 export interface Env {
   DB: D1Database;
@@ -20,6 +21,10 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   AUTH_PEPPER?: string;
   CALLS_AUTH_SECRET?: string;
+  LIVEKIT_URL?: string;
+  LIVEKIT_API_KEY?: string;
+  LIVEKIT_API_SECRET?: string;
+  ACCENT_COACH_AGENT_READY?: string;
   GOOGLE_CLIENT_ID?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
@@ -93,6 +98,8 @@ export default {
     const url = new URL(request.url);
     let response: Response;
     try {
+      const accentCoachResponse = await handleAccentCoach(request, env, url);
+      if (accentCoachResponse) return withSecurity(accentCoachResponse, cors);
       const accountResponse = await handleDiscoveryAccounts(request, env, url);
       if (accountResponse) return withSecurity(accountResponse, cors);
       const discoveryResponse = await handleDiscovery(request, env, url);
@@ -128,6 +135,6 @@ export default {
     return withSecurity(response, cors);
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runReportInvestigationBatch(env, 5), runAppealReviewBatch(env, 5), cleanupExpiredAuthAttempts(env)]));
+    ctx.waitUntil(Promise.allSettled([runModerationBatch(env, 5), runReportInvestigationBatch(env, 5), runAppealReviewBatch(env, 5), cleanupExpiredAuthAttempts(env), cleanupAccentCoachSessions(env)]));
   },
 };
