@@ -25,6 +25,7 @@ export interface Env {
   LIVEKIT_API_KEY?: string;
   LIVEKIT_API_SECRET?: string;
   ACCENT_COACH_AGENT_READY?: string;
+  ACCENT_COACH_AGENT_NAME?: string;
   GOOGLE_CLIENT_ID?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
