@@ -77,7 +77,7 @@ Treat Zoom as a separate later milestone. First ship an in-product coach. A meet
 ## Milestones
 
 1. Foundation: navigation entry, responsive coach workspace, microphone permission check, architecture and privacy contract. No audio upload or AI claims.
-2. Live voice: provider adapter, ephemeral room/session tokens, realtime turn-taking, interruptions, graceful reconnect, usage caps.
+2. Live voice: secure session/token broker, consent-gated LiveKit room access, browser WebRTC client, realtime turn-taking, interruptions, graceful reconnect, usage caps.
 3. Coach avatar: synchronized mouth movement and expressions; transparent AI disclosure; reduced-motion and low-bandwidth fallback.
 4. Speech analysis: transcript, pronunciation evidence, fluency and grammar coaching, reproducible rubric, user review.
 5. Learning history: goals, progress trends, practice plans, export/delete.
@@ -92,3 +92,17 @@ Treat Zoom as a separate later milestone. First ship an in-product coach. A meet
 - The microphone test requests permission, immediately stops the test stream, and never uploads or records audio.
 - The live session control is visibly unavailable until a voice provider is configured.
 - Existing TiazenTalk pages and authentication behavior remain unchanged.
+
+
+## Milestone 2 implementation notes
+
+The live-session broker is being added to the existing Cloudflare Worker API. It verifies the existing TiazenTalk session cookie or bearer credential against D1, requires an exact allowed Origin, records only session metadata and the consent-policy version, permits one active session per user, and issues a short-lived room-scoped LiveKit JWT. Session duration is limited to 5, 10, or 15 minutes. A scheduled cleanup marks expired sessions. The browser client connects through `livekit-client` and only requests microphone access after the user explicitly accepts the audio-processing notice and starts a session.
+
+Required Worker configuration (never commit values):
+- Variable `LIVEKIT_URL`: secure `wss://` LiveKit project URL.
+- Secret `LIVEKIT_API_KEY`.
+- Secret `LIVEKIT_API_SECRET` (at least 32 characters).
+- Variable `ACCENT_COACH_AGENT_READY=true` only after the separate LiveKit Agents service is deployed, healthy, and configured to dispatch Alex into `accent-*` rooms. Leave it unset/false until that is true; the API fails closed with HTTP 503 otherwise.
+- Apply `database/migrations/0028_accent_coach_sessions.sql` before enabling the endpoints.
+
+The separate Python worker in `services/accent-agent` now defines Alex using LiveKit Agents and LiveKit Inference (STT + LLM + TTS), and the API explicitly dispatches it with a room-scoped `roomAdmin` token. The worker uses `AgentSession.start(record=False)` to opt out of LiveKit Agent Insights audio, transcript, trace, and log uploads. It also closes the private room at the selected duration limit. The browser timer is a second, client-side limit. Do not enable `ACCENT_COACH_AGENT_READY` until the worker is deployed and verified. LiveKit Inference documents zero data retention by default, but provider terms and project region still need review before public launch. The session record stores the user, selected scenario, duration, consent version, timestamps, and status only.
