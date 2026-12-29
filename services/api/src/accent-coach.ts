@@ -152,7 +152,7 @@ export async function handleAccentCoach(request: Request, env: Env, url: URL): P
       return json({
         ok: true,
         session: { id, scenario, durationSeconds: duration, expiresAt },
-        connection: { url: env.LIVEKIT_URL, token, tokenExpiresIn: Math.min(600, duration + 60) },
+        connection: { url: env.LIVEKIT_URL, token, tokenExpiresIn: duration + 60 },
         audioPolicy: { rawAudioStored: false, transcriptStored: false },
       }, 201);
     } catch {
