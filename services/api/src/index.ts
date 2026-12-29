@@ -1,5 +1,6 @@
 import { cleanupExpiredAuthAttempts, handleAuth } from "./auth";
 import { handleSocial } from "./social";
+import { handleAccentCoach } from "./accent-coach";
 import { handleModeration } from "./moderation";
 import { runModerationBatch, runReportInvestigationBatch, runAppealReviewBatch } from "./moderation-bot";
 import { handleStorageAccounts } from "./storage-accounts";
@@ -43,6 +44,10 @@ export interface Env {
   META_APP_SECRET?: string;
   TIKTOK_CLIENT_KEY?: string;
   TIKTOK_CLIENT_SECRET?: string;
+  LIVEKIT_URL?: string;
+  LIVEKIT_API_KEY?: string;
+  LIVEKIT_API_SECRET?: string;
+  LIVEKIT_AGENT_NAME?: string;
 }
 
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -78,7 +83,7 @@ function withSecurity(response: Response, cors: Headers): Response {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   headers.set("Cache-Control", "no-store");
   return new Response(response.body, { status: response.status, headers });
 }
@@ -93,6 +98,8 @@ export default {
     const url = new URL(request.url);
     let response: Response;
     try {
+      const accentCoachResponse = await handleAccentCoach(request, env, url);
+      if (accentCoachResponse) return withSecurity(accentCoachResponse, cors);
       const accountResponse = await handleDiscoveryAccounts(request, env, url);
       if (accountResponse) return withSecurity(accountResponse, cors);
       const discoveryResponse = await handleDiscovery(request, env, url);
