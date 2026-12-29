@@ -38,7 +38,6 @@ export function AccentCoachPage() {
   const [sessionState, setSessionState] = useState<SessionState>("idle");
   const [sessionMessage, setSessionMessage] = useState("Your live coach is not connected.");
   const [microphoneEnabled, setMicrophoneEnabled] = useState(false);
-  const [remoteAudioReady, setRemoteAudioReady] = useState(false);
   const [sessionId, setSessionId] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
@@ -75,7 +74,6 @@ export function AccentCoachPage() {
     if (availability !== "available" || !consentAccepted || roomRef.current) return;
     setSessionState("starting");
     setSessionMessage("Creating your private practice room…");
-    setRemoteAudioReady(false);
     try {
       const response = await fetch(API + "/v1/accent-coach/sessions", {
         method: "POST",
@@ -91,7 +89,8 @@ export function AccentCoachPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error?.message || "Could not start the voice session.");
       const session = data as SessionResponse;
-      setSessionId(session.session.id);
+      const createdSessionId = session.session.id;
+      setSessionId(createdSessionId);
       setSessionState("connecting");
       setSessionMessage("Connecting to Alex…");
 
@@ -103,7 +102,6 @@ export function AccentCoachPage() {
           element.autoplay = true;
           element.setAttribute("playsinline", "true");
           audioContainerRef.current.appendChild(element);
-          setRemoteAudioReady(true);
           setSessionState("live");
           setSessionMessage("Alex is connected. Start speaking whenever you're ready.");
         }
@@ -111,7 +109,6 @@ export function AccentCoachPage() {
       room.on(RoomEvent.TrackUnsubscribed, track => {
         track.detach().forEach(element => element.remove());
         if (track.kind === Track.Kind.Audio) {
-          setRemoteAudioReady(false);
           setSessionState("waiting");
           setSessionMessage("Alex's audio was interrupted. Waiting for the coach to reconnect…");
         }
@@ -137,11 +134,13 @@ export function AccentCoachPage() {
       const room = roomRef.current;
       roomRef.current = null;
       if (room) await room.disconnect().catch(() => undefined);
-      if (sessionId) {
-        void fetch(API + "/v1/accent-coach/sessions/" + sessionId + "/end", {
+      const failedSessionId = sessionId || (typeof data?.session?.id === "string" ? data.session.id : "");
+      if (failedSessionId) {
+        void fetch(API + "/v1/accent-coach/sessions/" + failedSessionId + "/end", {
           method: "POST", credentials: "include",
         }).catch(() => undefined);
       }
+      setSessionId("");
       setSessionState("error");
       setSessionMessage(error instanceof Error ? error.message : "The voice session could not start.");
     }
