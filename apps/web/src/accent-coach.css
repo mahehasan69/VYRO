@@ -51,3 +51,12 @@
 
 /* Give Alex's existing live voice workspace the full coaching-plan column. */
 .accent-coach-grid{grid-template-columns:minmax(0,1fr)}
+
+/* LiveAvatar video replaces the decorative illustrated avatar. */
+.accent-live-avatar{min-height:320px;overflow:hidden;border:1px solid rgba(117,223,194,.18);border-radius:22px;background:radial-gradient(ellipse at 50% 15%,rgba(54,177,151,.14),transparent 58%),#0b1119}
+.accent-live-avatar-video{display:block;width:100%;height:100%;min-height:320px;max-height:440px;object-fit:cover;object-position:center top;background:#0b1119}
+.accent-live-avatar-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#d9eee8}
+.accent-live-avatar-mark{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;border:1px solid rgba(117,223,194,.4);background:rgba(56,155,132,.14);color:#75dfc2;font-size:32px;font-weight:700}
+.accent-live-avatar-placeholder small{max-width:250px;color:#aab9bd;line-height:1.5}
+.accent-live-avatar .accent-agent-caption{z-index:2}
+@media(max-width:700px){.accent-live-avatar,.accent-live-avatar-video{min-height:280px}}
