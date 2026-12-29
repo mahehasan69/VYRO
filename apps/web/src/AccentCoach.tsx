@@ -158,7 +158,6 @@ export function AccentCoachPage() {
       await room.disconnect();
     }
     setMicrophoneEnabled(false);
-    setRemoteAudioReady(false);
     if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
     if (id) {
       await fetch(API + "/v1/accent-coach/sessions/" + id + "/end", {
@@ -169,6 +168,12 @@ export function AccentCoachPage() {
     setSessionState("idle");
     setSessionMessage("Session ended. Your raw audio and transcript are not saved by TiazenTalk.");
   };
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const timer = window.setTimeout(() => { void endSession(); }, durationSeconds[duration] * 1000);
+    return () => window.clearTimeout(timer);
+  }, [sessionId]);
 
   const toggleMicrophone = async () => {
     const room = roomRef.current;
