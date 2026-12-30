@@ -112,13 +112,13 @@ export function AccentCoachPage() {
       room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
         setAgentSpeaking(speakers.some(participant => participant.identity !== room.localParticipant.identity));
       });
-      room.registerTextStreamHandler("lk.transcription", async (reader, participantIdentity) => {
+      room.registerTextStreamHandler("lk.transcription", async (reader, participantInfo) => {
         try {
           const transcriptText = (await reader.readAll()).trim();
           const attributes = reader.info.attributes ?? {};
           if (!transcriptText || !attributes["lk.transcribed_track_id"]) return;
-          const id = attributes["lk.segment_id"] || `${participantIdentity}-${Date.now()}`;
-          const speaker = participantIdentity === room.localParticipant.identity ? "you" : "alex";
+          const id = attributes["lk.segment_id"] || `${participantInfo.identity}-${Date.now()}`;
+          const speaker = participantInfo.identity === room.localParticipant.identity ? "you" : "alex";
           const final = attributes["lk.transcription_final"] === "true";
           setCaptions(previous => {
             const next = [...previous];
