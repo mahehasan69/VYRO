@@ -4,7 +4,7 @@ compatibility_date = "2026-12-08"
 
 [vars]
 APP_ENV = "production"
-ALLOWED_ORIGINS = "https://mahehasan69.github.io,https://vyro-404.pages.dev"
+ALLOWED_ORIGINS = "https://tiazentalk.cv,https://mahehasan69.github.io,https://vyro-404.pages.dev"
 
 [[d1_databases]]
 binding = "DB"
@@ -20,3 +20,11 @@ enabled = true
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "vyro-media"
+
+# Hugging Face Storage Bucket settings are configured per environment:
+# Variables: HF_NAMESPACE, HF_BUCKET
+# Secrets: HF_ACCESS_KEY_ID, HF_SECRET_ACCESS_KEY
+# Keep this R2 binding until the legacy-media migration is fully verified.
+
+[triggers]
+crons = ["*/1 * * * *"]

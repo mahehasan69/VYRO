@@ -1,0 +1,39 @@
+name: TiazenTalk Calling Build Checks
+
+on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "apps/calls/**"
+      - ".github/workflows/calling-check.yml"
+
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+
+  calls-typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/calls
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/calls/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck

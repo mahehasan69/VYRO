@@ -3,14 +3,16 @@
 ## Required controls
 
 - HTTPS only in production; strict origin allowlist; no wildcard credentialed CORS.
-- Hash passwords with PBKDF2-HMAC-SHA-256 (310,000 iterations), random salts and a server-only pepper; never store plaintext passwords.
+- Hash passwords with PBKDF2-HMAC-SHA-256 (100,000 iterations (the Cloudflare Workers Web Crypto per-operation limit)), random salts and a server-only pepper; never store plaintext passwords.
 - Store only hashes of opaque session and one-time email tokens; revoke sessions after password reset.
 - Verify Google ID token signatures, issuer, audience, expiry and verified email before creating/linking accounts.
 - Rate-limit authentication attempts by action, IP and identity.
 - Store only hashes of opaque session tokens; expire and revoke sessions.
 - Rate-limit authentication, uploads, reports and high-cost operations.
 - Validate request size, MIME type and actual media signature; never trust filename extensions.
-- Keep R2 private by default and use short-lived authorized access.
+- Keep Hugging Face Storage Buckets private by default; keep the legacy R2 bucket private during migration. Serve media only through authorization-aware API routes.
+- Generate fine-grained Hugging Face S3 credentials scoped to the required namespace/bucket. Platform-wide credentials belong in Cloudflare Worker secrets; user-connected account credentials are encrypted with AES-256-GCM using a Worker-only key before storage in D1.
+- Never expose Hugging Face S3 credentials, direct private bucket paths, or signed storage requests to browser clients.
 - Verify ownership and authorization for every object operation.
 - Separate user APIs from moderator/admin APIs; require explicit role checks and audit privileged actions.
 - Keep secrets in Cloudflare secrets, not repository files or client bundles.

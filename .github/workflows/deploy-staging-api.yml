@@ -1,10 +1,14 @@
 name: Deploy VYRO Staging API
 
+# Retained for deliberate manual API-only staging runs.
+# Automatic staging deployment is handled by deploy-full-platform-staging.yml,
+# which deploys the API and Calls Worker together.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - upgrade/real-social-interactions-2026-12-09
+
+concurrency:
+  group: vyro-staging-api-deploy
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: upgrade/real-social-interactions-2026-12-09
+          ref: upgrade/complete-platform-3-7-2026-12-09
       - uses: actions/setup-node@v4
         with:
           node-version: 22

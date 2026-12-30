@@ -1,0 +1,30 @@
+name: Alex VRM validation
+
+on:
+  pull_request:
+    paths:
+      - "apps/web/public/avatars/**"
+      - "scripts/validate_vrm.py"
+      - ".github/workflows/vrm-validation.yml"
+  push:
+    branches:
+      - upgrade/complete-platform-3-7-2026-12-09
+    paths:
+      - "apps/web/public/avatars/**"
+      - "scripts/validate_vrm.py"
+      - ".github/workflows/vrm-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-alex-vrm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate current Alex avatar
+        run: python scripts/validate_vrm.py apps/web/public/avatars/alex.vrm
