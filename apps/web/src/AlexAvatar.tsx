@@ -89,8 +89,8 @@ function useAudioLevel(audioElement: HTMLAudioElement | null): AudioMouthShape {
   return shape;
 }
 
-function AlexModel({ isSpeaking, isListening, audioShape }: { isSpeaking: boolean; isListening: boolean; audioShape: AudioMouthShape }) {
-  const gltf = useLoader(GLTFLoader, "/avatars/alex.vrm", loader => {
+function AlexModel({ isSpeaking, isListening, audioShape, avatarUrl }: { isSpeaking: boolean; isListening: boolean; audioShape: AudioMouthShape; avatarUrl: string }) {
+  const gltf = useLoader(GLTFLoader, avatarUrl, loader => {
     loader.register(parser => new VRMLoaderPlugin(parser));
   });
   const vrm = gltf.userData.vrm as VRM | undefined;
@@ -137,6 +137,8 @@ function AlexModel({ isSpeaking, isListening, audioShape }: { isSpeaking: boolea
 
 export default function AlexAvatar({ isSpeaking, isListening, audioElement }: AlexAvatarProps) {
   const audioShape = useAudioLevel(audioElement);
+  const previewCandidate = new URLSearchParams(window.location.search).get("alexPreview") === "1";
+  const avatarUrl = previewCandidate ? "/avatars/alex-candidate.vrm" : "/avatars/alex.vrm";
   return (
     <div className="accent-vrm-stage" aria-label="Alex, a 3D AI speaking coach">
       <AvatarLoadBoundary>
@@ -147,11 +149,11 @@ export default function AlexAvatar({ isSpeaking, isListening, audioElement }: Al
           <directionalLight position={[2.5, 4, 3]} intensity={2.1} />
           <directionalLight position={[-3, 2, -2]} intensity={0.8} />
           <Suspense fallback={<div className="accent-vrm-fallback"><strong>Preparing Alex…</strong></div>}>
-            <AlexModel isSpeaking={isSpeaking} isListening={isListening} audioShape={audioShape} />
+            <AlexModel isSpeaking={isSpeaking} isListening={isListening} audioShape={audioShape} avatarUrl={avatarUrl} />
           </Suspense>
         </Canvas>
       </AvatarLoadBoundary>
-      <span className="accent-vrm-credit">Alex · TiazenTalk AI coach</span>
+      <span className="accent-vrm-credit">{previewCandidate ? "Alex · Candidate preview (not live)" : "Alex · TiazenTalk AI coach"}</span>
     </div>
   );
 }
