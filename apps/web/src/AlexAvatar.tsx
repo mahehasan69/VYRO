@@ -148,7 +148,7 @@ export default function AlexAvatar({ isSpeaking, isListening, audioElement }: Al
           <ambientLight intensity={1.35} />
           <directionalLight position={[2.5, 4, 3]} intensity={2.1} />
           <directionalLight position={[-3, 2, -2]} intensity={0.8} />
-          <Suspense fallback={<div className="accent-vrm-fallback"><strong>Preparing Alex…</strong></div>}>
+          <Suspense fallback={null}>
             <AlexModel isSpeaking={isSpeaking} isListening={isListening} audioShape={audioShape} avatarUrl={avatarUrl} />
           </Suspense>
         </Canvas>
