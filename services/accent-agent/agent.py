@@ -3,7 +3,7 @@ import json
 import logging
 import os
 
-from livekit.agents import Agent, AgentServer, AgentSession, TurnHandlingOptions, cli, inference
+from livekit.agents import Agent, AgentServer, AgentSession, TurnHandlingOptions, cli, inference, room_io
 
 logger = logging.getLogger("tiazentalk-accent-coach")
 AGENT_NAME = os.getenv("ACCENT_COACH_AGENT_NAME", "tiazentalk-accent-coach")
@@ -106,6 +106,7 @@ async def entrypoint(ctx):
         turn_handling=TurnHandlingOptions(
             turn_detection=inference.TurnDetector(),
         ),
+        use_tts_aligned_transcript=True,
     )
 
     # Alex is rendered locally in the TiazenTalk web client. The voice agent
@@ -117,6 +118,12 @@ async def entrypoint(ctx):
         room=ctx.room,
         agent=AccentCoachAgent(scenario, conversation_context),
         record=False,
+        room_options=room_io.RoomOptions(
+            text_output=room_io.TextOutputOptions(
+                json_format=True,
+                sync_transcription=True,
+            ),
+        ),
     )
     learner_left = asyncio.Event()
     ctx.room.on("participant_disconnected", lambda _participant: learner_left.set())
