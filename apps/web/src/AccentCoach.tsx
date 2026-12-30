@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
+import AlexAvatar from "./AlexAvatar";
 
 type MicState = "idle" | "checking" | "ready" | "denied" | "unsupported";
 type Availability = "checking" | "available" | "unavailable";
@@ -33,6 +34,8 @@ export function AccentCoachPage() {
   const [sessionState, setSessionState] = useState<SessionState>("idle");
   const [sessionMessage, setSessionMessage] = useState("Your live coach is not connected.");
   const [microphoneEnabled, setMicrophoneEnabled] = useState(false);
+  const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [agentAudioElement, setAgentAudioElement] = useState<HTMLAudioElement | null>(null);
   const [sessionId, setSessionId] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
@@ -98,13 +101,19 @@ export function AccentCoachPage() {
           element.autoplay = true;
           element.setAttribute("playsinline", "true");
           audioContainerRef.current.appendChild(element);
+          if (element instanceof HTMLAudioElement) setAgentAudioElement(element);
           setSessionState("live");
           setSessionMessage("Alex is connected. Start speaking whenever you're ready.");
         }
       });
+      room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
+        setAgentSpeaking(speakers.some(participant => participant.identity !== room.localParticipant.identity));
+      });
       room.on(RoomEvent.TrackUnsubscribed, track => {
         track.detach().forEach(element => element.remove());
         if (track.kind === Track.Kind.Audio) {
+          setAgentAudioElement(null);
+          setAgentSpeaking(false);
           setSessionState("waiting");
           setSessionMessage("Alex's audio was interrupted. Waiting for the coach to reconnect…");
         }
@@ -115,6 +124,8 @@ export function AccentCoachPage() {
       });
       room.on(RoomEvent.Disconnected, () => {
         setMicrophoneEnabled(false);
+        setAgentAudioElement(null);
+        setAgentSpeaking(false);
         if (roomRef.current === room) {
           roomRef.current = null;
           if (createdSessionId) {
@@ -212,11 +223,12 @@ export function AccentCoachPage() {
         <p>Practice real conversations, build speaking confidence, and get clear feedback on the sounds and habits you can improve.</p>
         <div className="accent-coach-pills"><span>General American</span><span>Voice practice</span><span>Honest feedback</span></div>
       </div>
-      <div className="accent-coach-agent" aria-label="Illustration of Alex, an AI speaking coach">
-        <div className="accent-agent-orbit accent-orbit-a"/><div className="accent-agent-orbit accent-orbit-b"/>
-        <div className="accent-agent-avatar"><span className="accent-agent-hair"/><span className="accent-agent-face"><i/><i/><b/></span></div>
-        <div className="accent-agent-wave" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
-        <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
+      <div className="accent-coach-agent" aria-label="Alex, the 3D AI speaking coach">
+        <AlexAvatar
+          isSpeaking={agentSpeaking}
+          isListening={sessionState === "live" && microphoneEnabled && !agentSpeaking}
+          audioElement={agentAudioElement}
+        />
         <span className="accent-ai-disclosure">AI agent · Not a human</span>
       </div>
     </div>
