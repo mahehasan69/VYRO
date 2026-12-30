@@ -14,12 +14,16 @@
     "vite": "^6.4.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "livekit-client": "^2.26.3"
+    "livekit-client": "^2.26.3",
+    "@pixiv/three-vrm": "^3.4.3",
+    "@react-three/fiber": "^9.3.0",
+    "three": "^0.180.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "@types/three": "^0.180.0"
   },
   "overrides": {
     "@babel/helpers": "7.29.15"
