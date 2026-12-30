@@ -114,13 +114,20 @@ function AlexModel({ isSpeaking, isListening, audioShape }: { isSpeaking: boolea
     vrm.expressionManager?.setValue("ou", mouth * audioShape.mid * 0.78);
     vrm.expressionManager?.setValue("ee", mouth * audioShape.high * 0.52);
     vrm.expressionManager?.setValue("relaxed", isListening ? 0.12 : 0);
-    const blinkPhase = elapsed.current % 4.1;
-    const blink = blinkPhase < 0.14 ? Math.sin((blinkPhase / 0.14) * Math.PI) : 0;
+    vrm.expressionManager?.setValue("happy", isListening ? 0.045 : 0);
+    const blinkCycle = elapsed.current % 4.3;
+    const blinkStart = 3.55 + 0.18 * Math.sin(elapsed.current * 0.17);
+    const blink = blinkCycle > blinkStart && blinkCycle < blinkStart + 0.14
+      ? Math.sin(((blinkCycle - blinkStart) / 0.14) * Math.PI)
+      : 0;
     vrm.expressionManager?.setValue("blink", blink);
     const head = vrm.humanoid?.getNormalizedBoneNode("head");
     if (head) {
-      head.rotation.y = Math.sin(elapsed.current * 0.42) * 0.035;
-      head.rotation.x = Math.sin(elapsed.current * 0.7) * 0.012 + (isListening ? Math.sin(elapsed.current * 2.1) * 0.018 : 0);
+      const listeningNod = isListening ? Math.sin(elapsed.current * 1.7) * 0.012 : 0;
+      const speakingMotion = isSpeaking ? Math.sin(elapsed.current * 2.3) * 0.006 : 0;
+      head.rotation.y = Math.sin(elapsed.current * 0.31) * 0.028;
+      head.rotation.x = Math.sin(elapsed.current * 0.53) * 0.009 + listeningNod + speakingMotion;
+      head.rotation.z = Math.sin(elapsed.current * 0.23) * 0.006;
     }
   });
 
@@ -133,7 +140,7 @@ export default function AlexAvatar({ isSpeaking, isListening, audioElement }: Al
   return (
     <div className="accent-vrm-stage" aria-label="Alex, a 3D AI speaking coach">
       <AvatarLoadBoundary>
-        <Canvas dpr={[1, 1.5]} camera={{ position: [0, 1.05, 2.55], fov: 34, near: 0.1, far: 30 }}
+        <Canvas dpr={[1, 1.25]} camera={{ position: [0, 1.05, 2.55], fov: 34, near: 0.1, far: 30 }}
           gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
           onCreated={({ camera }) => camera.lookAt(0, 0.82, 0)}>
           <ambientLight intensity={1.35} />
