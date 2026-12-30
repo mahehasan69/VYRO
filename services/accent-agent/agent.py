@@ -4,7 +4,6 @@ import logging
 import os
 
 from livekit.agents import Agent, AgentServer, AgentSession, TurnHandlingOptions, cli, inference
-from livekit.plugins import liveavatar
 
 logger = logging.getLogger("tiazentalk-accent-coach")
 AGENT_NAME = os.getenv("ACCENT_COACH_AGENT_NAME", "tiazentalk-accent-coach")
@@ -109,14 +108,8 @@ async def entrypoint(ctx):
         ),
     )
 
-    # Add a real-time talking avatar when the LiveAvatar API key is configured.
-    # Sandbox mode is free and intentionally ends after about one minute.
-    if os.getenv("LIVEAVATAR_API_KEY"):
-        avatar = liveavatar.AvatarSession(
-            avatar_id="dd73ea75-1218-4ef3-92ce-606d5f7fbc0a",
-            is_sandbox=True,
-        )
-        await avatar.start(session, room=ctx.room)
+    # Alex is rendered locally in the TiazenTalk web client. The voice agent
+    # publishes audio only; no external avatar session or sandbox is required.
 
     # Explicitly disable LiveKit Agent Insights recording. No session audio,
     # transcript, trace, or log bundle is uploaded after the call.
