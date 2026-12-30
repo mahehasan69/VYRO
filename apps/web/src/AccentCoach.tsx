@@ -348,6 +348,12 @@ export function AccentCoachPage() {
   };
   const sessionActive = ["starting", "connecting", "waiting", "live", "ending"].includes(sessionState);
   const agentListening = sessionState === "live" && microphoneEnabled && !agentSpeaking;
+  const learnerMessages = transcriptMessages.filter(message => message.speaker === "user");
+  const learnerWordCount = learnerMessages.reduce((total, message) => {
+    const words = message.text.trim().split(/\s+/).filter(Boolean);
+    return total + words.length;
+  }, 0);
+  const coachReplyCount = transcriptMessages.filter(message => message.speaker === "agent").length;
 
   return <section className="section-page accent-coach-page">
     <div className="accent-coach-hero">
@@ -401,6 +407,11 @@ export function AccentCoachPage() {
             <span className="accent-transcript-state">{sessionState === "live" ? (agentSpeaking ? "Alex is speaking" : "Listening") : historyBusy ? "Loading…" : "Transcript"}</span>
           </div>
           <p className="accent-transcript-note">{historyMessage}</p>
+          <div className="accent-practice-insights" aria-label="Conversation activity, not a pronunciation score">
+            <div><strong>{learnerWordCount.toLocaleString()}</strong><span>Learner words</span></div>
+            <div><strong>{learnerMessages.length}</strong><span>Your turns</span></div>
+            <div><strong>{coachReplyCount}</strong><span>Alex replies</span></div>
+          </div>
           <div className="accent-transcript-list" aria-live="polite" aria-relevant="additions">
             {transcriptMessages.map(message => <article className={"accent-transcript-message " + (message.speaker === "user" ? "from-user" : "from-agent")} key={message.id}>
               <span className="accent-transcript-speaker">{message.speaker === "user" ? "You" : "Alex · AI"}</span>
