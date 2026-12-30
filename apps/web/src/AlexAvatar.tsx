@@ -71,7 +71,7 @@ function useAudioLevel(audioElement: HTMLAudioElement | null) {
   return level;
 }
 
-function AlexModel({ isSpeaking, audioLevel }: AlexAvatarProps & { audioLevel: number }) {
+function AlexModel({ isSpeaking, audioLevel }: { isSpeaking: boolean; audioLevel: number }) {
   const gltf = useLoader(GLTFLoader, "/avatars/alex.vrm", loader => {
     loader.register(parser => new VRMLoaderPlugin(parser));
   });
