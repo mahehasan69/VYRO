@@ -336,6 +336,7 @@ export function AccentCoachPage() {
     unsupported: "This browser does not support microphone capture. Try a recent version of Chrome or Edge.",
   };
   const sessionActive = ["starting", "connecting", "waiting", "live", "ending"].includes(sessionState);
+  const agentListening = sessionState === "live" && microphoneEnabled && !agentSpeaking;
 
   return <section className="section-page accent-coach-page">
     <div className="accent-coach-hero">
@@ -346,7 +347,7 @@ export function AccentCoachPage() {
         <div className="accent-coach-pills"><span>General American</span><span>Voice practice</span><span>Honest feedback</span></div>
       </div>
       <div className="accent-coach-agent accent-live-avatar" aria-label="Live 3D avatar of Alex, the AI speaking coach">
-        <AlexAvatar isSpeaking={agentSpeaking} audioElement={agentAudioElement}/>
+        <AlexAvatar isSpeaking={agentSpeaking} isListening={agentListening} audioElement={agentAudioElement}/>
         <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
         <span className="accent-ai-disclosure">AI-generated avatar · Not a human</span>
       </div>
