@@ -44,6 +44,7 @@ export function AccentCoachPage() {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyMessage, setHistoryMessage] = useState("Your conversation history will appear here.");
   const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [agentAudioElement, setAgentAudioElement] = useState<HTMLAudioElement | null>(null);
   const [chatInput, setChatInput] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
@@ -223,12 +224,14 @@ export function AccentCoachPage() {
           element.autoplay = true;
           element.setAttribute("playsinline", "true");
           audioContainerRef.current.appendChild(element);
+          setAgentAudioElement(element);
           setSessionState("live");
           setSessionMessage("Alex is connected. Start speaking whenever you're ready.");
         }
       });
       room.on(RoomEvent.TrackUnsubscribed, track => {
         track.detach().forEach(element => element.remove());
+        if (track.kind === Track.Kind.Audio) setAgentAudioElement(null);
         if (track.kind === Track.Kind.Audio) {
           setSessionState("waiting");
           setSessionMessage("Alex's audio was interrupted. Waiting for the coach to reconnect…");
@@ -241,6 +244,7 @@ export function AccentCoachPage() {
       room.on(RoomEvent.Disconnected, () => {
         setMicrophoneEnabled(false);
         setAgentSpeaking(false);
+        setAgentAudioElement(null);
         if (roomRef.current === room) {
           roomRef.current = null;
           if (createdSessionId) {
@@ -263,6 +267,7 @@ export function AccentCoachPage() {
       roomRef.current = null;
       if (room) await room.disconnect().catch(() => undefined);
       if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
+      setAgentAudioElement(null);
       const failedSessionId = createdSessionId;
       if (failedSessionId) {
         void fetch(API + "/v1/accent-coach/sessions/" + failedSessionId + "/end", {
@@ -287,6 +292,7 @@ export function AccentCoachPage() {
     }
     setMicrophoneEnabled(false);
     setAgentSpeaking(false);
+    setAgentAudioElement(null);
     if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
     if (id) {
       await fetch(API + "/v1/accent-coach/sessions/" + id + "/end", {
@@ -340,7 +346,7 @@ export function AccentCoachPage() {
         <div className="accent-coach-pills"><span>General American</span><span>Voice practice</span><span>Honest feedback</span></div>
       </div>
       <div className="accent-coach-agent accent-live-avatar" aria-label="Live 3D avatar of Alex, the AI speaking coach">
-        <AlexAvatar isSpeaking={agentSpeaking}/>
+        <AlexAvatar isSpeaking={agentSpeaking} audioElement={agentAudioElement}/>
         <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
         <span className="accent-ai-disclosure">AI-generated avatar · Not a human</span>
       </div>
