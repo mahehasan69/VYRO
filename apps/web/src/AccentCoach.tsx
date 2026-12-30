@@ -112,25 +112,21 @@ export function AccentCoachPage() {
       room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
         setAgentSpeaking(speakers.some(participant => participant.identity !== room.localParticipant.identity));
       });
-      room.registerTextStreamHandler("lk.transcription", async (reader, participantInfo) => {
-        try {
-          const transcriptText = (await reader.readAll()).trim();
-          const attributes = reader.info.attributes ?? {};
-          if (!transcriptText || !attributes["lk.transcribed_track_id"]) return;
-          const id = attributes["lk.segment_id"] || `${participantInfo.identity}-${Date.now()}`;
-          const speaker = participantInfo.identity === room.localParticipant.identity ? "you" : "alex";
-          const final = attributes["lk.transcription_final"] === "true";
-          setCaptions(previous => {
-            const next = [...previous];
+      room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
+        const speaker = participant?.identity === room.localParticipant.identity ? "you" : "alex";
+        setCaptions(previous => {
+          const next = [...previous];
+          for (const segment of segments) {
+            const text = segment.text.trim();
+            if (!text) continue;
+            const id = String(segment.id);
             const existing = next.findIndex(line => line.id === id);
-            const line: CaptionLine = { id, speaker, text: transcriptText, final };
+            const line: CaptionLine = { id, speaker, text, final: segment.final };
             if (existing >= 0) next[existing] = line;
             else next.push(line);
-            return next.slice(-8);
-          });
-        } catch (error) {
-          console.warn("Accent Coach caption stream could not be read.", error);
-        }
+          }
+          return next.slice(-8);
+        });
       });
       room.on(RoomEvent.TrackUnsubscribed, track => {
         track.detach().forEach(element => element.remove());
