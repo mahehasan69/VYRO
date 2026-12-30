@@ -1,0 +1,70 @@
+name: Accent Coach feature checks
+
+on:
+  pull_request:
+    branches:
+      - upgrade/complete-platform-3-7-2026-12-09
+    paths:
+      - "apps/web/src/AccentCoach.tsx"
+      - "apps/web/src/accent-coach.css"
+      - "services/api/src/accent-coach.ts"
+      - "services/accent-agent/agent.py"
+      - "database/migrations/**"
+      - ".github/workflows/accent-coach-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test
+
+  agent-and-migration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check agent syntax
+        run: python -m py_compile services/accent-agent/agent.py
+      - name: Validate transcript migration against session schema
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect(":memory:")
+          db.executescript("CREATE TABLE accent_coach_sessions (id TEXT PRIMARY KEY);")
+          db.executescript(Path("database/migrations/0099_accent_coach_transcripts.sql").read_text())
+          db.execute("INSERT INTO accent_coach_sessions(id) VALUES ('session-test')")
+          db.execute(
+              "INSERT INTO accent_coach_transcripts(id, session_id, speaker, body) VALUES (?, ?, ?, ?)",
+              ("message-test", "session-test", "user", "Hello Alex"),
+          )
+          assert db.execute("SELECT body FROM accent_coach_transcripts").fetchone()[0] == "Hello Alex"
+          PY

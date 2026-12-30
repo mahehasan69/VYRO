@@ -101,36 +101,65 @@ async def entrypoint(ctx):
         ),
     )
 
+    # Register lifecycle observation before starting the voice pipeline so a
+    # fast client reconnect/disconnect cannot be missed.
+    learner_left = asyncio.Event()
+
+    def on_participant_disconnected(participant):
+        identity = getattr(participant, "identity", "unknown")
+        logger.info("Accent Coach participant disconnected: %s", identity)
+        if identity.startswith("learner-"):
+            learner_left.set()
+
+    ctx.room.on("participant_disconnected", on_participant_disconnected)
+
     # Explicitly disable LiveKit Agent Insights recording. No session audio,
     # transcript, trace, or log bundle is uploaded after the call.
-    await session.start(
-        room=ctx.room,
-        agent=AccentCoachAgent(scenario),
-        record=False,
-    )
-    learner_left = asyncio.Event()
-    ctx.room.on("participant_disconnected", lambda _participant: learner_left.set())
     try:
+        await session.start(
+            room=ctx.room,
+            agent=AccentCoachAgent(scenario),
+            record=False,
+        )
         try:
             await asyncio.wait_for(ctx.wait_for_participant(), timeout=30)
         except TimeoutError:
             logger.warning("No learner joined the Accent Coach room within 30 seconds.")
             return
 
-        await session.generate_reply(
-            instructions=(
-                "Introduce yourself as Alex and explicitly say you are an AI speaking coach, "
-                "not a human. Begin the selected practice scenario with one short, friendly "
-                f"opening question. The session limit is {duration_seconds // 60} minutes."
-            )
+        greeting = (
+            "Introduce yourself as Alex and explicitly say you are an AI speaking coach, "
+            "not a human. Begin the selected practice scenario with one short, friendly "
+            f"opening question. The session limit is {duration_seconds // 60} minutes."
         )
-        # Stop the pipeline when the learner leaves or the time limit expires.
+        # A transient inference/provider error must not tear down the room.
+        # Retry the opening once, then keep the session available for learner input.
+        for attempt in range(2):
+            try:
+                await session.generate_reply(instructions=greeting)
+                break
+            except Exception:
+                logger.exception(
+                    "Accent Coach opening response failed (attempt %s/2); keeping room alive.",
+                    attempt + 1,
+                )
+                if attempt == 0:
+                    await asyncio.sleep(2)
+
+        # Keep the agent job alive until the learner leaves or the session limit expires.
         try:
             await asyncio.wait_for(learner_left.wait(), timeout=duration_seconds)
         except TimeoutError:
             logger.info("Accent Coach session reached its duration limit.")
+    except Exception:
+        logger.exception("Accent Coach job failed; closing this session.")
+        raise
     finally:
-        session.shutdown()
+        # aclose() awaits teardown; do not race room deletion against shutdown.
+        try:
+            await session.aclose()
+        except Exception:
+            logger.exception("Accent Coach session shutdown failed.")
         try:
             await ctx.delete_room()
         except Exception:

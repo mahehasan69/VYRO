@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
+import AlexAvatar from "./AlexAvatar";
 
 type MicState = "idle" | "checking" | "ready" | "denied" | "unsupported";
 type Availability = "checking" | "available" | "unavailable";
 type SessionState = "idle" | "starting" | "connecting" | "waiting" | "live" | "ending" | "error";
 type Scenario = "everyday" | "interview" | "story" | "interests" | "pronunciation";
+type CaptionLine = { id: string; speaker: "you" | "alex"; text: string; final: boolean };
 type SessionResponse = {
   ok: true;
   session: { id: string; scenario: Scenario; durationSeconds: number; expiresAt: string };
@@ -33,6 +35,9 @@ export function AccentCoachPage() {
   const [sessionState, setSessionState] = useState<SessionState>("idle");
   const [sessionMessage, setSessionMessage] = useState("Your live coach is not connected.");
   const [microphoneEnabled, setMicrophoneEnabled] = useState(false);
+  const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [agentAudioElement, setAgentAudioElement] = useState<HTMLAudioElement | null>(null);
+  const [captions, setCaptions] = useState<CaptionLine[]>([]);
   const [sessionId, setSessionId] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
@@ -68,6 +73,7 @@ export function AccentCoachPage() {
   const startSession = async () => {
     if (availability !== "available" || !consentAccepted || roomRef.current) return;
     setSessionState("starting");
+    setCaptions([]);
     setSessionMessage("Creating your private practice room…");
     let createdSessionId = "";
     try {
@@ -98,13 +104,35 @@ export function AccentCoachPage() {
           element.autoplay = true;
           element.setAttribute("playsinline", "true");
           audioContainerRef.current.appendChild(element);
+          if (element instanceof HTMLAudioElement) setAgentAudioElement(element);
           setSessionState("live");
           setSessionMessage("Alex is connected. Start speaking whenever you're ready.");
         }
       });
+      room.on(RoomEvent.ActiveSpeakersChanged, speakers => {
+        setAgentSpeaking(speakers.some(participant => participant.identity !== room.localParticipant.identity));
+      });
+      room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
+        const speaker = participant?.identity === room.localParticipant.identity ? "you" : "alex";
+        setCaptions(previous => {
+          const next = [...previous];
+          for (const segment of segments) {
+            const text = segment.text.trim();
+            if (!text) continue;
+            const id = String(segment.id);
+            const existing = next.findIndex(line => line.id === id);
+            const line: CaptionLine = { id, speaker, text, final: segment.final };
+            if (existing >= 0) next[existing] = line;
+            else next.push(line);
+          }
+          return next.slice(-8);
+        });
+      });
       room.on(RoomEvent.TrackUnsubscribed, track => {
         track.detach().forEach(element => element.remove());
         if (track.kind === Track.Kind.Audio) {
+          setAgentAudioElement(null);
+          setAgentSpeaking(false);
           setSessionState("waiting");
           setSessionMessage("Alex's audio was interrupted. Waiting for the coach to reconnect…");
         }
@@ -115,6 +143,8 @@ export function AccentCoachPage() {
       });
       room.on(RoomEvent.Disconnected, () => {
         setMicrophoneEnabled(false);
+        setAgentAudioElement(null);
+        setAgentSpeaking(false);
         if (roomRef.current === room) {
           roomRef.current = null;
           if (createdSessionId) {
@@ -160,6 +190,8 @@ export function AccentCoachPage() {
       await room.disconnect();
     }
     setMicrophoneEnabled(false);
+    setAgentAudioElement(null);
+    setAgentSpeaking(false);
     if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
     if (id) {
       await fetch(API + "/v1/accent-coach/sessions/" + id + "/end", {
@@ -212,11 +244,12 @@ export function AccentCoachPage() {
         <p>Practice real conversations, build speaking confidence, and get clear feedback on the sounds and habits you can improve.</p>
         <div className="accent-coach-pills"><span>General American</span><span>Voice practice</span><span>Honest feedback</span></div>
       </div>
-      <div className="accent-coach-agent" aria-label="Illustration of Alex, an AI speaking coach">
-        <div className="accent-agent-orbit accent-orbit-a"/><div className="accent-agent-orbit accent-orbit-b"/>
-        <div className="accent-agent-avatar"><span className="accent-agent-hair"/><span className="accent-agent-face"><i/><i/><b/></span></div>
-        <div className="accent-agent-wave" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
-        <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
+      <div className="accent-coach-agent" aria-label="Alex, the 3D AI speaking coach">
+        <AlexAvatar
+          isSpeaking={agentSpeaking}
+          isListening={sessionState === "live" && microphoneEnabled && !agentSpeaking}
+          audioElement={agentAudioElement}
+        />
         <span className="accent-ai-disclosure">AI agent · Not a human</span>
       </div>
     </div>
@@ -255,7 +288,15 @@ export function AccentCoachPage() {
           <button type="button" className="primary-button" onClick={() => void endSession()} disabled={sessionState === "ending"}>End session</button>
         </div>}
         <div ref={audioContainerRef} className="accent-audio-container" aria-label="Alex's voice audio"/>
-        <p className="accent-session-note">Selected: {practice} · {duration}. The AI coach will identify itself as AI throughout the session.</p>
+        <section className="accent-captions" aria-label="Live conversation captions" aria-live="polite">
+          <div className="accent-captions-heading"><b>Live captions</b><span>Temporary · not saved</span></div>
+          {captions.length === 0 ? <p className="accent-captions-empty">{sessionState === "live" ? "Captions will appear here when the voice service sends them." : "Start a session to see live captions here."}</p> : <ol>
+            {captions.map(line => <li key={line.id} className={"accent-caption-line accent-caption-"+line.speaker}>
+              <span>{line.speaker === "you" ? "You" : "Alex"}</span><p>{line.text}</p>
+            </li>)}
+          </ol>}
+        </section>
+        <p className="accent-session-note">Selected: {practice} · {duration}. Captions stay in this session only and are cleared when it ends.</p>
           </div>
         </div>
       </section>

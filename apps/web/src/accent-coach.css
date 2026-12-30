@@ -14,3 +14,26 @@
 .accent-session-live .accent-session-actions button{min-height:48px}
 .accent-session-live .accent-session-note{margin-top:18px;font-size:12px}
 @media(max-width:760px){.accent-session-layout{grid-template-columns:1fr}.accent-session-live{min-height:260px}.accent-session-setup{padding:16px}}
+
+
+/* Real-time VRM avatar stage */
+.accent-vrm-stage{position:relative;width:100%;height:290px;min-height:250px;display:grid;place-items:center;overflow:hidden;border-radius:18px;background:radial-gradient(ellipse at 50% 38%,rgba(54,177,151,.13),transparent 65%)}
+.accent-vrm-stage canvas{display:block;width:100%!important;height:100%!important}
+.accent-vrm-credit{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);max-width:calc(100% - 20px);padding:5px 9px;border:1px solid rgba(125,211,190,.18);border-radius:999px;background:rgba(8,17,22,.78);color:#b9d8d0;font-size:10px;white-space:nowrap}
+.accent-vrm-fallback{display:flex;min-height:230px;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#d7e8e4;text-align:center}
+.accent-vrm-fallback small{color:#9eafae;font-size:11px}
+.accent-live-avatar-mark{display:grid;width:66px;height:66px;place-items:center;border:1px solid rgba(125,211,190,.35);border-radius:50%;background:rgba(56,155,132,.13);color:#75dfc2;font-size:28px;font-weight:700}
+@media(max-width:760px){.accent-vrm-stage{height:250px;min-height:220px}}
+
+
+/* Ephemeral, session-only live captions */
+.accent-captions{margin-top:16px;padding:14px;border:1px solid rgba(151,180,180,.14);border-radius:13px;background:rgba(3,12,17,.28);min-height:108px}
+.accent-captions-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}
+.accent-captions-heading b{color:#dcebe7;font-size:12px}
+.accent-captions-heading span{color:#91aaa5;font-size:10px}
+.accent-captions-empty{margin:0;color:#92a6a2;font-size:12px;line-height:1.5}
+.accent-captions ol{display:flex;flex-direction:column;gap:9px;max-height:210px;overflow:auto;margin:0;padding:0;list-style:none}
+.accent-caption-line{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:start}
+.accent-caption-line>span{padding-top:2px;color:#8ad9c2;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.accent-caption-line p{margin:0;color:#d3e1dd;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.accent-caption-you>span{color:#aabac7}
