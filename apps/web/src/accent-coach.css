@@ -67,3 +67,7 @@
 .accent-vrm-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#d9eee8}
 .accent-vrm-fallback small{color:#aab9bd;line-height:1.5}
 .accent-vrm-credit{position:absolute;left:15px;bottom:48px;color:#d4e5e5;font-size:10px;letter-spacing:.6px;opacity:.75;pointer-events:none}
+
+
+/* TTS-aligned live caption shown while Alex speaks */
+.accent-live-caption{position:absolute;left:12px;right:12px;bottom:76px;z-index:2;margin:0;padding:9px 12px;border:1px solid rgba(210,235,230,.18);border-radius:12px;background:rgba(7,14,20,.76);backdrop-filter:blur(10px);color:#f1f7f5;font-size:13px;line-height:1.45;text-align:center;pointer-events:none}
