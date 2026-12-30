@@ -109,33 +109,41 @@ async def entrypoint(ctx):
         use_tts_aligned_transcript=True,
     )
 
-    # Alex is rendered locally in the TiazenTalk web client. The voice agent
-    # publishes audio only; no external avatar session or sandbox is required.
-
-    # Explicitly disable LiveKit Agent Insights recording. No session audio,
-    # transcript, trace, or log bundle is uploaded after the call.
-    await session.start(
-        room=ctx.room,
-        agent=AccentCoachAgent(scenario, conversation_context),
-        record=False,
-        room_options=room_io.RoomOptions(
-            text_output=room_io.TextOutputOptions(
-                json_format=True,
-                sync_transcription=True,
-            ),
-        ),
-    )
+    # A LiveAvatar/HeyGen worker is a separate room participant. Only the
+    # signed-in learner may end this job; avatar-worker disconnects must not
+    # be interpreted as the learner leaving.
     learner_left = asyncio.Event()
-    ctx.room.on("participant_disconnected", lambda _participant: learner_left.set())
-    try:
-        await asyncio.wait_for(ctx.wait_for_participant(), timeout=30)
-    except asyncio.TimeoutError:
-        logger.warning("No learner joined the Accent Coach room within 30 seconds.")
-        await ctx.delete_room()
-        return
 
-    await session.generate_reply(
-        instructions=(
+    def on_participant_disconnected(participant):
+        identity = getattr(participant, "identity", "unknown")
+        logger.info("Accent Coach participant disconnected: %s", identity)
+        if isinstance(identity, str) and identity.startswith("learner-"):
+            learner_left.set()
+
+    # Register before starting the voice/avatar pipeline so an early
+    # participant disconnect cannot be missed.
+    ctx.room.on("participant_disconnected", on_participant_disconnected)
+
+    try:
+        await session.start(
+            room=ctx.room,
+            agent=AccentCoachAgent(scenario, conversation_context),
+            record=False,
+            room_options=room_io.RoomOptions(
+                text_output=room_io.TextOutputOptions(
+                    json_format=True,
+                    sync_transcription=True,
+                ),
+            ),
+        )
+
+        try:
+            await asyncio.wait_for(ctx.wait_for_participant(), timeout=30)
+        except asyncio.TimeoutError:
+            logger.warning("No learner joined the Accent Coach room within 30 seconds.")
+            return
+
+        greeting = (
             (
                 "Welcome the learner back as Alex, their AI speaking coach. Do not repeat the full introduction. "
                 "Briefly pick up the most relevant thread from the recent conversation context, then ask one natural follow-up question."
@@ -145,14 +153,37 @@ async def entrypoint(ctx):
             )
             + f" The session has a {duration_seconds // 60}-minute time limit."
         )
-    )
-    # Stop billing and close the room as soon as the learner leaves, or when
-    # the selected session duration expires.
-    try:
-        await asyncio.wait_for(learner_left.wait(), timeout=duration_seconds)
-    except asyncio.TimeoutError:
-        logger.info("Accent Coach session reached its duration limit.")
-    await ctx.delete_room()
+
+        # A temporary inference failure should not immediately destroy a
+        # room that has already been joined. Retry the opening once.
+        for attempt in range(2):
+            try:
+                await session.generate_reply(instructions=greeting)
+                break
+            except Exception:
+                logger.exception(
+                    "Accent Coach opening response failed (attempt %s/2).",
+                    attempt + 1,
+                )
+                if attempt == 0:
+                    await asyncio.sleep(2)
+
+        try:
+            await asyncio.wait_for(learner_left.wait(), timeout=duration_seconds)
+        except asyncio.TimeoutError:
+            logger.info("Accent Coach session reached its duration limit.")
+    except Exception:
+        logger.exception("Accent Coach job failed.")
+        raise
+    finally:
+        try:
+            await session.aclose()
+        except Exception:
+            logger.exception("Accent Coach session shutdown failed.")
+        try:
+            await ctx.delete_room()
+        except Exception:
+            logger.debug("Accent Coach room was already closed during cleanup.", exc_info=True)
 
 
 if __name__ == "__main__":
