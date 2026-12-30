@@ -1,4 +1,4 @@
-name: Alex VRM validation
+name: Alex VRM candidate validation
 
 on:
   pull_request:
@@ -26,5 +26,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate current Alex avatar
-        run: python scripts/validate_vrm.py apps/web/public/avatars/alex.vrm
+      - name: Validate unapproved Alex candidate asset
+        run: python scripts/validate_vrm.py apps/web/public/avatars/alex-candidate.vrm
