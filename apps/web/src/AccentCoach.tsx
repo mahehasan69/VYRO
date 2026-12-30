@@ -45,6 +45,7 @@ export function AccentCoachPage() {
   const [historyMessage, setHistoryMessage] = useState("Your conversation history will appear here.");
   const [agentSpeaking, setAgentSpeaking] = useState(false);
   const [agentAudioElement, setAgentAudioElement] = useState<HTMLAudioElement | null>(null);
+  const [liveAgentCaption, setLiveAgentCaption] = useState("");
   const [chatInput, setChatInput] = useState("");
   const roomRef = useRef<Room | null>(null);
   const audioContainerRef = useRef<HTMLDivElement | null>(null);
@@ -202,10 +203,18 @@ export function AccentCoachPage() {
         const isTranscription = Boolean(attributes["lk.transcribed_track_id"]);
         const isFinal = attributes["lk.transcription_final"] === "true";
         if (!isTranscription || !isFinal || !transcriptText.trim()) return;
+        const speaker = participantInfo.identity === room.localParticipant.identity ? "user" : "agent";
+        let displayText = transcriptText.trim();
+        try {
+          const timed = JSON.parse(displayText) as { text?: unknown };
+          if (typeof timed.text === "string" && timed.text.trim()) displayText = timed.text.trim();
+        } catch { /* Older agent deployments publish plain text. */ }
+        if (!displayText) return;
+        if (speaker === "agent") setLiveAgentCaption(displayText.slice(0, 500));
         const message: TranscriptMessage = {
           id: crypto.randomUUID(),
-          speaker: participantInfo.identity === room.localParticipant.identity ? "user" : "agent",
-          text: transcriptText.trim().slice(0, 4000),
+          speaker,
+          text: displayText.slice(0, 4000),
           createdAt: new Date().toISOString(),
         };
         setTranscriptMessages(previous => [...previous, message]);
@@ -244,6 +253,7 @@ export function AccentCoachPage() {
       room.on(RoomEvent.Disconnected, () => {
         setMicrophoneEnabled(false);
         setAgentSpeaking(false);
+        setLiveAgentCaption("");
         setAgentAudioElement(null);
         if (roomRef.current === room) {
           roomRef.current = null;
@@ -292,6 +302,7 @@ export function AccentCoachPage() {
     }
     setMicrophoneEnabled(false);
     setAgentSpeaking(false);
+    setLiveAgentCaption("");
     setAgentAudioElement(null);
     if (audioContainerRef.current) audioContainerRef.current.replaceChildren();
     if (id) {
@@ -348,6 +359,7 @@ export function AccentCoachPage() {
       </div>
       <div className="accent-coach-agent accent-live-avatar" aria-label="Live 3D avatar of Alex, the AI speaking coach">
         <AlexAvatar isSpeaking={agentSpeaking} isListening={agentListening} audioElement={agentAudioElement}/>
+        {agentSpeaking && liveAgentCaption && <p className="accent-live-caption" aria-live="polite">{liveAgentCaption}</p>}
         <div className="accent-agent-caption"><span className="accent-agent-online"/> Alex · AI speaking coach</div>
         <span className="accent-ai-disclosure">AI-generated avatar · Not a human</span>
       </div>
