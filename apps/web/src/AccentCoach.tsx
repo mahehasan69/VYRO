@@ -350,7 +350,7 @@ export function AccentCoachPage() {
   const agentListening = sessionState === "live" && microphoneEnabled && !agentSpeaking;
   const learnerMessages = transcriptMessages.filter(message => message.speaker === "user");
   const learnerWordCount = learnerMessages.reduce((total, message) => {
-    const words = message.text.trim().split(/\\s+/).filter(Boolean);
+    const words = message.text.trim().split(/\s+/).filter(Boolean);
     return total + words.length;
   }, 0);
   const coachReplyCount = transcriptMessages.filter(message => message.speaker === "agent").length;
