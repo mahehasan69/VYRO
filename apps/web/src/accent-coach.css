@@ -60,3 +60,10 @@
 .accent-live-avatar-placeholder small{max-width:250px;color:#aab9bd;line-height:1.5}
 .accent-live-avatar .accent-agent-caption{z-index:2}
 @media(max-width:700px){.accent-live-avatar,.accent-live-avatar-video{min-height:280px}}
+
+/* Locally rendered Alex VRM character */
+.accent-vrm-stage{position:absolute;inset:0;overflow:hidden;border-radius:inherit;background:radial-gradient(ellipse at 50% 40%,#1d3440 0%,#111923 48%,#0b1119 100%)}
+.accent-vrm-stage canvas{display:block;width:100%;height:100%}
+.accent-vrm-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#d9eee8}
+.accent-vrm-fallback small{color:#aab9bd;line-height:1.5}
+.accent-vrm-credit{position:absolute;left:15px;bottom:48px;color:#d4e5e5;font-size:10px;letter-spacing:.6px;opacity:.75;pointer-events:none}
